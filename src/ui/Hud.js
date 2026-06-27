@@ -16,7 +16,7 @@ export class Hud {
         <div data-progress style="font-size:.8rem;opacity:.7">0 / 0</div>
       </div>
       <div class="touch-hint left">A / D steer · Shift boost</div>
-      <div class="touch-hint right">Space throw</div>
+      <div class="touch-hint right">Space throw · ride 🍔 crates to restock</div>
     `;
     this.ammoEl = this.el.querySelector('[data-ammo]');
     this.staminaEl = this.el.querySelector('[data-stamina]');

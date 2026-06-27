@@ -31,6 +31,9 @@ delivery will hit. Steer so the reticle lands on a porch, then press `Space`.
 Land on the **green porch pads** for tips; hitting **windows** or **hazards**
 costs stars. (On mobile, a swipe sets a manual throw vector instead.)
 
+Out of burgers? Ride through a glowing **🍔 restock crate** on the road to refill
+your ammo to max.
+
 ## Project layout
 
 ```
