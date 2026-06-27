@@ -1,0 +1,77 @@
+// In-Game HUD overlay: ammo + stamina (top-left), score + stars (top-right),
+// floating combat text, and touch-zone hints (bottom). Pure DOM over the canvas.
+export class Hud {
+  constructor(root) {
+    this.root = root;
+    this.el = document.createElement('div');
+    this.el.className = 'hud';
+    this.el.innerHTML = `
+      <div class="hud-tl">
+        <div class="ammo" data-ammo>🍔 x 0</div>
+        <div class="stamina" data-stamina></div>
+      </div>
+      <div class="hud-tr">
+        <div class="score" data-score>$0.00</div>
+        <div class="stars" data-stars>★★★★★</div>
+        <div data-progress style="font-size:.8rem;opacity:.7">0 / 0</div>
+      </div>
+      <div class="touch-hint left">◐ steer · up = boost</div>
+      <div class="touch-hint right">swipe = throw ◑</div>
+    `;
+    this.ammoEl = this.el.querySelector('[data-ammo]');
+    this.staminaEl = this.el.querySelector('[data-stamina]');
+    this.scoreEl = this.el.querySelector('[data-score]');
+    this.starsEl = this.el.querySelector('[data-stars]');
+    this.progressEl = this.el.querySelector('[data-progress]');
+  }
+
+  mount() {
+    this.root.appendChild(this.el);
+  }
+  unmount() {
+    this.el.remove();
+  }
+
+  update(s) {
+    this.ammoEl.textContent = `🍔 x ${s.ammo}`;
+    this.ammoEl.classList.toggle('empty', s.ammo <= 0);
+    this.staminaEl.style.setProperty('--pct', `${Math.round(s.stamina * 100)}%`);
+    this.scoreEl.textContent = `$${s.score.toFixed(2)}`;
+    this.starsEl.textContent = renderStars(s.stars);
+    this.progressEl.textContent = `${s.delivered} / ${s.target}`;
+  }
+
+  // Floating combat text at a screen position (px).
+  float(text, kind, x, y) {
+    const f = document.createElement('div');
+    f.className = `float-text ${kind}`;
+    f.textContent = text;
+    f.style.left = `${x}px`;
+    f.style.top = `${y}px`;
+    this.el.appendChild(f);
+    setTimeout(() => f.remove(), 1000);
+  }
+
+  shake() {
+    const c = document.getElementById('game-canvas');
+    c.animate(
+      [
+        { transform: 'translate(0,0)' },
+        { transform: 'translate(-8px,4px)' },
+        { transform: 'translate(7px,-5px)' },
+        { transform: 'translate(-4px,3px)' },
+        { transform: 'translate(0,0)' },
+      ],
+      { duration: 220 }
+    );
+  }
+}
+
+function renderStars(n) {
+  const full = Math.floor(n);
+  const half = n - full >= 0.5;
+  let out = '★'.repeat(full);
+  if (half) out += '⯨';
+  out += '☆'.repeat(Math.max(0, 5 - full - (half ? 1 : 0)));
+  return out;
+}

@@ -1,0 +1,307 @@
+:root {
+  --neon-green: #39ff14;
+  --neon-cyan: #00e5ff;
+  --neon-pink: #ff3df0;
+  --bg-dark: #0b0f1a;
+  --panel: rgba(14, 20, 36, 0.92);
+  --danger: #ff4d4d;
+  --gold: #ffd23f;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-dark);
+  color: #fff;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+}
+
+#ui-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Anything the player can interact with re-enables pointer events. */
+#ui-root button,
+#ui-root .interactive {
+  pointer-events: auto;
+}
+
+/* ---------- Full-screen menu panels ---------- */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 2rem;
+  background: radial-gradient(circle at 50% 30%, rgba(57, 255, 20, 0.08), transparent 60%),
+    var(--bg-dark);
+  text-align: center;
+}
+
+.logo {
+  font-size: clamp(2.5rem, 9vw, 5rem);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--neon-green);
+  text-shadow: 0 0 12px var(--neon-green), 0 0 32px rgba(57, 255, 20, 0.5);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+.tagline {
+  opacity: 0.7;
+  font-size: 0.95rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.03);
+  }
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: none;
+  border-radius: 0.6rem;
+  padding: 0.85rem 2rem;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #06210a;
+  background: var(--neon-green);
+  box-shadow: 0 0 18px rgba(57, 255, 20, 0.45);
+  transition: transform 0.08s ease, box-shadow 0.2s ease;
+  min-width: 220px;
+}
+button:active {
+  transform: scale(0.96);
+}
+button.secondary {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: none;
+}
+
+.rating {
+  font-size: 1.1rem;
+  color: var(--gold);
+}
+
+/* ---------- Loadout ---------- */
+.card-row {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 720px;
+}
+.vehicle-card {
+  background: var(--panel);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.9rem;
+  padding: 1.1rem 1.25rem;
+  width: 200px;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+.vehicle-card:hover {
+  transform: translateY(-3px);
+}
+.vehicle-card.selected {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 22px rgba(0, 229, 255, 0.35);
+}
+.vehicle-card h3 {
+  font-size: 1.05rem;
+  margin-bottom: 0.15rem;
+}
+.vehicle-card .sub {
+  opacity: 0.6;
+  font-size: 0.8rem;
+  margin-bottom: 0.6rem;
+}
+.stat {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin: 0.2rem 0;
+}
+.stat .bar {
+  --val: 3;
+  width: 90px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  align-self: center;
+  overflow: hidden;
+}
+.stat .bar::after {
+  content: '';
+  display: block;
+  height: 100%;
+  width: calc(var(--val) / 5 * 100%);
+  background: var(--neon-cyan);
+}
+.shift-details {
+  background: var(--panel);
+  border-radius: 0.8rem;
+  padding: 1rem 1.4rem;
+  max-width: 520px;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+/* ---------- HUD ---------- */
+.hud {
+  position: absolute;
+  inset: 0;
+  font-weight: 700;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.hud-tl {
+  position: absolute;
+  top: env(safe-area-inset-top, 12px);
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.hud-tr {
+  position: absolute;
+  top: env(safe-area-inset-top, 12px);
+  right: 14px;
+  text-align: right;
+}
+.ammo {
+  font-size: 1.4rem;
+}
+.ammo.empty {
+  color: var(--danger);
+  animation: flash 0.5s steps(2) infinite;
+}
+@keyframes flash {
+  50% {
+    opacity: 0.3;
+  }
+}
+.stamina {
+  width: 130px;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.stamina::after {
+  content: '';
+  display: block;
+  height: 100%;
+  width: var(--pct, 100%);
+  background: var(--neon-green);
+  transition: width 0.1s linear;
+}
+.score {
+  font-size: 1.7rem;
+  color: var(--gold);
+}
+.stars {
+  font-size: 1.4rem;
+  letter-spacing: 2px;
+}
+
+/* Floating combat text */
+.float-text {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-weight: 800;
+  font-size: 1.2rem;
+  pointer-events: none;
+  animation: floatUp 1s ease-out forwards;
+}
+.float-text.tip {
+  color: var(--gold);
+}
+.float-text.penalty {
+  color: var(--danger);
+}
+@keyframes floatUp {
+  to {
+    transform: translate(-50%, -160%);
+    opacity: 0;
+  }
+}
+
+/* Touch control hint zones (visual only on desktop) */
+.touch-hint {
+  position: absolute;
+  bottom: 18px;
+  font-size: 0.75rem;
+  opacity: 0.4;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.touch-hint.left {
+  left: 18px;
+}
+.touch-hint.right {
+  right: 18px;
+}
+
+/* ---------- Summary ---------- */
+.tally {
+  background: var(--panel);
+  border-radius: 0.9rem;
+  padding: 1.4rem 1.8rem;
+  min-width: 320px;
+}
+.tally-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.35rem 0;
+  font-size: 1.05rem;
+}
+.tally-row.penalty {
+  color: var(--danger);
+}
+.tally hr {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  margin: 0.6rem 0;
+}
+.tally-row.total {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--gold);
+}

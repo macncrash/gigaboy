@@ -1,0 +1,17 @@
+{
+  "name": "gigaboy",
+  "version": "0.1.0",
+  "description": "Gig-Boy: The Delivery Dash — an isometric arcade delivery game",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.179.0"
+  },
+  "devDependencies": {
+    "vite": "^7.0.0"
+  }
+}
