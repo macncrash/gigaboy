@@ -54,12 +54,11 @@ docs/                  PRD + screen specifications
 
 Playable vertical slice / scaffold. Implemented: full screen flow (menu →
 loadout → game → summary), isometric scrolling street with streamed houses,
-keyboard auto-aim throw with targeting reticle, porch/window resolution, three
-hazard types (Roomba, Cybertruck, Karen slowdown zone), scoring, star rating,
-stamina, and persistent tips.
+keyboard auto-aim throw with targeting reticle, porch/window resolution, all
+five PRD hazards (Roomba, Cybertruck, Karen slowdown zone, Ring scanning laser,
+rival delivery drone), scoring, star rating, stamina, and persistent tips.
 
 ### Not yet built (see `docs/PRD.md`)
-- Remaining hazards: Ring doorbell lasers, rival drones
 - Upgrade shop & leaderboard screens (currently stubbed)
 - Real art/audio assets (geometry is placeholder primitives)
 - Multiple neighborhoods / campaign progression

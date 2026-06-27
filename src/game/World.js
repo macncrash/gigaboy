@@ -373,13 +373,14 @@ export class World {
       }
       if (hz.mesh.position.z > pp.z + 12) {
         this.root.remove(hz.mesh);
+        if (hz.extra) for (const m of hz.extra) this.root.remove(m);
         this.hazards.splice(i, 1);
       }
     }
   }
 
   _spawnHazard() {
-    const kinds = ['roomba', 'cybertruck', 'karen'];
+    const kinds = ['roomba', 'cybertruck', 'karen', 'ring', 'drone'];
     const kind = kinds[(this.hazards.length + Math.round(this.distance)) % kinds.length];
     const z = this.player.position.z - 40;
 
@@ -426,7 +427,7 @@ export class World {
           }
         },
       });
-    } else {
+    } else if (kind === 'karen') {
       // Karen: stands on a lawn, projects an AoE slowdown bubble.
       const g = new THREE.Group();
       const body = new THREE.Mesh(
@@ -456,6 +457,77 @@ export class World {
         radius: 2.2,
         label: 'KAREN!',
         update: () => {},
+      });
+    } else if (kind === 'ring') {
+      // Ring doorbell: a laser beam scans laterally across the street. Cross it
+      // and the homeowner comes out to complain. Dodge by steering clear of the
+      // beam's current position as you ride through.
+      const beam = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 2.2, 0.18),
+        new THREE.MeshBasicMaterial({ color: 0xff2d2d })
+      );
+      beam.position.set(0, 1.1, z);
+      this.root.add(beam);
+      // Fixed emitter pucks on the doorposts so the beam reads as a scan. They
+      // live in root (not under the sweeping beam) and are cleaned up on cull.
+      const pucks = [];
+      for (const sx of [-1, 1]) {
+        const puck = new THREE.Mesh(
+          new THREE.SphereGeometry(0.18, 10, 8),
+          new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x2244ff })
+        );
+        puck.position.set(sx * (LANE_HALF + 0.3), 0.9, z);
+        this.root.add(puck);
+        pucks.push(puck);
+      }
+      let t = 0;
+      this.hazards.push({
+        mesh: beam,
+        kind: 'ring',
+        radius: 0.7,
+        label: 'RING CAM!',
+        extra: pucks,
+        update: (dt) => {
+          t += dt;
+          beam.position.x = Math.sin(t * 3) * LANE_HALF;
+        },
+      });
+    } else {
+      // Rival delivery drone: swoops in from ahead, descends, and drops a
+      // competing package onto the road as a static obstacle in your path.
+      const g = new THREE.Group();
+      const drone = new THREE.Mesh(
+        new THREE.BoxGeometry(0.7, 0.2, 0.7),
+        new THREE.MeshStandardMaterial({ color: 0x333a4d, emissive: 0x00aaff, emissiveIntensity: 0.4 })
+      );
+      drone.position.y = 0.3;
+      g.add(drone);
+      const pkg = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.45, 0.55),
+        new THREE.MeshStandardMaterial({ color: 0xc28f4a })
+      );
+      pkg.castShadow = true;
+      g.add(pkg);
+      const dropX = THREE.MathUtils.clamp(this.player.position.x, -LANE_HALF, LANE_HALF);
+      g.position.set(dropX, 7, z);
+      this.root.add(g);
+      let dropped = false;
+      this.hazards.push({
+        mesh: g,
+        kind: 'drone',
+        radius: 0.55,
+        label: 'DRONE DROP!',
+        update: (dt) => {
+          if (!dropped) {
+            g.position.y = Math.max(0.3, g.position.y - 6 * dt); // swoop down
+            if (g.position.y <= 0.32) {
+              dropped = true; // package now rests on the road; drone flies off
+            }
+          } else {
+            drone.position.y += 5 * dt; // drone ascends and departs
+            drone.position.x += 3 * dt;
+          }
+        },
       });
     }
   }
