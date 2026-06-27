@@ -93,7 +93,9 @@ export class Game {
   _throw(dir) {
     if (!this.running || this.session.ammo <= 0) return;
     this.session.ammo--;
-    this.world.throwDelivery(dir, this.vehicle.power);
+    // dir === null -> keyboard/tap auto-aim; otherwise a swipe direction.
+    if (dir) this.world.throwDelivery(dir, this.vehicle.power);
+    else this.world.throwAuto();
     this._pushHud();
   }
 

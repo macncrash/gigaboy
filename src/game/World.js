@@ -9,6 +9,17 @@ const LANE_HALF = 3.2; // how far left/right the player can steer
 const SEGMENT = 10; // spacing between houses along Z
 const STREET_W = 8;
 
+// Ballistic constants shared by the throw solver. A fixed launch height and
+// gravity give a constant flight time, so the solver only has to choose a
+// horizontal velocity to land a delivery exactly on a target.
+const GRAVITY = 22;
+const THROW_VY = 7.5;
+const THROW_Y0 = 1.4;
+const LAND_Y = 0.24;
+// Solve THROW_Y0 + THROW_VY t - ½g t² = LAND_Y for the positive root.
+const FLIGHT_T =
+  (THROW_VY + Math.sqrt(THROW_VY * THROW_VY + 2 * GRAVITY * (THROW_Y0 - LAND_Y))) / GRAVITY;
+
 export class World {
   constructor(scene) {
     this.scene = scene;
@@ -16,11 +27,14 @@ export class World {
     scene.add(this.root);
 
     this.deliveries = []; // active thrown projectiles
-    this.houses = []; // { group, porch:Vector3, windowBox, used }
-    this.hazards = []; // { mesh, kind, update(dt) }
-    this.lastTargetPorch = null;
+    this.houses = []; // { group, porchLocal, windowLocal, used }
+    this.hazards = []; // { mesh, kind, radius, update(dt) }
+    this.aimTarget = null; // the porch a Space-throw would hit right now
+    this.lastTargetPorch = null; // world-space pos for HUD floating text
+    this.slowFactor = 1; // Karen AoE slowdown multiplier
 
     this._lights();
+    this._buildReticle();
   }
 
   _lights() {
@@ -37,8 +51,26 @@ export class World {
     this.scene.add(sun);
   }
 
+  _buildReticle() {
+    // A pulsing ring that hovers over the porch the next throw will hit, so the
+    // keyboard player can see their aim without a mouse cursor.
+    this.reticle = new THREE.Mesh(
+      new THREE.RingGeometry(0.7, 1.0, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+      })
+    );
+    this.reticle.rotation.x = -Math.PI / 2;
+    this.reticle.visible = false;
+    this.scene.add(this.reticle);
+  }
+
   build(vehicle) {
     this._reset();
+    this.vehicle = vehicle;
 
     // Ground / street.
     const street = new THREE.Mesh(
@@ -66,6 +98,7 @@ export class World {
     this.player = this._buildPlayer(vehicle.color);
     this.root.add(this.player);
     this.playerSpeed = 6 + vehicle.speed * 1.4;
+    this.throwRange = 5 + vehicle.power * 1.4; // how far a delivery can reach
     this.distance = 0;
     this._nextHouseZ = -SEGMENT;
     this._nextHazardZ = -SEGMENT * 1.5;
@@ -156,20 +189,51 @@ export class World {
     porch.position.set(-side * 1.6, 0.02, 1.6);
     g.add(porch);
 
-    const porchWorld = new THREE.Vector3();
     return {
       group: g,
       side,
       porchLocal: porch.position.clone(),
       windowLocal: win.position.clone(),
-      _porchWorld: porchWorld,
+      porchMesh: porch,
       used: false,
     };
   }
 
+  porchWorld(h) {
+    return h.group.position.clone().add(h.porchLocal);
+  }
+
+  windowWorld(h) {
+    return h.group.position.clone().add(h.windowLocal);
+  }
+
+  // Auto-aimed throw (keyboard Space / tap): lob a delivery at the currently
+  // targeted porch. Lands exactly if a porch is in range+window; otherwise it
+  // falls short and misses, so timing and positioning still matter.
+  throwAuto() {
+    const start = new THREE.Vector3(this.player.position.x, THROW_Y0, this.player.position.z);
+    let vx, vz;
+    if (this.aimTarget) {
+      const t = this.porchWorld(this.aimTarget);
+      vx = (t.x - start.x) / FLIGHT_T;
+      vz = (t.z - start.z) / FLIGHT_T;
+    } else {
+      // No valid target: lob forward at max range (will miss).
+      vx = 0;
+      vz = -this.throwRange / FLIGHT_T;
+    }
+    this._spawnProjectile(start, new THREE.Vector3(vx, THROW_VY, vz));
+  }
+
+  // Manual swipe throw (mobile): direction vector from the swipe.
   throwDelivery(dir, power) {
-    const start = this.player.position.clone();
-    start.y = 1.4;
+    const start = new THREE.Vector3(this.player.position.x, THROW_Y0, this.player.position.z);
+    const speed = 9 + power * 2.5;
+    const vel = new THREE.Vector3(dir.x * speed * 0.8, THROW_VY, dir.y * speed);
+    this._spawnProjectile(start, vel);
+  }
+
+  _spawnProjectile(start, vel) {
     const mesh = new THREE.Mesh(
       new THREE.SphereGeometry(0.22, 12, 12),
       new THREE.MeshStandardMaterial({ color: 0xffae3f, emissive: 0x884400 })
@@ -177,17 +241,15 @@ export class World {
     mesh.position.copy(start);
     mesh.castShadow = true;
     this.root.add(mesh);
-
-    // Map swipe vector (screen) to ground velocity. Up-swipe (dir.y<0) throws
-    // forward (-Z); horizontal component throws sideways toward houses.
-    const speed = 9 + power * 2.5;
-    const vel = new THREE.Vector3(dir.x * speed * 0.8, 7, dir.y * speed);
-    this.deliveries.push({ mesh, vel, life: 2.2 });
+    this.deliveries.push({ mesh, vel: vel.clone(), life: 2.4 });
   }
 
   update(dt, { steer, boost }) {
     const events = [];
-    const speed = this.playerSpeed * (boost ? 1.7 : 1);
+
+    // Karen slowdown (computed before movement so it applies this frame).
+    this._updateSlow();
+    const speed = this.playerSpeed * (boost ? 1.7 : 1) * this.slowFactor;
 
     // Forward auto-scroll + steering.
     this.player.position.z -= speed * dt;
@@ -200,40 +262,50 @@ export class World {
     while (this._nextHouseZ > this.player.position.z - 80) this._spawnHouseRow();
     this._cull();
 
-    // Track which porch is "current" for HUD aiming hints.
-    this._updateTargetPorch();
-
+    this._updateAim(dt);
     this._updateDeliveries(dt, events);
     this._updateHazards(dt, events);
 
     return events;
   }
 
-  _updateTargetPorch() {
+  // Pick the porch the next auto-throw would hit and park the reticle on it.
+  _updateAim(dt) {
+    const p = this.player.position;
     let best = null;
-    let bestZ = -Infinity;
-    const pz = this.player.position.z;
+    let bestScore = Infinity;
     for (const h of this.houses) {
       if (h.used) continue;
-      const wz = h.group.position.z + h.porchLocal.z;
-      // The next porch just ahead of the player.
-      if (wz < pz && wz > bestZ) {
-        bestZ = wz;
+      const porch = this.porchWorld(h);
+      const dz = porch.z - p.z; // negative = ahead
+      // Only target porches roughly alongside / just ahead of the player.
+      if (dz > 2.5 || dz < -13) continue;
+      const dist = Math.hypot(porch.x - p.x, porch.z - p.z);
+      if (dist > this.throwRange) continue;
+      // Prefer the nearest reachable porch.
+      if (dist < bestScore) {
+        bestScore = dist;
         best = h;
       }
     }
+    this.aimTarget = best;
+
     if (best) {
-      this.lastTargetPorch = best.group.position
-        .clone()
-        .add(best.porchLocal)
-        .setY(0.3);
+      const porch = this.porchWorld(best);
+      this.reticle.visible = true;
+      this.reticle.position.set(porch.x, 0.06, porch.z);
+      const s = 1 + Math.sin(this.distance * 2) * 0.08;
+      this.reticle.scale.set(s, s, s);
+      this.lastTargetPorch = porch.setY(0.3);
+    } else {
+      this.reticle.visible = false;
     }
   }
 
   _updateDeliveries(dt, events) {
     for (let i = this.deliveries.length - 1; i >= 0; i--) {
       const d = this.deliveries[i];
-      d.vel.y -= 22 * dt; // gravity
+      d.vel.y -= GRAVITY * dt;
       d.mesh.position.addScaledVector(d.vel, dt);
       d.life -= dt;
 
@@ -254,13 +326,13 @@ export class World {
   _resolveLanding(pos) {
     for (const h of this.houses) {
       if (h.used) continue;
-      const porch = h.group.position.clone().add(h.porchLocal);
+      const porch = this.porchWorld(h);
       if (porch.distanceTo(new THREE.Vector3(pos.x, porch.y, pos.z)) < 1.0) {
         h.used = true;
         this._markDelivered(h);
         return 'perfect';
       }
-      const win = h.group.position.clone().add(h.windowLocal);
+      const win = this.windowWorld(h);
       if (Math.abs(pos.x - win.x) < 1.0 && Math.abs(pos.z - win.z) < 1.2) {
         h.used = true;
         return 'window';
@@ -270,27 +342,32 @@ export class World {
   }
 
   _markDelivered(h) {
-    // Recolor the porch pad to show it's satisfied.
-    h.group.children.forEach((c) => {
-      if (c.geometry?.type === 'CircleGeometry') {
-        c.material.color.set(0x888888);
-        c.material.emissive.set(0x222222);
-      }
-    });
+    h.porchMesh.material.color.set(0x888888);
+    h.porchMesh.material.emissive.set(0x222222);
+  }
+
+  _updateSlow() {
+    let factor = 1;
+    const p = this.player.position;
+    for (const hz of this.hazards) {
+      if (hz.kind !== 'karen') continue;
+      if (hz.mesh.position.distanceTo(p) < hz.radius) factor = Math.min(factor, 0.45);
+    }
+    this.slowFactor = factor;
   }
 
   _updateHazards(dt, events) {
     // Spawn hazards periodically ahead of the player.
     if (this.player.position.z < this._nextHazardZ) {
       this._spawnHazard();
-      this._nextHazardZ -= SEGMENT * (1.5 + Math.abs((this.distance * 0.0007) % 1.5));
+      this._nextHazardZ -= SEGMENT * (1.4 + Math.abs((this.distance * 0.0007) % 1.4));
     }
     const pp = this.player.position;
     for (let i = this.hazards.length - 1; i >= 0; i--) {
       const hz = this.hazards[i];
       hz.update(dt);
-      // Collision with player.
-      if (!hz.hit && hz.mesh.position.distanceTo(pp) < hz.radius + 0.7) {
+      // Karen damages via slowdown only (handled in _updateSlow), not contact.
+      if (hz.kind !== 'karen' && !hz.hit && hz.mesh.position.distanceTo(pp) < hz.radius + 0.7) {
         hz.hit = true;
         events.push({ type: 'hazard', label: hz.label });
       }
@@ -302,7 +379,7 @@ export class World {
   }
 
   _spawnHazard() {
-    const kinds = ['roomba', 'cybertruck'];
+    const kinds = ['roomba', 'cybertruck', 'karen'];
     const kind = kinds[(this.hazards.length + Math.round(this.distance)) % kinds.length];
     const z = this.player.position.z - 40;
 
@@ -311,11 +388,11 @@ export class World {
         new THREE.CylinderGeometry(0.45, 0.45, 0.25, 16),
         new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0x550000 })
       );
-      mesh.position.set((((this.distance * 13) % 6) - 3), 0.2, z);
+      mesh.position.set(((this.distance * 13) % 6) - 3, 0.2, z);
       mesh.castShadow = true;
       this.root.add(mesh);
       let dir = 1;
-      const hz = {
+      this.hazards.push({
         mesh,
         kind,
         radius: 0.45,
@@ -325,9 +402,8 @@ export class World {
           if (Math.abs(mesh.position.x) > 3) dir *= -1;
           mesh.rotation.y += dt * 4;
         },
-      };
-      this.hazards.push(hz);
-    } else {
+      });
+    } else if (kind === 'cybertruck') {
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(1.6, 1.0, 3),
         new THREE.MeshStandardMaterial({ color: 0xcfd3d8, metalness: 0.6, roughness: 0.3 })
@@ -337,21 +413,50 @@ export class World {
       mesh.castShadow = true;
       this.root.add(mesh);
       let triggered = false;
-      const hz = {
+      this.hazards.push({
         mesh,
         kind,
         radius: 1.4,
         label: 'CYBERTRUCK!',
         update: (dt) => {
-          // Silently backs out into the street as the player approaches.
           const dz = mesh.position.z - this.player.position.z;
           if (dz < 14 && dz > -2) triggered = true;
           if (triggered && Math.abs(mesh.position.x) > 0.5) {
             mesh.position.x -= side * 3.5 * dt;
           }
         },
-      };
-      this.hazards.push(hz);
+      });
+    } else {
+      // Karen: stands on a lawn, projects an AoE slowdown bubble.
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.35, 0.7, 4, 8),
+        new THREE.MeshStandardMaterial({ color: 0xd14b4b, emissive: 0x3a0d0d })
+      );
+      body.position.y = 0.9;
+      body.castShadow = true;
+      g.add(body);
+      const bubble = new THREE.Mesh(
+        new THREE.SphereGeometry(2.2, 16, 12),
+        new THREE.MeshBasicMaterial({
+          color: 0xff4d4d,
+          transparent: true,
+          opacity: 0.12,
+          depthWrite: false,
+        })
+      );
+      bubble.position.y = 0.6;
+      g.add(bubble);
+      const side = this.distance % 2 < 1 ? -1 : 1;
+      g.position.set(side * 3.2, 0, z);
+      this.root.add(g);
+      this.hazards.push({
+        mesh: g,
+        kind: 'karen',
+        radius: 2.2,
+        label: 'KAREN!',
+        update: () => {},
+      });
     }
   }
 
@@ -367,13 +472,15 @@ export class World {
   }
 
   _reset() {
-    // Remove dynamic children but keep lights (lights live on scene, not root).
     for (let i = this.root.children.length - 1; i >= 0; i--) {
       this.root.remove(this.root.children[i]);
     }
     this.deliveries = [];
     this.houses = [];
     this.hazards = [];
+    this.aimTarget = null;
     this.lastTargetPorch = null;
+    this.slowFactor = 1;
+    if (this.reticle) this.reticle.visible = false;
   }
 }

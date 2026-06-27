@@ -18,14 +18,18 @@ npm run preview  # preview the production build
 
 ## Controls
 
-| Action | Desktop | Mobile |
+Fully playable with the keyboard alone — no mouse required.
+
+| Action | Keyboard | Mobile |
 | --- | --- | --- |
 | Steer | `A` / `D` or `←` / `→` | left-thumb drag |
-| Boost | `W` / `↑` / `Shift` | drag thumb to upper-left |
-| Throw | click/swipe (right half) | right-thumb swipe |
+| Boost | `Shift` | drag thumb to upper-left |
+| Throw | `Space` | right-thumb tap/swipe |
 
-A swipe sets the throw vector; a tap throws straight ahead. Land deliveries on
-the **green porch pads** for tips. Hitting **windows** or **hazards** costs stars.
+Throws are **auto-aimed**: a white **reticle ring** marks the porch your next
+delivery will hit. Steer so the reticle lands on a porch, then press `Space`.
+Land on the **green porch pads** for tips; hitting **windows** or **hazards**
+costs stars. (On mobile, a swipe sets a manual throw vector instead.)
 
 ## Project layout
 
@@ -50,11 +54,12 @@ docs/                  PRD + screen specifications
 
 Playable vertical slice / scaffold. Implemented: full screen flow (menu →
 loadout → game → summary), isometric scrolling street with streamed houses,
-throw mechanic with porch/window resolution, two hazard types (Roomba,
-Cybertruck), scoring, star rating, stamina, and persistent tips.
+keyboard auto-aim throw with targeting reticle, porch/window resolution, three
+hazard types (Roomba, Cybertruck, Karen slowdown zone), scoring, star rating,
+stamina, and persistent tips.
 
 ### Not yet built (see `docs/PRD.md`)
-- Remaining hazards: Karen slowdown zones, Ring doorbell lasers, rival drones
+- Remaining hazards: Ring doorbell lasers, rival drones
 - Upgrade shop & leaderboard screens (currently stubbed)
 - Real art/audio assets (geometry is placeholder primitives)
 - Multiple neighborhoods / campaign progression
