@@ -9,6 +9,18 @@ const LANE_HALF = 3.2; // how far left/right the player can steer
 const SEGMENT = 10; // spacing between houses along Z
 const STREET_W = 8;
 
+// Every hazard kind. Levels pick a subset via shift.hazards; the default is all.
+const HAZARD_KINDS_ALL = [
+  'roomba',
+  'prius',
+  'amazon',
+  'minivan',
+  'cybertruck',
+  'drone',
+  'karen',
+  'ring',
+];
+
 // Ballistic constants shared by the throw solver. A fixed launch height and
 // gravity give a constant flight time, so the solver only has to choose a
 // horizontal velocity to land a delivery exactly on a target.
@@ -107,10 +119,11 @@ export class World {
     this.scene.add(this.reticle);
   }
 
-  build(vehicle, speedScale = 1, deliverSide = null) {
+  build(vehicle, speedScale = 1, deliverSide = null, hazardKinds = null) {
     this._reset();
     this.vehicle = vehicle;
     this.deliverSide = deliverSide; // null = both sides; ±1 = one-sided level
+    this.hazardKinds = hazardKinds && hazardKinds.length ? hazardKinds : HAZARD_KINDS_ALL;
 
     // Road: a long textured strip with painted lane markings. The texture is
     // world-fixed so riding forward gives free motion parallax. 800 units is
@@ -455,6 +468,93 @@ export class World {
     return g;
   }
 
+  // Generic car (faces +Z): lower body + cabin with a glass band + 4 wheels.
+  _buildCar({ color, w = 1.5, l = 3, bodyH = 0.6, roofColor, roofL = 1.8, roofH = 0.6 }) {
+    const g = new THREE.Group();
+    const bodyMat = new THREE.MeshStandardMaterial({ color, metalness: 0.3, roughness: 0.5 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, bodyH, l), bodyMat);
+    body.position.y = 0.34 + bodyH / 2;
+    body.castShadow = true;
+    g.add(body);
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.9, roofH, roofL),
+      new THREE.MeshStandardMaterial({ color: roofColor ?? color, metalness: 0.3, roughness: 0.5 })
+    );
+    roof.position.set(0, 0.34 + bodyH + roofH / 2, -0.1);
+    roof.castShadow = true;
+    g.add(roof);
+    // Dark glass band just under the roofline.
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.92, roofH * 0.7, roofL * 1.02),
+      new THREE.MeshStandardMaterial({ color: 0x10141c, metalness: 0.6, roughness: 0.2 })
+    );
+    glass.position.set(0, 0.34 + bodyH + roofH * 0.35, -0.1);
+    g.add(glass);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x14161c });
+    const wGeo = new THREE.CylinderGeometry(0.3, 0.3, 0.2, 12).rotateZ(Math.PI / 2);
+    for (const wx of [-(w / 2 - 0.05), w / 2 - 0.05]) {
+      for (const wz of [-(l / 2 - 0.6), l / 2 - 0.6]) {
+        const wh = new THREE.Mesh(wGeo, wheelMat);
+        wh.position.set(wx, 0.3, wz);
+        g.add(wh);
+      }
+    }
+    // Headlights up front (+Z).
+    for (const hx of [-w / 3, w / 3]) {
+      const hl = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.12, 0.05),
+        new THREE.MeshStandardMaterial({ color: 0xfff4cc, emissive: 0xfff4cc, emissiveIntensity: 0.7 })
+      );
+      hl.position.set(hx, 0.45, l / 2 + 0.02);
+      g.add(hl);
+    }
+    return g;
+  }
+
+  // Amazon box truck (faces +Z): blue cab + big brown cargo box + roof flasher.
+  _buildAmazonTruck() {
+    const g = new THREE.Group();
+    const cab = new THREE.Mesh(
+      new THREE.BoxGeometry(1.7, 1.1, 1.0),
+      new THREE.MeshStandardMaterial({ color: 0x2b4a78, metalness: 0.3, roughness: 0.5 })
+    );
+    cab.position.set(0, 0.95, 1.1);
+    cab.castShadow = true;
+    g.add(cab);
+    const cargo = new THREE.Mesh(
+      new THREE.BoxGeometry(1.75, 1.7, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x6b4f33, roughness: 0.8 })
+    );
+    cargo.position.set(0, 1.25, -0.5);
+    cargo.castShadow = true;
+    g.add(cargo);
+    // Blue "smile" stripe on the cargo side.
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(1.78, 0.16, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0x33a0d8, emissive: 0x1a5a78, emissiveIntensity: 0.3 })
+    );
+    stripe.position.set(0, 1.0, -0.5);
+    g.add(stripe);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x14161c });
+    const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 12).rotateZ(Math.PI / 2);
+    for (const wx of [-0.85, 0.85]) {
+      for (const wz of [-1.1, 0.9]) {
+        const wh = new THREE.Mesh(wGeo, wheelMat);
+        wh.position.set(wx, 0.36, wz);
+        g.add(wh);
+      }
+    }
+    // Hazard flasher on the roof (animated by the spawner).
+    const flasher = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.14, 0.5),
+      new THREE.MeshStandardMaterial({ color: 0xffaa22, emissive: 0xffaa22, emissiveIntensity: 0.4 })
+    );
+    flasher.position.set(0, 2.18, -0.5);
+    g.add(flasher);
+    g.userData.flasher = flasher;
+    return g;
+  }
+
   porchWorld(h) {
     return h.group.position.clone().add(h.porchLocal);
   }
@@ -658,10 +758,11 @@ export class World {
   }
 
   _spawnHazard() {
-    const kinds = ['roomba', 'cybertruck', 'karen', 'ring', 'drone'];
+    const kinds = this.hazardKinds;
     const kind = kinds[(this.hazards.length + Math.round(this.distance)) % kinds.length];
     // Placed close enough ahead that they're actually reached within a level.
     const z = this.player.position.z - 30;
+    const side = this.distance % 2 < 1 ? -1 : 1; // which side this one favors
 
     if (kind === 'roomba') {
       const mesh = new THREE.Mesh(
@@ -684,23 +785,100 @@ export class World {
         },
       });
     } else if (kind === 'cybertruck') {
+      // Parked in a driveway, then pulls out and barrels the WRONG WAY down the
+      // street straight at you.
       const mesh = this._buildCybertruck();
-      const side = this.distance % 2 < 1 ? -1 : 1;
-      mesh.position.set(side * 5, 0, z);
-      mesh.rotation.y = side > 0 ? 0 : Math.PI; // face out into the street
+      mesh.position.set(side * 5.2, 0, z);
+      mesh.rotation.y = -side * (Math.PI / 2); // parked, nose toward the street
       this.root.add(mesh);
-      let triggered = false;
+      let state = 'parked';
+      let vz = 0;
       this.hazards.push({
         mesh,
         kind,
-        radius: 1.4,
+        radius: 1.2,
         label: 'CYBERTRUCK!',
         update: (dt) => {
-          const dz = mesh.position.z - this.player.position.z;
-          if (dz < 14 && dz > -2) triggered = true;
-          if (triggered && Math.abs(mesh.position.x) > 0.5) {
-            mesh.position.x -= side * 3.5 * dt;
+          const dz = mesh.position.z - this.player.position.z; // <0 = ahead
+          if (state === 'parked' && dz > -18) state = 'pulling';
+          if (state === 'pulling') {
+            mesh.position.x = THREE.MathUtils.lerp(mesh.position.x, side * 1.8, 3 * dt);
+            mesh.rotation.y = THREE.MathUtils.lerp(mesh.rotation.y, 0, 4 * dt); // face down-street
+            if (Math.abs(mesh.position.x - side * 1.8) < 0.25) state = 'driving';
+          } else if (state === 'driving') {
+            vz = Math.min(vz + 7 * dt, 9); // accelerate toward the player (+z)
+            mesh.position.z += vz * dt;
           }
+        },
+      });
+    } else if (kind === 'prius') {
+      // Smug Prius reversing out of a driveway, nosing into your lane.
+      const mesh = this._buildCar({
+        color: 0x9fc6d8,
+        w: 1.4,
+        l: 2.6,
+        bodyH: 0.5,
+        roofColor: 0x6f93a6,
+        roofL: 1.5,
+        roofH: 0.5,
+      });
+      mesh.position.set(side * 5.2, 0, z);
+      mesh.rotation.y = side * (Math.PI / 2);
+      this.root.add(mesh);
+      let backing = false;
+      this.hazards.push({
+        mesh,
+        kind,
+        radius: 0.95,
+        label: 'PRIUS!',
+        update: (dt) => {
+          const dz = mesh.position.z - this.player.position.z;
+          if (dz > -15) backing = true;
+          if (backing && Math.abs(mesh.position.x) > 1.3) {
+            mesh.position.x -= side * 2.2 * dt; // reverse into the street, then sit
+          }
+        },
+      });
+    } else if (kind === 'minivan') {
+      // Soccer mom coming home — oncoming traffic in a road lane.
+      const mesh = this._buildCar({
+        color: 0xb9c0c9,
+        w: 1.5,
+        l: 3.0,
+        bodyH: 0.7,
+        roofColor: 0x8a9bb0,
+        roofL: 2.1,
+        roofH: 0.72,
+      });
+      mesh.position.set(side * 1.8, 0, z - 6);
+      // faces +z (toward the player) by default
+      this.root.add(mesh);
+      let vz = 4.5;
+      this.hazards.push({
+        mesh,
+        kind,
+        radius: 1.0,
+        label: 'MINIVAN!',
+        update: (dt) => {
+          mesh.position.z += vz * dt; // drives toward the player
+        },
+      });
+    } else if (kind === 'amazon') {
+      // Amazon truck double-parked, blocking part of the lane.
+      const mesh = this._buildAmazonTruck();
+      mesh.position.set(side * 2.4, 0, z);
+      mesh.rotation.y = 0;
+      this.root.add(mesh);
+      let t = 0;
+      const flasher = mesh.userData.flasher;
+      this.hazards.push({
+        mesh,
+        kind,
+        radius: 1.3,
+        label: 'BLOCKED!',
+        update: (dt) => {
+          t += dt;
+          if (flasher) flasher.material.emissiveIntensity = 0.3 + (Math.sin(t * 8) > 0 ? 0.9 : 0);
         },
       });
     } else if (kind === 'karen') {
@@ -717,7 +895,6 @@ export class World {
       );
       bubble.position.y = 0.6;
       g.add(bubble);
-      const side = this.distance % 2 < 1 ? -1 : 1;
       g.position.set(side * 3.2, 0, z);
       g.rotation.y = side > 0 ? -0.5 : 0.5; // angle toward the street
       this.root.add(g);
@@ -790,37 +967,83 @@ export class World {
         drone.add(rotor);
         rotors.push(rotor);
       }
-      drone.position.y = 0.35;
+      // A blinking red nav light so it's easy to spot in the air.
+      const navLight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.09, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xff2222 })
+      );
+      navLight.position.set(0, -0.12, 0.3);
+      drone.add(navLight);
+      drone.position.y = 0;
+      drone.scale.setScalar(1.5); // bigger so it reads from the iso camera
       g.add(drone);
-      const pkg = new THREE.Mesh(
-        new THREE.BoxGeometry(0.55, 0.45, 0.55),
+      // A package it's carrying (slung underneath) until it drops.
+      const carried = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.4, 0.5),
         new THREE.MeshStandardMaterial({ color: 0xc28f4a, roughness: 0.8 })
       );
-      pkg.castShadow = true;
-      g.add(pkg);
-      const dropX = THREE.MathUtils.clamp(this.player.position.x, -LANE_HALF, LANE_HALF);
-      g.position.set(dropX, 7, z);
+      carried.position.y = -0.55;
+      carried.castShadow = true;
+      drone.add(carried);
+
+      // Flies IN from well ahead at altitude (visible + in the way), descends
+      // slowly to hover height, drops the package, then climbs and zooms off.
+      const droplaneX = THREE.MathUtils.clamp(this.player.position.x, -2.6, 2.6);
+      g.position.set(droplaneX, 3.2, z + 4);
       this.root.add(g);
       let dropped = false;
+      let blink = 0;
       this.hazards.push({
         mesh: g,
         kind: 'drone',
-        radius: 0.55,
-        label: 'DRONE DROP!',
+        radius: 0.95, // a real mid-air obstacle while low
+        label: 'DRONE!',
         update: (dt) => {
           for (const r of rotors) r.rotation.y += dt * 40; // spinning blades
+          blink += dt;
+          navLight.visible = Math.sin(blink * 10) > 0;
+          const dz = g.position.z - this.player.position.z;
           if (!dropped) {
-            g.position.y = Math.max(0.3, g.position.y - 6 * dt); // swoop down
-            if (g.position.y <= 0.32) {
-              dropped = true; // package now rests on the road; drone flies off
+            g.position.z += 1.3 * dt; // drift toward the rider
+            g.position.y = Math.max(1.3, g.position.y - 0.7 * dt); // settle slowly
+            g.position.x = THREE.MathUtils.lerp(g.position.x, this.player.position.x, 0.6 * dt);
+            if (g.position.y <= 1.34 && dz > -3) {
+              dropped = true;
+              carried.visible = false;
+              this._dropPackage(g.position.x, 1.1, g.position.z);
             }
           } else {
-            drone.position.y += 5 * dt; // drone ascends and departs
-            drone.position.x += 3 * dt;
+            g.position.y += 3.5 * dt; // climb away
+            g.position.z += 7 * dt; // zoom off behind
           }
         },
       });
     }
+  }
+
+  // A package falling from a drone, becoming a static road obstacle.
+  _dropPackage(x, y, z) {
+    const pkg = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.45, 0.55),
+      new THREE.MeshStandardMaterial({ color: 0xc28f4a, roughness: 0.8 })
+    );
+    pkg.position.set(x, y, z);
+    pkg.castShadow = true;
+    this.root.add(pkg);
+    let vy = 0;
+    this.hazards.push({
+      mesh: pkg,
+      kind: 'package',
+      radius: 0.5,
+      label: 'PACKAGE!',
+      update: (dt) => {
+        if (pkg.position.y > 0.28) {
+          vy -= 22 * dt;
+          pkg.position.y = Math.max(0.28, pkg.position.y + vy * dt);
+          pkg.rotation.y += dt * 3;
+        }
+      },
+    });
   }
 
   // Restock crates: glowing 🍔 boxes that sit in a lane on the road. Ride

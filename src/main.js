@@ -16,6 +16,7 @@ const game = new Game(canvas);
 const hud = new Hud(uiRoot);
 const audio = new AudioEngine();
 game.audio = audio;
+if (import.meta.env.DEV) window.__game = game; // dev-only debug handle
 let profile = loadProfile();
 
 // 'M' toggles mute at any time.
@@ -32,6 +33,8 @@ const SHIFT = {
   target: 8,
   speedScale: 0.5,
   deliverSide: 1, // Paperboy-style: only the right-hand houses need deliveries
+  // Level 1 showcases the traffic roster; later levels add karen + ring + more.
+  hazards: ['roomba', 'prius', 'amazon', 'minivan', 'cybertruck', 'drone'],
 };
 
 // --- tiny screen manager -------------------------------------------------
