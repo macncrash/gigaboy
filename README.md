@@ -12,9 +12,20 @@ Built with [three.js](https://threejs.org/) + [Vite](https://vitejs.dev/).
 ```bash
 npm install
 npm run dev      # dev server at http://localhost:5173
-npm run build    # production build -> dist/
+npm run build    # single-file build -> dist/index.html (everything inlined)
 npm run preview  # preview the production build
 ```
+
+## Sharing it
+
+`npm run build` produces a **single self-contained `dist/index.html`** — the
+whole game (three.js, CSS, synth audio) inlined into one file, no external
+assets. To get it in front of people:
+
+- **Send it directly** — anyone can open the `.html` file in a browser.
+- **Any static host** — drop the file on GitHub Pages, Netlify, itch.io
+  (HTML5 project), Cloudflare Pages, an S3 bucket, etc.
+- **Local** — double-click to play offline.
 
 ## Controls
 
@@ -23,7 +34,8 @@ Fully playable with the keyboard alone — no mouse required.
 | Action | Keyboard | Mobile |
 | --- | --- | --- |
 | Steer | `A` / `D` or `←` / `→` | left-thumb drag |
-| Boost | `Shift` | drag thumb to upper-left |
+| Boost | `↑` / `W` | drag thumb to upper-left |
+| Mute | `M` | — |
 | Throw | `Space` | right-thumb tap/swipe |
 
 Throws are **auto-aimed**: a white **reticle ring** marks the porch your next

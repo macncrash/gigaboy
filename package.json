@@ -12,6 +12,7 @@
     "three": "^0.179.0"
   },
   "devDependencies": {
-    "vite": "^7.0.0"
+    "vite": "^7.0.0",
+    "vite-plugin-singlefile": "^2.3.3"
   }
 }

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+gigaboy.html
 .DS_Store
 *.log
 .vite/
