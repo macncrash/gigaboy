@@ -155,7 +155,7 @@ export class World {
     this.distance = 0;
     this._nextHouseZ = -SEGMENT;
     this._nextHazardZ = -SEGMENT * 1.5;
-    this._nextPickupZ = -SEGMENT * 2.2;
+    this._nextPickupZ = -SEGMENT * 0.5; // first restock crate appears almost at once
 
     // Seed the first stretch of houses.
     for (let i = 0; i < 8; i++) this._spawnHouseRow();
@@ -671,14 +671,15 @@ export class World {
   _updatePickups(dt, events) {
     if (this.player.position.z < this._nextPickupZ) {
       this._spawnPickup();
-      this._nextPickupZ -= SEGMENT * (2.0 + Math.abs((this.distance * 0.0009) % 1.5));
+      // A crate roughly every ~1.2 house rows so ammo keeps up with deliveries.
+      this._nextPickupZ -= SEGMENT * (1.1 + Math.abs((this.distance * 0.0009) % 0.6));
     }
     const pp = this.player.position;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.mesh.rotation.y += dt * 2;
       pk.mesh.position.y = 0.5 + Math.sin(this.distance * 1.5 + i) * 0.12; // bob
-      if (!pk.taken && pk.mesh.position.distanceTo(pp) < 0.9) {
+      if (!pk.taken && pk.mesh.position.distanceTo(pp) < 1.2) {
         pk.taken = true;
         events.push({ type: 'reload' });
       }
@@ -711,7 +712,7 @@ export class World {
     g.add(halo);
     // Place in a reachable lane, alternating sides so it isn't always centered.
     const lane = (((this.distance * 7) % (LANE_HALF * 2)) - LANE_HALF) * 0.85;
-    g.position.set(lane, 0.5, this.player.position.z - 38);
+    g.position.set(lane, 0.5, this.player.position.z - 26);
     this.root.add(g);
     this.pickups.push({ mesh: g, taken: false });
   }
