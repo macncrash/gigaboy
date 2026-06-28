@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { getVehicle } from '../data/vehicles.js';
 import { upgradeBonuses } from '../data/upgrades.js';
+import { POWERUPS } from '../data/powerups.js';
 import { Input } from './Input.js';
 import { World } from './World.js';
 
@@ -102,9 +103,16 @@ export class Game {
       tips: 0,
       penalties: 0,
       time: 0,
+      powerups: {}, // id -> seconds remaining
     };
 
-    this.world.build(this.vehicle, shift.speedScale ?? 1, shift.deliverSide ?? null, shift.hazards ?? null);
+    this.world.build(
+      this.vehicle,
+      shift.speedScale ?? 1,
+      shift.deliverSide ?? null,
+      shift.hazards ?? null,
+      shift.invertSteer ?? false
+    );
     this.input.enable();
     this.input.onThrow = (vec) => this._throw(vec);
 
@@ -161,14 +169,17 @@ export class Game {
       s.delivered++;
       s.perfect++;
       const bonus = result === 'bonus';
-      const tip = bonus ? 12 : 5; // mailbox bullseye pays extra
+      const mult = s.powerups.cash > 0 ? 2 : 1; // Double Tips power-up
+      const tip = (bonus ? 12 : 5) * mult;
+      const base = 3 * mult;
       s.tips += tip;
-      s.basePay += 3;
-      s.score += 3 + tip;
+      s.basePay += base;
+      s.score += base + tip;
       this.audio?.deliver(bonus);
+      const total = (base + tip).toFixed(2);
       this.cb.onEvent?.({
         type: 'tip',
-        text: bonus ? `MAILBOX! +$${(3 + tip).toFixed(2)}` : `+$${(3 + tip).toFixed(2)} TIP!`,
+        text: bonus ? `MAILBOX! +$${total}` : `+$${total} TIP!${mult > 1 ? ' x2' : ''}`,
         atScreen,
       });
     } else if (result === 'window') {
@@ -233,6 +244,16 @@ export class Game {
     this._pushHud();
   }
 
+  _activatePowerup(id) {
+    const def = POWERUPS[id];
+    if (!def) return;
+    this.session.powerups[id] = def.duration; // refresh/extend on re-grab
+    if (id === 'energy') this.session.stamina = 1;
+    this.audio?.restock();
+    this.cb.onEvent?.({ type: 'tip', text: `${def.icon} ${def.name.toUpperCase()}!`, world: true });
+    this._pushHud();
+  }
+
   _loseStar(amount) {
     this.session.stars = Math.max(0, this.session.stars - amount);
     if (this.session.stars <= 0) this._end(false);
@@ -273,14 +294,27 @@ export class Game {
       return;
     }
 
+    // Tick down active power-ups; announce when one wears off.
+    const pu = this.session.powerups;
+    for (const id in pu) {
+      pu[id] -= dt;
+      if (pu[id] <= 0) {
+        delete pu[id];
+        this.cb.onEvent?.({ type: 'tip', text: `${POWERUPS[id].name} over` });
+      }
+    }
+    const energyActive = pu.energy > 0;
+
     const steer = this.input.steerAxis(); // -1..1
-    const boosting = this.input.boost && this.session.stamina > 0.02;
+    const boosting = this.input.boost && (this.session.stamina > 0.02 || energyActive);
 
     // Energy meter: spent fast on boost, recharges slowly, also drained by
     // taking damage (see _registerHazard) — so you only get so many boosts.
     this.session.stamina = boosting
       ? Math.max(0, this.session.stamina - dt * this.boostDrain)
       : Math.min(1, this.session.stamina + dt * 0.16);
+    // Energy Drink: unlimited boost — keep the meter pinned full while active.
+    if (energyActive) this.session.stamina = 1;
 
     const events = this.world.update(dt, {
       vehicle: this.vehicle,
@@ -291,7 +325,16 @@ export class Game {
 
     for (const ev of events) {
       if (ev.type === 'delivery') this._registerHit(ev.result, ev.at);
-      else if (ev.type === 'hazard') this._registerHazard(ev.kind, ev.label);
+      else if (ev.type === 'hazard') {
+        // Star Power: plow straight through hazards for a small bonus.
+        if (this.session.powerups.star > 0) {
+          this.session.score += 3;
+          this.audio?.deliver(false);
+          this.cb.onEvent?.({ type: 'tip', text: 'SMASH! ⭐' });
+        } else {
+          this._registerHazard(ev.kind, ev.label);
+        }
+      } else if (ev.type === 'powerup') this._activatePowerup(ev.id);
       else if (ev.type === 'missed') this._registerMiss();
       else if (ev.type === 'reload') {
         this.session.ammo = this.session.maxAmmo;
@@ -341,6 +384,13 @@ export class Game {
       target: this.shift.target,
       penalties: s.penalties,
       timeLeft: this.timeLimit != null ? Math.max(0, this.timeLimit - s.time) : null,
+      powerups: Object.entries(s.powerups).map(([id, remaining]) => ({
+        id,
+        name: POWERUPS[id].name,
+        icon: POWERUPS[id].icon,
+        remaining,
+        duration: POWERUPS[id].duration,
+      })),
     };
   }
 

@@ -178,6 +178,7 @@ function startShift(vehicleId) {
   hud.mount();
   audio.init(); // this call chain originates from a click (autoplay-safe)
   audio.startMusic();
+  if (currentLevel().invertSteer) setTimeout(() => toast('⟲ CONTROLS MIRRORED!'), 400);
   game.start(vehicleId, currentLevel(), profile.upgrades, {
     onHud: (s) => hud.update(s),
     onEvent: (ev) => {

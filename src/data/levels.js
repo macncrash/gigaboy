@@ -49,4 +49,14 @@ export const LEVELS = [
     timeLimit: 95,
     hazards: ['roomba', 'pothole', 'bump', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck', 'karen', 'ring'],
   },
+  {
+    name: 'Level 6 — Bizarro Boulevard',
+    item: 'Mirror-World Meals',
+    target: 30,
+    speedScale: 1.1,
+    deliverSide: null,
+    timeLimit: 100,
+    invertSteer: true, // controls are mirrored — left is right!
+    hazards: ['roomba', 'pothole', 'bump', 'prius', 'amazon', 'minivan', 'drone', 'karen'],
+  },
 ];

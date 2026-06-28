@@ -9,6 +9,7 @@ export class Hud {
       <div class="hud-tl">
         <div class="ammo" data-ammo>🍔 x 0</div>
         <div class="stamina" data-stamina></div>
+        <div class="powerups" data-powerups></div>
       </div>
       <div class="hud-tr">
         <div class="score" data-score>$0.00</div>
@@ -29,6 +30,7 @@ export class Hud {
     this.penaltiesEl = this.el.querySelector('[data-penalties]');
     this.timerEl = this.el.querySelector('[data-timer]');
     this.knockEl = this.el.querySelector('[data-knockdown]');
+    this.powerupsEl = this.el.querySelector('[data-powerups]');
   }
 
   mount() {
@@ -56,6 +58,17 @@ export class Hud {
       this.timerEl.textContent = '';
     }
     this.knockEl.style.display = s.knockedDown ? 'block' : 'none';
+    this._renderPowerups(s.powerups || []);
+  }
+
+  _renderPowerups(list) {
+    this.powerupsEl.innerHTML = list
+      .map((p) => {
+        const pct = Math.max(0, Math.min(100, (p.remaining / p.duration) * 100));
+        return `<div class="pu-chip"><span>${p.icon} ${p.name}</span>
+          <i style="width:${pct}%"></i></div>`;
+      })
+      .join('');
   }
 
   // Floating combat text at a screen position (px).

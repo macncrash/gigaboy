@@ -81,9 +81,9 @@ Big "wow" twists once the core is solid. All of these are **camera + input
 remap + scroll-axis** changes, which is exactly why the engine split matters —
 they should be a per-level config flag, not a rewrite.
 
-- 📋 **Inverted steering** — "you're riding home, everything's mirrored": left
-  is right. One boolean (`invertSteer`) flips the steer sign + the throw side +
-  the handlebar animation. Add a brief on-screen "⟲ MIRRORED!" warning.
+- ✅ **Inverted steering** — `invertSteer` level flag flips steer + throw side +
+  handlebars + aim marker, with an "⟲ CONTROLS MIRRORED!" warning. (Level 6 —
+  Bizarro Boulevard.)
 - 📋 **Reverse scroll** — the world scrolls *toward* you vs *away*; flip the Z
   sign and camera. Deliveries now come at you.
 - 📋 **Side-scroller levels** — rotate the whole rig 90°: scroll along X, throw
@@ -103,13 +103,12 @@ Two tracks: **permanent upgrades** (already in the shop, spend Tips) and
 **in-run power-ups** (picked up on the road, temporary).
 
 In-run power-ups (new pickup type alongside 🍔 restock crates):
-- 📋 **Energy Drink (white Monster)** — instant full energy + a few seconds of
-  uncapped boost. ("White Monster" as the icon/flavor.)
+- ✅ **Energy Drink (white Monster)** — full energy + unlimited boost (7s)
+- ✅ **Star (invincibility)** — plow through anything, +score per smash (5s)
+- ✅ **Double Tips** — 2× payout (9s)
 - 📋 **Shield / helmet** — absorb the next knockdown/hit
 - 📋 **Magnet** — auto-collect nearby tips/crates
-- 📋 **Double Tips** — 2× payout for N seconds
 - 📋 **Slow-mo** — briefly slow the world to thread a tough stretch
-- 📋 **Star (invincibility)** — plow through anything for a few seconds (classic)
 
 Shop additions (permanent, Tips):
 - 📋 New vehicles (the PRD's Zoomer/Multi-Apper already exist as stats — add

@@ -237,6 +237,33 @@ button.secondary {
   color: var(--gold);
 }
 
+/* Active power-up chips (top-left, under the energy bar) */
+.powerups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+}
+.pu-chip {
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0.45rem;
+  padding: 0.25rem 0.5rem 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  width: 150px;
+  position: relative;
+  overflow: hidden;
+}
+.pu-chip i {
+  display: block;
+  height: 4px;
+  margin-top: 0.25rem;
+  border-radius: 2px;
+  background: var(--neon-cyan);
+  transition: width 0.1s linear;
+}
+
 .timer {
   position: absolute;
   top: env(safe-area-inset-top, 12px);

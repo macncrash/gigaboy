@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { POWERUPS, POWERUP_IDS } from '../data/powerups.js';
 
 // The World owns all scene geometry and simulation: an endlessly-scrolling
 // street, houses with porch (target) and window (hazard) zones, the player
@@ -82,6 +83,7 @@ export class World {
     this.houses = []; // { group, porchLocal, windowLocal, used }
     this.hazards = []; // { mesh, kind, radius, update(dt) }
     this.pickups = []; // restock crates the player rides through to refill ammo
+    this.boosts = []; // power-up pickups (energy drink / star / double-tips)
     this.lastTargetPorch = null; // predicted-landing world pos for HUD text
     this.slowFactor = 1; // Karen AoE slowdown multiplier
 
@@ -128,11 +130,12 @@ export class World {
     this.scene.add(this.reticle);
   }
 
-  build(vehicle, speedScale = 1, deliverSide = null, hazardKinds = null) {
+  build(vehicle, speedScale = 1, deliverSide = null, hazardKinds = null, invertSteer = false) {
     this._reset();
     this.vehicle = vehicle;
     this.deliverSide = deliverSide; // null = both sides; ±1 = one-sided level
     this.hazardKinds = hazardKinds && hazardKinds.length ? hazardKinds : HAZARD_KINDS_ALL;
+    this.invertSteer = !!invertSteer; // mirrored-controls levels
 
     // Road: a long textured strip with painted lane markings. The texture is
     // world-fixed so riding forward gives free motion parallax. 800 units is
@@ -187,6 +190,8 @@ export class World {
     this._nextHouseZ = -SEGMENT;
     this._nextHazardZ = -SEGMENT * 0.8; // first hazard appears early in the run
     this._nextPickupZ = -SEGMENT * 1.4; // first crate after you've spent some ammo
+    this._nextBoostZ = -SEGMENT * 3.0; // first power-up a bit into the run
+    this._boostIndex = 0;
 
     // Seed the first stretch of houses.
     for (let i = 0; i < 8; i++) this._spawnHouseRow();
@@ -627,6 +632,9 @@ export class World {
   // delivery side — it lands wherever the rider's lane + timing put it, NOT on
   // a snapped target. The landing marker shows exactly where it will go.
   throwAuto(steerSign = 0) {
+    // Game passes the raw input sign; mirror it on inverted-controls levels.
+    // (predictedLanding already receives the flipped steer from update().)
+    if (this.invertSteer) steerSign = -steerSign;
     const start = new THREE.Vector3(this.player.position.x, THROW_Y0, this.player.position.z);
     const side = this._throwSide(steerSign);
     const vx = (side * this.throwReach) / FLIGHT_T;
@@ -665,6 +673,9 @@ export class World {
 
   update(dt, { steer, boost, brake }) {
     const events = [];
+    // Mirrored-controls levels: flip steering for everything downstream
+    // (movement, handlebars, throw side, aim marker).
+    if (this.invertSteer) steer = -steer;
 
     // Karen slowdown (computed before movement so it applies this frame).
     this._updateSlow();
@@ -710,6 +721,7 @@ export class World {
     this._updateDeliveries(dt, events);
     this._updateHazards(dt, events);
     this._updatePickups(dt, events);
+    this._updateBoosts(dt, events);
 
     return events;
   }
@@ -1224,6 +1236,60 @@ export class World {
     this.pickups.push({ mesh: g, taken: false });
   }
 
+  // Power-up pickups (energy drink / star / double-tips): rarer than crates,
+  // glowing in the power-up's color. Riding through one emits a 'powerup' event.
+  _updateBoosts(dt, events) {
+    if (this.player.position.z < this._nextBoostZ) {
+      this._spawnBoost();
+      this._nextBoostZ -= SEGMENT * (3.5 + Math.abs((this.distance * 0.001) % 1.5));
+    }
+    const pp = this.player.position;
+    for (let i = this.boosts.length - 1; i >= 0; i--) {
+      const b = this.boosts[i];
+      b.mesh.rotation.y += dt * 2.4;
+      b.mesh.position.y = 0.6 + Math.sin(this.distance * 1.5 + i) * 0.14;
+      if (!b.taken && b.mesh.position.distanceTo(pp) < 1.1) {
+        b.taken = true;
+        events.push({ type: 'powerup', id: b.id });
+      }
+      if (b.taken || b.mesh.position.z > pp.z + 12) {
+        this.root.remove(b.mesh);
+        this.boosts.splice(i, 1);
+      }
+    }
+  }
+
+  _spawnBoost() {
+    const id = POWERUP_IDS[this._boostIndex++ % POWERUP_IDS.length];
+    const def = POWERUPS[id];
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({
+      color: def.color,
+      emissive: def.color,
+      emissiveIntensity: 0.7,
+      metalness: 0.3,
+      roughness: 0.4,
+    });
+    let body;
+    if (id === 'energy') body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.7, 14), mat);
+    else if (id === 'star') body = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), mat);
+    else body = new THREE.Mesh(new THREE.SphereGeometry(0.38, 16, 12), mat);
+    body.castShadow = true;
+    g.add(body);
+    // Bright halo so power-ups pop against the road.
+    const halo = new THREE.Mesh(
+      new THREE.RingGeometry(0.55, 0.85, 24),
+      new THREE.MeshBasicMaterial({ color: def.color, transparent: true, opacity: 0.45, side: THREE.DoubleSide })
+    );
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = -0.5;
+    g.add(halo);
+    const lane = (((this.distance * 11) % (LANE_HALF * 2)) - LANE_HALF) * 0.8;
+    g.position.set(lane, 0.6, this.player.position.z - 30);
+    this.root.add(g);
+    this.boosts.push({ mesh: g, id, taken: false });
+  }
+
   _cull() {
     const pz = this.player.position.z;
     this.houses = this.houses.filter((h) => {
@@ -1243,6 +1309,7 @@ export class World {
     this.houses = [];
     this.hazards = [];
     this.pickups = [];
+    this.boosts = [];
     this.lastTargetPorch = null;
     this.slowFactor = 1;
     if (this.reticle) this.reticle.visible = false;
