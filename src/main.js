@@ -4,7 +4,9 @@ import { Hud } from './ui/Hud.js';
 import { MainMenu } from './ui/screens/MainMenu.js';
 import { Loadout } from './ui/screens/Loadout.js';
 import { Summary } from './ui/screens/Summary.js';
+import { Shop } from './ui/screens/Shop.js';
 import { loadProfile, saveProfile } from './data/profile.js';
+import { UPGRADES, upgradeCost } from './data/upgrades.js';
 
 const canvas = document.getElementById('game-canvas');
 const uiRoot = document.getElementById('ui-root');
@@ -31,7 +33,22 @@ function show(node) {
 function toMenu() {
   hud.unmount();
   profile = loadProfile();
-  show(MainMenu({ profile, onStart: toLoadout }));
+  show(MainMenu({ profile, onStart: toLoadout, onUpgrades: toShop }));
+}
+
+function toShop() {
+  const buy = (id) => {
+    const u = UPGRADES.find((x) => x.id === id);
+    const level = profile.upgrades[id] || 0;
+    const cost = upgradeCost(u, level);
+    if (level >= u.max || profile.tips < cost) return;
+    profile.tips -= cost;
+    profile.upgrades[id] = level + 1;
+    saveProfile(profile);
+    Shop.refresh(node, profile, buy, toMenu);
+  };
+  const node = Shop({ profile, onBuy: buy, onBack: toMenu });
+  show(node);
 }
 
 function toLoadout() {
@@ -52,7 +69,7 @@ function toLoadout() {
 function startShift(vehicleId) {
   show(null); // clear menu; canvas + HUD take over
   hud.mount();
-  game.start(vehicleId, SHIFT, {
+  game.start(vehicleId, SHIFT, profile.upgrades, {
     onHud: (s) => hud.update(s),
     onEvent: (ev) => {
       if (ev.shake) hud.shake();

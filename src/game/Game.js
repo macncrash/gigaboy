@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { getVehicle } from '../data/vehicles.js';
+import { upgradeBonuses } from '../data/upgrades.js';
 import { Input } from './Input.js';
 import { World } from './World.js';
 
@@ -50,8 +51,17 @@ export class Game {
   }
 
   // callbacks: { onHud, onEvent, onComplete }
-  start(vehicleId, shift, callbacks) {
-    this.vehicle = getVehicle(vehicleId);
+  start(vehicleId, shift, upgrades, callbacks) {
+    const base = getVehicle(vehicleId);
+    const bonus = upgradeBonuses(upgrades);
+    // Fold owned upgrades into an effective vehicle the World reads (ammo +
+    // bags, throw range + arm). Battery scales boost drain in the loop below.
+    this.vehicle = {
+      ...base,
+      ammo: base.ammo + bonus.ammoBonus,
+      rangeBonus: bonus.rangeBonus,
+    };
+    this.boostDrain = 0.5 * bonus.drainMult;
     this.shift = shift; // { target, label }
     this.cb = callbacks;
 
@@ -141,7 +151,7 @@ export class Game {
 
     // Stamina drains while boosting, recharges otherwise.
     this.session.stamina = boosting
-      ? Math.max(0, this.session.stamina - dt * 0.5)
+      ? Math.max(0, this.session.stamina - dt * this.boostDrain)
       : Math.min(1, this.session.stamina + dt * 0.25);
 
     const events = this.world.update(dt, {

@@ -99,7 +99,8 @@ export class World {
     this.player = this._buildPlayer(vehicle.color);
     this.root.add(this.player);
     this.playerSpeed = 6 + vehicle.speed * 1.4;
-    this.throwRange = 5 + vehicle.power * 1.4; // how far a delivery can reach
+    // How far a delivery can reach — scales with vehicle power + arm upgrade.
+    this.throwRange = 5 + vehicle.power * 1.4 + (vehicle.rangeBonus || 0);
     this.distance = 0;
     this._nextHouseZ = -SEGMENT;
     this._nextHazardZ = -SEGMENT * 1.5;

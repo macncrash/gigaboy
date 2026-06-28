@@ -6,16 +6,26 @@ const DEFAULT_PROFILE = {
   starRating: 5.0,
   tips: 0, // soft currency
   selectedVehicle: 'ebike',
+  upgrades: { bags: 0, arm: 0, battery: 0 }, // owned upgrade levels
 };
 
 export function loadProfile() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_PROFILE, ...JSON.parse(raw) };
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      // Shallow-merge top level, but deep-merge the nested upgrades object so
+      // newly-added upgrade ids still get their default level.
+      return {
+        ...DEFAULT_PROFILE,
+        ...parsed,
+        upgrades: { ...DEFAULT_PROFILE.upgrades, ...(parsed.upgrades || {}) },
+      };
+    }
   } catch (e) {
     // ignore corrupt storage
   }
-  return { ...DEFAULT_PROFILE };
+  return { ...DEFAULT_PROFILE, upgrades: { ...DEFAULT_PROFILE.upgrades } };
 }
 
 export function saveProfile(profile) {

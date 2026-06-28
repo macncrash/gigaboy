@@ -59,10 +59,12 @@ Playable vertical slice / scaffold. Implemented: full screen flow (menu →
 loadout → game → summary), isometric scrolling street with streamed houses,
 keyboard auto-aim throw with targeting reticle, porch/window resolution, all
 five PRD hazards (Roomba, Cybertruck, Karen slowdown zone, Ring scanning laser,
-rival delivery drone), scoring, star rating, stamina, and persistent tips.
+rival delivery drone), restock crates, scoring, star rating, stamina, and a
+persistent upgrade shop (thermal bags → ammo, throwing arm → range, battery →
+boost) that spends earned Tips.
 
 ### Not yet built (see `docs/PRD.md`)
-- Upgrade shop & leaderboard screens (currently stubbed)
+- Leaderboard screen (currently stubbed)
 - Real art/audio assets (geometry is placeholder primitives)
 - Multiple neighborhoods / campaign progression
 - Determinism pass for competitive leaderboards
