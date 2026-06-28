@@ -8,14 +8,17 @@ import { World } from './World.js';
 // a Cybertruck). Others cost rating stars + a cash repair/penalty bill.
 const HAZARD_DAMAGE = {
   cybertruck: { fatal: true, cost: 50, label: 'TOTALED BY CYBERTRUCK' },
-  minivan: { stars: 1.5, cost: 30 },
-  amazon: { stars: 1.0, cost: 20 },
+  // Big solid vehicles knock you off the bike (timed stun) instead of letting
+  // you drive through them.
+  amazon: { knockdown: true, stars: 1.0, cost: 20, label: 'WIPED OUT — AMAZON VAN' },
+  minivan: { knockdown: true, stars: 1.0, cost: 25, label: 'WIPED OUT — MINIVAN' },
   prius: { stars: 1.0, cost: 18 },
   ring: { stars: 1.0, cost: 15 },
   drone: { stars: 0.75, cost: 12 },
   package: { stars: 0.5, cost: 8 },
   roomba: { stars: 0.5, cost: 6 },
 };
+const KNOCKDOWN_TIME = 1.6; // seconds stunned after a wipeout
 const MISS_PENALTY = 5; // cash docked for letting an order slip past
 
 // Core game: owns the three.js renderer/scene, the player, the projectiles,
@@ -78,7 +81,7 @@ export class Game {
     this.vehicle = {
       ...base,
       ammo: base.ammo + bonus.ammoBonus,
-      rangeBonus: bonus.rangeBonus,
+      catchBonus: bonus.catchBonus,
     };
     this.boostDrain = 0.5 * bonus.drainMult;
     this.shift = shift; // { target, timeLimit, ... }
@@ -106,6 +109,7 @@ export class Game {
 
     this.running = true;
     this.paused = false;
+    this.knockdownTimer = 0;
     this.clock.start();
     this._lastHud = 0;
     this._loop();
@@ -181,21 +185,36 @@ export class Game {
     const s = this.session;
     s.penalties += d.cost;
     s.score = Math.max(0, s.score - d.cost);
+    s.stamina = Math.max(0, s.stamina - 0.3); // taking damage saps your energy
     this.audio?.hit();
-    this.cb.onEvent?.({
-      type: 'penalty',
-      text: `${d.label || label || 'HIT'} -$${d.cost}`,
-      shake: true,
-    });
     if (d.fatal) {
       s.stars = 0;
       this.audio?.crash();
+      this.cb.onEvent?.({ type: 'penalty', text: `${d.label} -$${d.cost}`, shake: true });
       this._pushHud();
       this._end(false);
       return;
     }
+    if (d.knockdown) {
+      this._knockdown(d);
+      return;
+    }
+    this.cb.onEvent?.({ type: 'penalty', text: `${d.label || label || 'HIT'} -$${d.cost}`, shake: true });
     this._loseStar(d.stars);
     this._pushHud();
+  }
+
+  // Knocked off the bike: lose a star + cash, energy wiped, then a brief stun
+  // before remounting. A fatal star loss ends the shift instead.
+  _knockdown(d) {
+    const s = this.session;
+    s.stamina = 0;
+    this.audio?.crash();
+    this.cb.onEvent?.({ type: 'penalty', text: `${d.label} -$${d.cost}`, shake: true });
+    this._loseStar(d.stars);
+    if (!this.running) return; // that star loss deactivated us
+    this.knockdownTimer = KNOCKDOWN_TIME;
+    this.cb.onHud?.({ ...this._hudState(), knockedDown: true });
   }
 
   _registerMiss() {
@@ -230,18 +249,37 @@ export class Game {
     }
     const dt = Math.min(this.clock.getDelta(), 0.05);
 
+    // Knocked off the bike: freeze the sim, tip the rider over, then remount.
+    if (this.knockdownTimer > 0) {
+      this.knockdownTimer -= dt;
+      const w = this.world;
+      const downed = this.knockdownTimer > 0;
+      w.player.rotation.z = THREE.MathUtils.lerp(w.player.rotation.z, downed ? 1.2 : 0, 0.18);
+      if (!downed) {
+        w.player.rotation.z = 0;
+        this._pushHud();
+      }
+      const p = w.player.position;
+      this.camera.position.set(16, 20, p.z + 16);
+      this.camera.lookAt(0, 0, p.z);
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+
     const steer = this.input.steerAxis(); // -1..1
     const boosting = this.input.boost && this.session.stamina > 0.02;
 
-    // Stamina drains while boosting, recharges otherwise.
+    // Energy meter: spent fast on boost, recharges slowly, also drained by
+    // taking damage (see _registerHazard) — so you only get so many boosts.
     this.session.stamina = boosting
       ? Math.max(0, this.session.stamina - dt * this.boostDrain)
-      : Math.min(1, this.session.stamina + dt * 0.25);
+      : Math.min(1, this.session.stamina + dt * 0.16);
 
     const events = this.world.update(dt, {
       vehicle: this.vehicle,
       steer,
       boost: boosting,
+      brake: this.input.brake,
     });
 
     for (const ev of events) {

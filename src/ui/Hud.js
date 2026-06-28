@@ -17,7 +17,8 @@ export class Hud {
         <div data-progress style="font-size:.8rem;opacity:.7">0 / 0</div>
       </div>
       <div class="timer" data-timer></div>
-      <div class="touch-hint left">A / D steer · ↑ boost · Tab music · +/- vol · ⌘P pause</div>
+      <div class="knockdown" data-knockdown>🚲💥 WIPED OUT!<br /><span>getting back up…</span></div>
+      <div class="touch-hint left">A / D steer · ↑ boost · ↓ brake · Tab music · +/- vol · ⌘P pause</div>
       <div class="touch-hint right">Space throw — line the marker up on the mat (mailbox = bonus)</div>
     `;
     this.ammoEl = this.el.querySelector('[data-ammo]');
@@ -27,6 +28,7 @@ export class Hud {
     this.progressEl = this.el.querySelector('[data-progress]');
     this.penaltiesEl = this.el.querySelector('[data-penalties]');
     this.timerEl = this.el.querySelector('[data-timer]');
+    this.knockEl = this.el.querySelector('[data-knockdown]');
   }
 
   mount() {
@@ -53,6 +55,7 @@ export class Hud {
     } else {
       this.timerEl.textContent = '';
     }
+    this.knockEl.style.display = s.knockedDown ? 'block' : 'none';
   }
 
   // Floating combat text at a screen position (px).

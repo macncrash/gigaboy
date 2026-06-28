@@ -15,8 +15,8 @@ export const UPGRADES = [
     id: 'arm',
     name: 'Throwing Arm',
     icon: '💪',
-    desc: 'Reach porches from farther away.',
-    effect: '+0.7 throw range / level',
+    desc: 'Wider landing zone — easier to nail the mat.',
+    effect: '+ bigger catch radius / level',
     baseCost: 30,
     growth: 1.55,
     max: 5,
@@ -42,7 +42,9 @@ export function upgradeCost(u, level) {
 export function upgradeBonuses(levels = {}) {
   return {
     ammoBonus: (levels.bags || 0) * 2,
-    rangeBonus: (levels.arm || 0) * 0.7,
+    // The arm widens the landing catch radius (forgiveness) rather than throw
+    // distance — throwing farther actually made aiming harder.
+    catchBonus: (levels.arm || 0) * 0.32,
     drainMult: Math.pow(0.88, levels.battery || 0),
   };
 }

@@ -35,8 +35,9 @@ Fully playable with the keyboard alone — no mouse required.
 | --- | --- | --- |
 | Steer | `A` / `D` or `←` / `→` | left-thumb drag |
 | Boost | `↑` / `W` | drag thumb to upper-left |
-| Mute | `M` | — |
+| Brake | `↓` / `S` | — |
 | Throw | `Space` | right-thumb tap/swipe |
+| Music / Volume / Pause / Mute | `Tab` / `+` `-` / `⌘P` / `M` | — |
 
 Throws are **auto-aimed**: a white **reticle ring** marks the porch your next
 delivery will hit. Steer so the reticle lands on a porch, then press `Space`.

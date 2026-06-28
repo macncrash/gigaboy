@@ -173,9 +173,12 @@ export class World {
     // Fixed throw geometry. The burger always arcs out toward the delivery
     // side with a constant lateral reach + slight forward lead, so aiming is
     // about lane position and timing (Paperboy-style), not auto-snapping.
-    // Reach scales with vehicle power + arm upgrade.
-    this.throwReach = 2.4 + vehicle.power * 0.35 + (vehicle.rangeBonus || 0);
+    // Reach is matched to where porches sit (a touch more for stronger arms);
+    // it is NOT inflated by the arm upgrade — that made aiming harder.
+    this.throwReach = 3.3 + vehicle.power * 0.15;
     this.throwLead = 1.6; // how far ahead of the rider it lands
+    // How forgiving a landing is. The arm upgrade widens this (easier to hit).
+    this.catchRadius = 1.3 + (vehicle.catchBonus || 0);
     this.distance = 0;
     this._houseIndex = 0;
     this._nextHouseZ = -SEGMENT;
@@ -202,27 +205,39 @@ export class World {
     // along Z. mesh.rotation.x then spins it about that axle.
     const wheelGeo = new THREE.TorusGeometry(0.34, 0.1, 10, 18).rotateY(Math.PI / 2);
     this.wheels = [];
-    for (const dz of [0.62, -0.62]) {
-      const w = new THREE.Mesh(wheelGeo, tireMat);
-      w.position.set(0, 0.34, dz);
-      w.castShadow = true;
-      g.add(w);
-      this.wheels.push(w);
-    }
+    // Rear wheel (+Z) is fixed; front wheel (-Z) lives on the steering pivot.
+    const rear = new THREE.Mesh(wheelGeo, tireMat);
+    rear.position.set(0, 0.34, 0.62);
+    rear.castShadow = true;
+    g.add(rear);
+    this.wheels.push(rear);
+
     // Deck / frame.
     const deck = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 1.3), frameMat);
     deck.position.y = 0.5;
     deck.castShadow = true;
     g.add(deck);
-    // The rider travels toward -Z, so the front of the bike faces -Z: handlebars
-    // and head up front (-Z), thermal bag on the back (+Z).
+
+    // Steering assembly: front wheel + handlebars on a pivot that turns with
+    // the rider's steering (the front of the bike faces -Z).
+    const steer = new THREE.Group();
+    steer.position.set(0, 0, -0.6);
+    g.add(steer);
+    this.steerPivot = steer;
+
+    const front = new THREE.Mesh(wheelGeo, tireMat);
+    front.position.set(0, 0.34, 0);
+    front.castShadow = true;
+    steer.add(front);
+    this.wheels.push(front);
+
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8), frameMat);
-    stem.position.set(0, 0.85, -0.6);
-    g.add(stem);
+    stem.position.set(0, 0.85, 0);
+    steer.add(stem);
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.6, 8), tireMat);
     bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, 1.15, -0.6);
-    g.add(bar);
+    bar.position.set(0, 1.15, 0);
+    steer.add(bar);
 
     // Rider: torso + helmet, leaning forward into the ride (toward -Z).
     const torso = new THREE.Mesh(
@@ -539,27 +554,32 @@ export class World {
   // Amazon box truck (faces +Z): blue cab + big brown cargo box + roof flasher.
   _buildAmazonTruck() {
     const g = new THREE.Group();
-    const cab = new THREE.Mesh(
-      new THREE.BoxGeometry(1.7, 1.1, 1.0),
-      new THREE.MeshStandardMaterial({ color: 0x2b4a78, metalness: 0.3, roughness: 0.5 })
-    );
+    // Amazon-blue van (like the real Rivian delivery vans).
+    const blue = new THREE.MeshStandardMaterial({ color: 0x2f72bf, metalness: 0.3, roughness: 0.5 });
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.1, 1.0), blue);
     cab.position.set(0, 0.95, 1.1);
     cab.castShadow = true;
     g.add(cab);
-    const cargo = new THREE.Mesh(
-      new THREE.BoxGeometry(1.75, 1.7, 2.2),
-      new THREE.MeshStandardMaterial({ color: 0x6b4f33, roughness: 0.8 })
-    );
+    const cargo = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.7, 2.2), blue);
     cargo.position.set(0, 1.25, -0.5);
     cargo.castShadow = true;
     g.add(cargo);
-    // Blue "smile" stripe on the cargo side.
-    const stripe = new THREE.Mesh(
-      new THREE.BoxGeometry(1.78, 0.16, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0x33a0d8, emissive: 0x1a5a78, emissiveIntensity: 0.3 })
+    // White panel with the signature curved "smile" arrow.
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(1.78, 0.9, 1.4),
+      new THREE.MeshStandardMaterial({ color: 0xf3f4f6, roughness: 0.7 })
     );
-    stripe.position.set(0, 1.0, -0.5);
-    g.add(stripe);
+    panel.position.set(0, 1.25, -0.5);
+    panel.scale.z = 0.99;
+    g.add(panel);
+    const smile = new THREE.Mesh(
+      new THREE.TorusGeometry(0.32, 0.05, 8, 16, Math.PI),
+      new THREE.MeshStandardMaterial({ color: 0xff9900, emissive: 0xff9900, emissiveIntensity: 0.4 })
+    );
+    // Lay the half-ring flat against the +X side panel, opening upward (a smile).
+    smile.rotation.set(0, Math.PI / 2, Math.PI);
+    smile.position.set(0.89, 1.05, -0.5);
+    g.add(smile);
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x14161c });
     const wGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.24, 12).rotateZ(Math.PI / 2);
     for (const wx of [-0.85, 0.85]) {
@@ -640,18 +660,26 @@ export class World {
     this.deliveries.push({ mesh, vel: vel.clone(), life: 2.4 });
   }
 
-  update(dt, { steer, boost }) {
+  update(dt, { steer, boost, brake }) {
     const events = [];
 
     // Karen slowdown (computed before movement so it applies this frame).
     this._updateSlow();
-    const speed = this.playerSpeed * (boost ? 1.45 : 1) * this.slowFactor;
+    // Swerving costs forward progress (you have to crank the bars to turn), and
+    // braking nearly stops you. Boost is a strong burst.
+    const steerSlow = 1 - 0.45 * Math.abs(steer);
+    const brakeMult = brake ? 0.12 : 1;
+    const speed =
+      this.playerSpeed * (boost ? 1.85 : 1) * this.slowFactor * steerSlow * brakeMult;
 
     // Forward auto-scroll + steering.
     this.player.position.z -= speed * dt;
     this.player.position.x += steer * 7 * dt;
     this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -LANE_HALF, LANE_HALF);
-    this.player.rotation.z = THREE.MathUtils.lerp(this.player.rotation.z, -steer * 0.3, 0.2);
+    this.player.rotation.z = THREE.MathUtils.lerp(this.player.rotation.z, -steer * 0.32, 0.2);
+    // Turn the handlebars + front wheel into the steer.
+    if (this.steerPivot)
+      this.steerPivot.rotation.y = THREE.MathUtils.lerp(this.steerPivot.rotation.y, -steer * 0.5, 0.25);
     for (const w of this.wheels) w.rotation.x += speed * dt * 1.6; // roll forward
     this.distance = -this.player.position.z;
 
@@ -680,7 +708,8 @@ export class World {
     const land = this.predictedLanding(steer);
     this.reticle.visible = true;
     this.reticle.position.set(land.x, 0.06, land.z);
-    const s = 1 + Math.sin(this.distance * 2) * 0.08;
+    // Reticle grows with the catch radius so a bigger landing zone is visible.
+    const s = this.catchRadius * (1 + Math.sin(this.distance * 2) * 0.06);
     this.reticle.scale.set(s, s, s);
 
     const onTarget = this._landingTarget(land) !== 'miss';
@@ -699,7 +728,7 @@ export class World {
         if (Math.hypot(pos.x - mb.x, pos.z - mb.z) < 0.6) return 'bonus';
       }
       const porch = this.porchWorld(h);
-      if (Math.hypot(pos.x - porch.x, pos.z - porch.z) < 1.15) return 'perfect';
+      if (Math.hypot(pos.x - porch.x, pos.z - porch.z) < this.catchRadius) return 'perfect';
       const win = this.windowWorld(h);
       if (Math.abs(pos.x - win.x) < 0.9 && Math.abs(pos.z - win.z) < 1.1) return 'window';
     }
@@ -739,7 +768,7 @@ export class World {
         }
       }
       const porch = this.porchWorld(h);
-      if (Math.hypot(pos.x - porch.x, pos.z - porch.z) < 1.15) {
+      if (Math.hypot(pos.x - porch.x, pos.z - porch.z) < this.catchRadius) {
         h.used = true;
         this._markDelivered(h);
         return 'perfect';
