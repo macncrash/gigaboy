@@ -80,3 +80,8 @@ boost) that spends earned Tips.
 - Real art/audio assets (geometry is placeholder primitives)
 - Multiple neighborhoods / campaign progression
 - Determinism pass for competitive leaderboards
+
+## License
+
+Copyright © 2026 macncrash. All rights reserved. Proprietary and confidential —
+see [LICENSE](LICENSE).
