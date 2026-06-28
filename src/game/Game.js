@@ -105,6 +105,7 @@ export class Game {
     this.input.onThrow = (vec) => this._throw(vec);
 
     this.running = true;
+    this.paused = false;
     this.clock.start();
     this._lastHud = 0;
     this._loop();
@@ -113,7 +114,23 @@ export class Game {
 
   stop() {
     this.running = false;
+    this.paused = false;
     this.input.disable();
+  }
+
+  pause() {
+    if (this.running) this.paused = true;
+  }
+  resume() {
+    if (this.running && this.paused) {
+      this.paused = false;
+      this.clock.getDelta(); // discard the paused interval so dt doesn't spike
+    }
+  }
+  togglePause() {
+    if (this.paused) this.resume();
+    else this.pause();
+    return this.paused;
   }
 
   dispose() {
@@ -123,7 +140,7 @@ export class Game {
   }
 
   _throw(dir) {
-    if (!this.running || this.session.ammo <= 0) return;
+    if (!this.running || this.paused || this.session.ammo <= 0) return;
     this.session.ammo--;
     // dir === null -> keyboard/tap directional throw; otherwise a swipe vector.
     if (dir) this.world.throwDelivery(dir, this.vehicle.power);
@@ -206,6 +223,11 @@ export class Game {
   _loop = () => {
     if (!this.running) return;
     requestAnimationFrame(this._loop);
+    // While paused, hold the frame (no sim, no clock advance) but keep drawing.
+    if (this.paused) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
     const dt = Math.min(this.clock.getDelta(), 0.05);
 
     const steer = this.input.steerAxis(); // -1..1

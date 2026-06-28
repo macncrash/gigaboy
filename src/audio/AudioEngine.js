@@ -22,9 +22,17 @@ export class AudioEngine {
     this.master = null;
     this.musicGain = null;
     this.muted = false;
-    this.tempo = 124;
+    this.volume = 0.5;
     this._musicPlaying = false;
     this._chatterTimer = null;
+    // Three switchable tracks (Tab cycles them).
+    this.tracks = [
+      { name: 'Theme', tempo: 124, render: (s, t, d) => this._renderTheme(s, t, d) },
+      { name: 'Rock-n-Roll', tempo: 152, render: (s, t, d) => this._renderRock(s, t, d) },
+      { name: 'GIGaBOY (Gen Z)', tempo: 140, render: (s, t, d) => this._renderGen(s, t, d) },
+    ];
+    this.trackIndex = 0;
+    this.tempo = this.tracks[0].tempo;
   }
 
   init() {
@@ -36,7 +44,7 @@ export class AudioEngine {
     if (!Ctx) return;
     this.ctx = new Ctx();
     this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : 0.5;
+    this.master.gain.value = this.muted ? 0 : this.volume;
     this.master.connect(this.ctx.destination);
     this.musicGain = this.ctx.createGain();
     this.musicGain.gain.value = 0.3;
@@ -48,11 +56,35 @@ export class AudioEngine {
 
   setMuted(m) {
     this.muted = m;
-    if (this.master) this.master.gain.value = m ? 0 : 0.5;
+    this._applyVolume();
   }
   toggleMute() {
     this.setMuted(!this.muted);
     return this.muted;
+  }
+  _applyVolume() {
+    if (this.master) this.master.gain.value = this.muted ? 0 : this.volume;
+  }
+  volumeUp() {
+    this.volume = Math.min(1, Math.round((this.volume + 0.1) * 10) / 10);
+    this.muted = false;
+    this._applyVolume();
+    return this.volPct();
+  }
+  volumeDown() {
+    this.volume = Math.max(0, Math.round((this.volume - 0.1) * 10) / 10);
+    this._applyVolume();
+    return this.volPct();
+  }
+  volPct() {
+    return Math.round(this.volume * 100);
+  }
+
+  // Cycle to the next soundtrack; the running scheduler picks it up immediately.
+  nextTrack() {
+    this.trackIndex = (this.trackIndex + 1) % this.tracks.length;
+    this.tempo = this.tracks[this.trackIndex].tempo;
+    return this.tracks[this.trackIndex].name;
   }
 
   // ---- synth primitives ----
@@ -208,25 +240,80 @@ export class AudioEngine {
   }
 
   _scheduleStep(s, t, stepDur) {
+    this.tracks[this.trackIndex].render(s, t, stepDur);
+  }
+
+  // 808-style sub bass with a short pitch slide (for the Gen Z track).
+  _808(t, freq, dur) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq * 1.5, t);
+    osc.frequency.exponentialRampToValueAtTime(freq, t + 0.08);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g);
+    g.connect(this.musicGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  // ---- track 0: Theme (bright chiptune over Am-F-C-G) ----
+  _renderTheme(s, t, stepDur) {
     const mg = this.musicGain;
-    // drums
     if (KICK(s)) this._kick(t);
     if (SNARE(s)) this._snare(t);
     if (HAT(s)) this._hat(t);
-    // bass: root on each beat of the current chord block
-    const block = Math.floor(s / 8);
-    const root = BASS_ROOTS[block];
+    const root = BASS_ROOTS[Math.floor(s / 8)];
     if (s % 4 === 0) this._voice(mtof(root), t, stepDur * 3, 'triangle', 0.42, mg);
     if (s % 8 === 6) this._voice(mtof(root + 7), t, stepDur * 1.5, 'triangle', 0.3, mg);
-    // chord pad at the top of each block
-    if (s % 8 === 0) {
-      for (const iv of [12, 15, 19]) {
-        this._voice(mtof(root + iv), t, stepDur * 7, 'sine', 0.1, mg);
-      }
-    }
-    // lead melody
+    if (s % 8 === 0) for (const iv of [12, 15, 19]) this._voice(mtof(root + iv), t, stepDur * 7, 'sine', 0.1, mg);
     const note = LEAD[s];
     if (note != null) this._voice(mtof(note), t, stepDur * 1.6, 'square', 0.14, mg);
+  }
+
+  // ---- track 1: Rock-n-Roll (driving backbeat, sawtooth riff) ----
+  _renderRock(s, t, stepDur) {
+    const mg = this.musicGain;
+    if (s % 4 === 0) this._kick(t); // four-on-the-floor
+    if (s % 8 === 4) this._snare(t); // backbeat
+    if (s % 2 === 1) this._hat(t); // offbeat hats
+    // Power-chord roots A A D E over two bars; straight 8ths.
+    const rockRoots = [45, 45, 50, 52];
+    const root = rockRoots[Math.floor(s / 8)];
+    if (s % 2 === 0) {
+      this._voice(mtof(root - 12), t, stepDur * 1.8, 'sawtooth', 0.3, mg);
+      this._voice(mtof(root - 5), t, stepDur * 1.8, 'sawtooth', 0.16, mg); // fifth
+    }
+    // Bluesy pentatonic riff lead.
+    const riff = [
+      69, null, 72, 74, null, 74, 72, 69, 67, null, 69, null, 72, null, 69, null,
+      69, null, 72, 74, 76, null, 74, 72, 69, null, 67, 69, null, null, 67, 65,
+    ];
+    const n = riff[s];
+    if (n != null) this._voice(mtof(n), t, stepDur * 1.4, 'sawtooth', 0.16, mg);
+  }
+
+  // ---- track 2: GIGaBOY (Gen Z trap: half-time, 808s, hat rolls) ----
+  _renderGen(s, t, stepDur) {
+    const mg = this.musicGain;
+    // Half-time clap on beats 2 & 4 of the 2-bar loop.
+    if (s === 8 || s === 24) this._snare(t);
+    // Booming 808 on syncopated hits, following a minor riff.
+    const bassNotes = { 0: 33, 6: 33, 10: 36, 16: 31, 22: 31, 26: 29 }; // A1 C2 G1 F1
+    if (bassNotes[s] != null) this._808(t, mtof(bassNotes[s]), stepDur * 5);
+    // Trap hats: steady 16ths with occasional 32nd-note rolls.
+    this._hat(t);
+    if (s % 8 === 7) this._hat(t + stepDur * 0.5); // roll
+    if (s % 16 === 14) {
+      this._hat(t + stepDur * 0.33);
+      this._hat(t + stepDur * 0.66);
+    }
+    // Sparse, moody bell melody.
+    const bell = { 0: 84, 4: 83, 8: 79, 14: 81, 16: 84, 20: 88, 26: 83 };
+    if (bell[s] != null) this._voice(mtof(bell[s]), t, stepDur * 3, 'sine', 0.12, mg);
   }
 
   stopMusic() {

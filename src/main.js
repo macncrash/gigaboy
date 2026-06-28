@@ -20,9 +20,69 @@ game.audio = audio;
 if (import.meta.env.DEV) window.__game = game; // dev-only debug handle
 let profile = loadProfile();
 
-// 'M' toggles mute at any time.
+// --- transient toast (top-center) ---
+let toastEl = null;
+let toastTimer = null;
+function toast(text) {
+  if (!toastEl) {
+    toastEl = document.createElement('div');
+    toastEl.className = 'toast';
+    uiRoot.appendChild(toastEl);
+  }
+  toastEl.textContent = text;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1300);
+}
+
+// --- pause overlay (Cmd/Ctrl+P) ---
+let pauseEl = null;
+function setPaused(p) {
+  if (!game.running) return;
+  if (p) {
+    game.pause();
+    audio.stopMusic();
+    if (!pauseEl) {
+      pauseEl = document.createElement('div');
+      pauseEl.className = 'pause-overlay';
+      pauseEl.innerHTML = `<div class="pause-card">
+        <h2>Paused</h2>
+        <p>⌘/Ctrl + P to resume · Tab music · +/- volume · M mute</p>
+        <button data-act="resume">Resume</button>
+      </div>`;
+      pauseEl.querySelector('[data-act="resume"]').onclick = () => setPaused(false);
+      uiRoot.appendChild(pauseEl);
+    }
+    pauseEl.style.display = 'flex';
+  } else {
+    game.resume();
+    audio.startMusic();
+    if (pauseEl) pauseEl.style.display = 'none';
+  }
+}
+
+// Global hotkeys: mute, music switch, volume, pause.
 window.addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 'm') audio.toggleMute();
+  const k = e.key;
+  if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'p') {
+    e.preventDefault();
+    if (game.running) setPaused(!game.paused);
+    return;
+  }
+  if (k === 'Tab') {
+    e.preventDefault();
+    toast(`♪ ${audio.nextTrack()}`);
+    return;
+  }
+  if (k === '+' || k === '=') {
+    toast(`🔊 Volume ${audio.volumeUp()}%`);
+    return;
+  }
+  if (k === '-' || k === '_') {
+    toast(`🔉 Volume ${audio.volumeDown()}%`);
+    return;
+  }
+  if (k.toLowerCase() === 'm') toast(audio.toggleMute() ? '🔇 Muted' : '🔊 Unmuted');
 });
 
 // Current campaign position; advances on a completed shift.

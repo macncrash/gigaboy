@@ -17,7 +17,7 @@ export class Hud {
         <div data-progress style="font-size:.8rem;opacity:.7">0 / 0</div>
       </div>
       <div class="timer" data-timer></div>
-      <div class="touch-hint left">A / D steer · ↑ boost · M mute</div>
+      <div class="touch-hint left">A / D steer · ↑ boost · Tab music · +/- vol · ⌘P pause</div>
       <div class="touch-hint right">Space throw — line the marker up on the mat (mailbox = bonus)</div>
     `;
     this.ammoEl = this.el.querySelector('[data-ammo]');

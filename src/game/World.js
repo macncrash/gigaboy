@@ -214,37 +214,38 @@ export class World {
     deck.position.y = 0.5;
     deck.castShadow = true;
     g.add(deck);
-    // Handlebar stem up front.
+    // The rider travels toward -Z, so the front of the bike faces -Z: handlebars
+    // and head up front (-Z), thermal bag on the back (+Z).
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8), frameMat);
-    stem.position.set(0, 0.85, 0.6);
+    stem.position.set(0, 0.85, -0.6);
     g.add(stem);
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.6, 8), tireMat);
     bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, 1.15, 0.6);
+    bar.position.set(0, 1.15, -0.6);
     g.add(bar);
 
-    // Rider: torso + helmet, leaning into the ride.
+    // Rider: torso + helmet, leaning forward into the ride (toward -Z).
     const torso = new THREE.Mesh(
       new THREE.CapsuleGeometry(0.24, 0.5, 4, 10),
       new THREE.MeshStandardMaterial({ color: 0x2b2f3a, roughness: 0.7 })
     );
-    torso.position.set(0, 1.05, -0.1);
-    torso.rotation.x = 0.45;
+    torso.position.set(0, 1.05, 0.1);
+    torso.rotation.x = -0.45;
     torso.castShadow = true;
     g.add(torso);
     const helmet = new THREE.Mesh(
       new THREE.SphereGeometry(0.2, 14, 12),
       new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.2 })
     );
-    helmet.position.set(0, 1.45, 0.15);
+    helmet.position.set(0, 1.45, -0.15);
     helmet.castShadow = true;
     g.add(helmet);
-    // Thermal delivery bag on the back.
+    // Thermal delivery bag on the back (+Z).
     const bag = new THREE.Mesh(
       new THREE.BoxGeometry(0.4, 0.4, 0.35),
       new THREE.MeshStandardMaterial({ color: 0xd23f3f, roughness: 0.6 })
     );
-    bag.position.set(0, 1.0, -0.45);
+    bag.position.set(0, 1.0, 0.45);
     bag.castShadow = true;
     g.add(bag);
 
@@ -651,7 +652,7 @@ export class World {
     this.player.position.x += steer * 7 * dt;
     this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -LANE_HALF, LANE_HALF);
     this.player.rotation.z = THREE.MathUtils.lerp(this.player.rotation.z, -steer * 0.3, 0.2);
-    for (const w of this.wheels) w.rotation.x -= speed * dt * 1.6; // roll
+    for (const w of this.wheels) w.rotation.x += speed * dt * 1.6; // roll forward
     this.distance = -this.player.position.z;
 
     // Stream in more houses/hazards ahead, recycle ones behind.
