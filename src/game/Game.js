@@ -82,7 +82,7 @@ export class Game {
       penalties: 0,
     };
 
-    this.world.build(this.vehicle, shift.speedScale ?? 1);
+    this.world.build(this.vehicle, shift.speedScale ?? 1, shift.deliverSide ?? null);
     this.input.enable();
     this.input.onThrow = (vec) => this._throw(vec);
 

@@ -19,10 +19,11 @@ let profile = loadProfile();
 // speedScale sets the level's difficulty: 1.0 is the base ride speed, so
 // Level 1 (easy) runs at half pace to learn the controls.
 const SHIFT = {
-  neighborhood: 'Level 1 — Sleepy Cul-de-Sac (Easy)',
+  neighborhood: 'Level 1 — Sleepy Cul-de-Sac (Easy) · only one side has houses to deliver to (look for glowing green porches)',
   item: 'Boba Teas',
-  target: 8,
+  target: 5,
   speedScale: 0.5,
+  deliverSide: 1, // Paperboy-style: only the right-hand houses need deliveries
 };
 
 // --- tiny screen manager -------------------------------------------------

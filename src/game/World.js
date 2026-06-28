@@ -108,9 +108,10 @@ export class World {
     this.scene.add(this.reticle);
   }
 
-  build(vehicle, speedScale = 1) {
+  build(vehicle, speedScale = 1, deliverSide = null) {
     this._reset();
     this.vehicle = vehicle;
+    this.deliverSide = deliverSide; // null = both sides; ±1 = one-sided level
 
     // Road: a long textured strip with painted lane markings. The texture is
     // world-fixed so riding forward gives free motion parallax. 800 units is
@@ -285,25 +286,33 @@ export class World {
     win.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
     g.add(win);
 
-    // Porch (delivery target) — a glowing pad in front of the house.
-    const porch = new THREE.Mesh(
-      new THREE.CircleGeometry(0.9, 24),
-      new THREE.MeshStandardMaterial({
-        color: 0x39ff14,
-        emissive: 0x1f8009,
-        emissiveIntensity: 0.8,
-        transparent: true,
-        opacity: 0.85,
-      })
-    );
-    porch.rotation.x = -Math.PI / 2;
-    porch.position.set(-side * 1.6, 0.02, 1.6);
-    g.add(porch);
+    // One-sided levels (Paperboy-style): only houses on the active side are
+    // deliverable. The other side still renders for a full street, but has no
+    // glowing porch pad and is skipped by aiming and landing resolution.
+    const deliverable = this.deliverSide == null || side === this.deliverSide;
+
+    let porch = null;
+    if (deliverable) {
+      porch = new THREE.Mesh(
+        new THREE.CircleGeometry(0.9, 24),
+        new THREE.MeshStandardMaterial({
+          color: 0x39ff14,
+          emissive: 0x1f8009,
+          emissiveIntensity: 0.8,
+          transparent: true,
+          opacity: 0.85,
+        })
+      );
+      porch.rotation.x = -Math.PI / 2;
+      porch.position.set(-side * 1.6, 0.02, 1.6);
+      g.add(porch);
+    }
 
     return {
       group: g,
       side,
-      porchLocal: porch.position.clone(),
+      deliverable,
+      porchLocal: porch ? porch.position.clone() : null,
       windowLocal: win.position.clone(),
       porchMesh: porch,
       used: false,
@@ -409,7 +418,7 @@ export class World {
     let best = null;
     let bestScore = Infinity;
     for (const h of this.houses) {
-      if (h.used) continue;
+      if (h.used || !h.deliverable) continue;
       const porch = this.porchWorld(h);
       const dz = porch.z - p.z; // negative = ahead
       // Only target porches roughly alongside / just ahead of the player.
@@ -459,7 +468,7 @@ export class World {
 
   _resolveLanding(pos) {
     for (const h of this.houses) {
-      if (h.used) continue;
+      if (h.used || !h.deliverable) continue;
       const porch = this.porchWorld(h);
       if (porch.distanceTo(new THREE.Vector3(pos.x, porch.y, pos.z)) < 1.0) {
         h.used = true;
