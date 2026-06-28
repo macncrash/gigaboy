@@ -155,8 +155,8 @@ export class World {
     this.throwRange = 5 + vehicle.power * 1.4 + (vehicle.rangeBonus || 0);
     this.distance = 0;
     this._nextHouseZ = -SEGMENT;
-    this._nextHazardZ = -SEGMENT * 0.9; // first hazard appears early in the run
-    this._nextPickupZ = -SEGMENT * 0.5; // first restock crate appears almost at once
+    this._nextHazardZ = -SEGMENT * 0.8; // first hazard appears early in the run
+    this._nextPickupZ = -SEGMENT * 1.4; // first crate after you've spent some ammo
 
     // Seed the first stretch of houses.
     for (let i = 0; i < 8; i++) this._spawnHouseRow();
@@ -503,7 +503,8 @@ export class World {
     // Spawn hazards periodically ahead of the player.
     if (this.player.position.z < this._nextHazardZ) {
       this._spawnHazard();
-      this._nextHazardZ -= SEGMENT * (1.4 + Math.abs((this.distance * 0.0007) % 1.4));
+      // Denser, constant threat: a hazard roughly every ~1 house row.
+      this._nextHazardZ -= SEGMENT * (0.85 + Math.abs((this.distance * 0.0007) % 0.7));
     }
     const pp = this.player.position;
     for (let i = this.hazards.length - 1; i >= 0; i--) {
@@ -681,15 +682,15 @@ export class World {
   _updatePickups(dt, events) {
     if (this.player.position.z < this._nextPickupZ) {
       this._spawnPickup();
-      // A crate roughly every ~1.2 house rows so ammo keeps up with deliveries.
-      this._nextPickupZ -= SEGMENT * (1.1 + Math.abs((this.distance * 0.0009) % 0.6));
+      // Scarcer crates so ammo is a real constraint: ~every 2.5-3.3 house rows.
+      this._nextPickupZ -= SEGMENT * (2.5 + Math.abs((this.distance * 0.0009) % 0.8));
     }
     const pp = this.player.position;
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const pk = this.pickups[i];
       pk.mesh.rotation.y += dt * 2;
       pk.mesh.position.y = 0.5 + Math.sin(this.distance * 1.5 + i) * 0.12; // bob
-      if (!pk.taken && pk.mesh.position.distanceTo(pp) < 1.2) {
+      if (!pk.taken && pk.mesh.position.distanceTo(pp) < 0.95) {
         pk.taken = true;
         events.push({ type: 'reload' });
       }
