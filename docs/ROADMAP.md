@@ -1,0 +1,154 @@
+# GIGaBOY — Roadmap & Design Notes
+
+This is the living plan for where the game goes next, and how to keep the code
+generic enough that the underlying pieces become a reusable **"lane-runner
+engine"** someone else could fork to make a different game.
+
+---
+
+## 1. Turning this into a reusable engine
+
+The codebase already leans this way — keep pushing on the split between
+**engine** (generic systems) and **content** (this game's data):
+
+```
+src/
+  engine/   ← generic, game-agnostic (the reusable part)
+    Loop.js          fixed-timestep update/render loop, pause, dt clamping
+    Renderer.js      three.js renderer + ortho/iso camera rig
+    Input.js         keyboard/touch → intents (steer/throw/boost/brake/action)
+    Audio.js         lookahead music scheduler + SFX bus + synth primitives
+    Spawner.js       generic "stream things ahead of the player, cull behind"
+    Entity.js        { mesh, radius, update(dt), onHit } contract
+    Hud.js           overlay/toast/banner primitives
+    SaveStore.js     localStorage-backed profile/leaderboard helpers
+  game/     ← GIGaBOY-specific content & rules
+    levels.js, vehicles.js, upgrades.js, hazards/*, powerups/*, theme/*
+```
+
+**Refactor steps (incremental, low-risk — do one at a time, verify, commit):**
+1. Extract the lookahead audio scheduler + synth primitives into `engine/Audio`
+   (already self-contained — easiest first move). Tracks/SFX become content.
+2. Generalize the hazard spawner into `engine/Spawner` that takes a list of
+   *spawnable factories* + a cadence function. Hazards, pickups, and road
+   features all become spawnables registered by the game.
+3. Define an `Entity` contract: `{ mesh, kind, radius, update(dt, ctx) →
+   events[], collide(player) → event|null }`. Move per-hazard behavior into
+   small factory modules under `game/hazards/`.
+4. Pull the camera rig + dusk sky + tone mapping into `engine/Renderer` with a
+   config object (camera angle, fog, palette) so a fork can re-skin instantly.
+5. A `game.config.js` describing the whole game: scroll axis, lane width, level
+   table, rosters, theme colors, economy constants. The engine reads config;
+   the game ships config + content. **That config file is the "make your own
+   game" surface.**
+
+Guiding rule going forward: **new mechanics land as small registered modules +
+config, not hard-coded branches.** (The new road features below are a first
+test of that — see how `pothole`/`bump` slot into the existing spawner.)
+
+---
+
+## 2. New obstacles (the suburban gauntlet)
+
+Status legend: ✅ done · 🔜 next · 📋 planned
+
+- ✅ Roomba, Karen (AoE slow), Ring laser, rival Drone (+ dropped package)
+- ✅ Cybertruck (pull-out, wrong-way, fatal), Prius (backing out), Amazon van
+  (knockdown, blue), Minivan (knockdown)
+- ✅ **Potholes** — dodgeable road craters; clipping one jolts the bike (hop +
+  small ding + thrown-off aim)
+- ✅ **Speed bumps / bumpy road** — full-width; you hop and lose a beat of speed
+- 🔜 **Swerving cars** — oncoming traffic that weaves between lanes (telegraph
+  the swerve so it's fair)
+- 📋 **Potcoholes → puddles** that splash and briefly blur/obscure
+- 📋 **Train tracks + level crossing** — periodic gate; a train crosses, you
+  must brake (ties into the new brake key) or get flattened (fatal)
+- 📋 **Intersections** — cross-traffic from side streets; cars enter from ±X
+- 📋 **Hills** — vertical road undulation: ascending slows you, descending
+  speeds you up and lengthens throws (camera pitch + a height curve on the road)
+- 📋 **Construction zones** — cones/barriers that narrow the rideable lane
+- 📋 **Sprinklers, dog off a leash, skateboarders, e-scooter clutter**
+
+Implementation note: hills + the eventual side-scroller both want the road to be
+a **height/Y curve sampled by Z**, not a flat plane — plan that data structure
+once and both features fall out of it.
+
+---
+
+## 3. Orientation & direction changes (later levels)
+
+Big "wow" twists once the core is solid. All of these are **camera + input
+remap + scroll-axis** changes, which is exactly why the engine split matters —
+they should be a per-level config flag, not a rewrite.
+
+- 📋 **Inverted steering** — "you're riding home, everything's mirrored": left
+  is right. One boolean (`invertSteer`) flips the steer sign + the throw side +
+  the handlebar animation. Add a brief on-screen "⟲ MIRRORED!" warning.
+- 📋 **Reverse scroll** — the world scrolls *toward* you vs *away*; flip the Z
+  sign and camera. Deliveries now come at you.
+- 📋 **Side-scroller levels** — rotate the whole rig 90°: scroll along X, throw
+  up/down, gravity-style lane changes. This is the most work; gate it behind the
+  engine refactor so the renderer/camera/scroll are already config-driven.
+- 📋 **Night / weather levels** — rain (slippery steering, reduced grip), fog
+  (shorter draw distance), snow.
+
+Sequencing: do **inverted steering** first (cheapest, high novelty), then
+reverse scroll, then commit to side-scroller only after the engine split.
+
+---
+
+## 4. Power-ups & shop expansion
+
+Two tracks: **permanent upgrades** (already in the shop, spend Tips) and
+**in-run power-ups** (picked up on the road, temporary).
+
+In-run power-ups (new pickup type alongside 🍔 restock crates):
+- 📋 **Energy Drink (white Monster)** — instant full energy + a few seconds of
+  uncapped boost. ("White Monster" as the icon/flavor.)
+- 📋 **Shield / helmet** — absorb the next knockdown/hit
+- 📋 **Magnet** — auto-collect nearby tips/crates
+- 📋 **Double Tips** — 2× payout for N seconds
+- 📋 **Slow-mo** — briefly slow the world to thread a tough stretch
+- 📋 **Star (invincibility)** — plow through anything for a few seconds (classic)
+
+Shop additions (permanent, Tips):
+- 📋 New vehicles (the PRD's Zoomer/Multi-Apper already exist as stats — add
+  unlock gating + cosmetics)
+- 📋 Cosmetics: bike skins, RGB underglow, rider outfits (retro 80s, etc.)
+- 📋 Insurance (reduce knockdown stun time), Better Tires (less pothole jolt),
+  Phone Plan (the chatter gets funnier 😄)
+
+Implementation: a `powerups.js` registry mirroring `upgrades.js`; an active
+power-up has `{ id, duration, onStart, onEnd, tick }`. The HUD shows active
+power-up timers.
+
+---
+
+## 5. Easter eggs
+
+- 📋 **Konami code** (↑↑↓↓←→←→ B A) → unlock a secret skin or "1985 mode"
+  (CRT scanline filter + the original chiptune + monochrome-green palette).
+- 📋 A rare **"Paperboy" house** that, if you hit its mailbox, drops a newspaper
+  and plays a nostalgia jingle.
+- 📋 Name yourself a specific handle on the leaderboard → unlock a cheat.
+- 📋 Deliver to the **same porch 5× in a row** → a hidden combo bonus.
+
+---
+
+## 6. Audio & graphics polish (ongoing)
+
+- 📋 Real музыка: option to drop in actual audio files (keep the synth as the
+  zero-asset fallback so the single-file build still works offline).
+- 📋 More SFX variety, ducking music under big events.
+- 📋 Better models: garages, fences, varied roofs, streetlights, hydrants;
+  particle puffs on landings/knockdowns; tire skid marks when braking.
+- 📋 Day/night cycle across levels; per-neighborhood palettes.
+
+---
+
+## Definition of "ready to share the engine"
+
+- `engine/` has zero imports from `game/`.
+- A second tiny demo game builds from the same `engine/` + a different config to
+  prove reusability.
+- README "Make your own" section pointing at `game.config.js`.

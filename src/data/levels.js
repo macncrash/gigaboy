@@ -11,7 +11,7 @@ export const LEVELS = [
     speedScale: 0.5,
     deliverSide: 1,
     timeLimit: 110,
-    hazards: ['roomba', 'prius', 'amazon'],
+    hazards: ['roomba', 'pothole', 'bump', 'prius', 'amazon'],
   },
   {
     name: 'Level 2 — Rush Hour Heights',
@@ -20,7 +20,7 @@ export const LEVELS = [
     speedScale: 0.8,
     deliverSide: 1,
     timeLimit: 110,
-    hazards: ['roomba', 'prius', 'amazon', 'minivan', 'drone'],
+    hazards: ['roomba', 'pothole', 'bump', 'prius', 'amazon', 'minivan', 'drone'],
   },
   {
     name: 'Level 3 — Both-Sides Boulevard',
@@ -29,7 +29,7 @@ export const LEVELS = [
     speedScale: 1.0,
     deliverSide: null,
     timeLimit: 105,
-    hazards: ['roomba', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck'],
+    hazards: ['roomba', 'pothole', 'bump', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck'],
   },
   {
     name: 'Level 4 — Karen Country Club',
@@ -38,7 +38,7 @@ export const LEVELS = [
     speedScale: 1.2,
     deliverSide: null,
     timeLimit: 100,
-    hazards: ['roomba', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck', 'karen'],
+    hazards: ['roomba', 'pothole', 'bump', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck', 'karen'],
   },
   {
     name: 'Level 5 — Gauntlet Gardens',
@@ -47,6 +47,6 @@ export const LEVELS = [
     speedScale: 1.4,
     deliverSide: null,
     timeLimit: 95,
-    hazards: ['roomba', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck', 'karen', 'ring'],
+    hazards: ['roomba', 'pothole', 'bump', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck', 'karen', 'ring'],
   },
 ];

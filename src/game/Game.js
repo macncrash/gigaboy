@@ -17,6 +17,7 @@ const HAZARD_DAMAGE = {
   drone: { stars: 0.75, cost: 12 },
   package: { stars: 0.5, cost: 8 },
   roomba: { stars: 0.5, cost: 6 },
+  pothole: { stars: 0.25, cost: 4, label: 'POTHOLE' },
 };
 const KNOCKDOWN_TIME = 1.6; // seconds stunned after a wipeout
 const MISS_PENALTY = 5; // cash docked for letting an order slip past
@@ -181,6 +182,12 @@ export class Game {
   }
 
   _registerHazard(kind, label) {
+    // Speed bump: a harmless jolt — just a thud and a little shake, no penalty.
+    if (kind === 'bump') {
+      this.audio?.thud();
+      this.cb.onEvent?.({ type: 'tip', text: 'BUMP!', world: true });
+      return;
+    }
     const d = HAZARD_DAMAGE[kind] || { stars: 0.5, cost: 6 };
     const s = this.session;
     s.penalties += d.cost;

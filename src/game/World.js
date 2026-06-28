@@ -12,6 +12,8 @@ const STREET_W = 8;
 // Every hazard kind. Levels pick a subset via shift.hazards; the default is all.
 const HAZARD_KINDS_ALL = [
   'roomba',
+  'pothole',
+  'bump',
   'prius',
   'amazon',
   'minivan',
@@ -180,6 +182,7 @@ export class World {
     // How forgiving a landing is. The arm upgrade widens this (easier to hit).
     this.catchRadius = 1.3 + (vehicle.catchBonus || 0);
     this.distance = 0;
+    this.hopVel = 0; // vertical bounce when hitting a bump/pothole
     this._houseIndex = 0;
     this._nextHouseZ = -SEGMENT;
     this._nextHazardZ = -SEGMENT * 0.8; // first hazard appears early in the run
@@ -681,6 +684,15 @@ export class World {
     if (this.steerPivot)
       this.steerPivot.rotation.y = THREE.MathUtils.lerp(this.steerPivot.rotation.y, -steer * 0.5, 0.25);
     for (const w of this.wheels) w.rotation.x += speed * dt * 1.6; // roll forward
+    // Vertical hop physics (bumps/potholes launch the bike a little).
+    if (this.hopVel !== 0 || this.player.position.y > 0) {
+      this.player.position.y += this.hopVel * dt;
+      this.hopVel -= 26 * dt;
+      if (this.player.position.y <= 0) {
+        this.player.position.y = 0;
+        this.hopVel = 0;
+      }
+    }
     this.distance = -this.player.position.z;
 
     // Stream in more houses/hazards ahead, recycle ones behind.
@@ -810,9 +822,18 @@ export class World {
     for (let i = this.hazards.length - 1; i >= 0; i--) {
       const hz = this.hazards[i];
       hz.update(dt);
+      // Speed bumps span the whole road — collide on a Z-band regardless of lane.
+      const bandHit = hz.kind === 'bump' && !hz.hit && Math.abs(hz.mesh.position.z - pp.z) < 0.7;
       // Karen damages via slowdown only (handled in _updateSlow), not contact.
-      if (hz.kind !== 'karen' && !hz.hit && hz.mesh.position.distanceTo(pp) < hz.radius + 0.7) {
+      const pointHit =
+        hz.kind !== 'karen' &&
+        hz.kind !== 'bump' &&
+        !hz.hit &&
+        hz.mesh.position.distanceTo(pp) < hz.radius + 0.7;
+      if (bandHit || pointHit) {
         hz.hit = true;
+        // Road-surface hazards launch the bike into a hop.
+        if (hz.kind === 'bump' || hz.kind === 'pothole') this.hopVel = 5;
         events.push({ type: 'hazard', label: hz.label, kind: hz.kind });
       }
       if (hz.mesh.position.z > pp.z + 12) {
@@ -850,6 +871,46 @@ export class World {
           mesh.rotation.y += dt * 4;
         },
       });
+    } else if (kind === 'pothole') {
+      // A dodgeable crater on the road. Clip it and the bike hops + you take a
+      // small ding and your aim is thrown off.
+      const mesh = new THREE.Mesh(
+        new THREE.CircleGeometry(0.6, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0a0a0c, roughness: 1 })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(((this.distance * 17) % 6) - 3, 0.03, z);
+      this.root.add(mesh);
+      // A rough rim so it reads as a pothole, not a shadow.
+      const rim = new THREE.Mesh(
+        new THREE.RingGeometry(0.55, 0.72, 12),
+        new THREE.MeshStandardMaterial({ color: 0x3a3a3f, roughness: 1, side: THREE.DoubleSide })
+      );
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.copy(mesh.position).setY(0.02);
+      this.root.add(rim);
+      this.hazards.push({ mesh, kind, radius: 0.55, label: 'POTHOLE!', extra: [rim], update: () => {} });
+    } else if (kind === 'bump') {
+      // Full-width speed bump: you hop over it and lose a beat. No dodging.
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(STREET_W, 0.3, 0.6),
+        new THREE.MeshStandardMaterial({ color: 0xe0b020, emissive: 0x3a2c00, emissiveIntensity: 0.35 })
+      );
+      mesh.position.set(0, 0.15, z);
+      mesh.castShadow = true;
+      this.root.add(mesh);
+      // Black hazard stripes on top.
+      const stripes = [];
+      for (let sx = -3; sx <= 3; sx += 1.2) {
+        const st = new THREE.Mesh(
+          new THREE.BoxGeometry(0.5, 0.34, 0.62),
+          new THREE.MeshStandardMaterial({ color: 0x18181c })
+        );
+        st.position.set(sx, 0.16, z);
+        this.root.add(st);
+        stripes.push(st);
+      }
+      this.hazards.push({ mesh, kind, radius: 0.5, label: 'BUMP!', extra: stripes, update: () => {} });
     } else if (kind === 'cybertruck') {
       // Parked in a driveway, then pulls out and barrels the WRONG WAY down the
       // street straight at you.

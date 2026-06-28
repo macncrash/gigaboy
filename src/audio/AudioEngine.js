@@ -178,6 +178,11 @@ export class AudioEngine {
     this._voice(90, t, 0.3, 'sawtooth', 0.32);
     this._noise(t, 0.3, 0.35);
   }
+  thud() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    this._voice(110, t, 0.12, 'sine', 0.28); // soft low bump
+  }
 
   // ---- phone chatter: GIGaBOY gabbing to his gurlfriend ----
   // Muffled "blip speech": a run of short pitched notes with a speechy contour,
