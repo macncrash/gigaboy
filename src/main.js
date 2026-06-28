@@ -21,7 +21,7 @@ let profile = loadProfile();
 const SHIFT = {
   neighborhood: 'Level 1 — Sleepy Cul-de-Sac (Easy) · only one side has houses to deliver to (look for glowing green porches)',
   item: 'Boba Teas',
-  target: 5,
+  target: 8,
   speedScale: 0.5,
   deliverSide: 1, // Paperboy-style: only the right-hand houses need deliveries
 };

@@ -155,7 +155,7 @@ export class World {
     this.throwRange = 5 + vehicle.power * 1.4 + (vehicle.rangeBonus || 0);
     this.distance = 0;
     this._nextHouseZ = -SEGMENT;
-    this._nextHazardZ = -SEGMENT * 1.5;
+    this._nextHazardZ = -SEGMENT * 0.9; // first hazard appears early in the run
     this._nextPickupZ = -SEGMENT * 0.5; // first restock crate appears almost at once
 
     // Seed the first stretch of houses.
@@ -525,7 +525,8 @@ export class World {
   _spawnHazard() {
     const kinds = ['roomba', 'cybertruck', 'karen', 'ring', 'drone'];
     const kind = kinds[(this.hazards.length + Math.round(this.distance)) % kinds.length];
-    const z = this.player.position.z - 40;
+    // Placed close enough ahead that they're actually reached within a level.
+    const z = this.player.position.z - 30;
 
     if (kind === 'roomba') {
       const mesh = new THREE.Mesh(
