@@ -33,6 +33,7 @@ export class Game {
     this.input = new Input(canvas);
 
     this.running = false;
+    this.audio = null; // set by main.js; SFX/music are optional
     this._onResize = this._resize.bind(this);
     window.addEventListener('resize', this._onResize);
     this._resize();
@@ -107,26 +108,35 @@ export class Game {
   _throw(dir) {
     if (!this.running || this.session.ammo <= 0) return;
     this.session.ammo--;
-    // dir === null -> keyboard/tap auto-aim; otherwise a swipe direction.
+    // dir === null -> keyboard/tap directional throw; otherwise a swipe vector.
     if (dir) this.world.throwDelivery(dir, this.vehicle.power);
-    else this.world.throwAuto();
+    else this.world.throwAuto(Math.sign(this.input.steerAxis()));
+    this.audio?.throw();
     this._pushHud();
   }
 
-  _registerHit(result) {
+  _registerHit(result, at) {
     const s = this.session;
-    if (result === 'perfect') {
+    const atScreen = at ? this.worldToScreen(at) : null;
+    if (result === 'perfect' || result === 'bonus') {
       s.delivered++;
       s.perfect++;
-      const tip = 5;
+      const bonus = result === 'bonus';
+      const tip = bonus ? 12 : 5; // mailbox bullseye pays extra
       s.tips += tip;
       s.basePay += 3;
       s.score += 3 + tip;
-      this.cb.onEvent?.({ type: 'tip', text: `+$${(3 + tip).toFixed(2)} TIP!`, world: true });
+      this.audio?.deliver(bonus);
+      this.cb.onEvent?.({
+        type: 'tip',
+        text: bonus ? `MAILBOX! +$${(3 + tip).toFixed(2)}` : `+$${(3 + tip).toFixed(2)} TIP!`,
+        atScreen,
+      });
     } else if (result === 'window') {
       s.penalties += 15;
       s.score = Math.max(0, s.score - 15);
       this._loseStar(1);
+      this.audio?.crash();
       this.cb.onEvent?.({ type: 'penalty', text: '-$15 PROPERTY DAMAGE', shake: true });
     }
     this._pushHud();
@@ -165,13 +175,15 @@ export class Game {
     });
 
     for (const ev of events) {
-      if (ev.type === 'delivery') this._registerHit(ev.result);
+      if (ev.type === 'delivery') this._registerHit(ev.result, ev.at);
       else if (ev.type === 'hazard') {
         this._loseStar(0.5);
+        this.audio?.hit();
         this.cb.onEvent?.({ type: 'penalty', text: ev.label ?? 'HIT!', shake: true });
         this._pushHud();
       } else if (ev.type === 'reload') {
         this.session.ammo = this.session.maxAmmo;
+        this.audio?.restock();
         this.cb.onEvent?.({ type: 'tip', text: 'RESTOCKED 🍔', world: true });
         this._pushHud();
       }

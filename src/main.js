@@ -7,13 +7,21 @@ import { Summary } from './ui/screens/Summary.js';
 import { Shop } from './ui/screens/Shop.js';
 import { loadProfile, saveProfile } from './data/profile.js';
 import { UPGRADES, upgradeCost } from './data/upgrades.js';
+import { AudioEngine } from './audio/AudioEngine.js';
 
 const canvas = document.getElementById('game-canvas');
 const uiRoot = document.getElementById('ui-root');
 
 const game = new Game(canvas);
 const hud = new Hud(uiRoot);
+const audio = new AudioEngine();
+game.audio = audio;
 let profile = loadProfile();
+
+// 'M' toggles mute at any time.
+window.addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'm') audio.toggleMute();
+});
 
 // A single example shift. Later this comes from a campaign/level table.
 // speedScale sets the level's difficulty: 1.0 is the base ride speed, so
@@ -73,14 +81,19 @@ function toLoadout() {
 function startShift(vehicleId) {
   show(null); // clear menu; canvas + HUD take over
   hud.mount();
+  audio.init(); // this call chain originates from a click (autoplay-safe)
+  audio.startMusic();
   game.start(vehicleId, SHIFT, profile.upgrades, {
     onHud: (s) => hud.update(s),
     onEvent: (ev) => {
       if (ev.shake) hud.shake();
-      const pos = ev.world ? game.porchScreenPos : { x: innerWidth / 2, y: innerHeight * 0.4 };
+      const pos =
+        ev.atScreen ??
+        (ev.world ? game.porchScreenPos : { x: innerWidth / 2, y: innerHeight * 0.4 });
       hud.float(ev.text, ev.type, pos.x, pos.y);
     },
     onComplete: (result) => {
+      audio.stopMusic();
       // Persist rewards + rating between shifts.
       profile.tips += Math.max(0, Math.round(result.net));
       profile.starRating = result.stars;

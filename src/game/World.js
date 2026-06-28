@@ -61,8 +61,7 @@ export class World {
     this.houses = []; // { group, porchLocal, windowLocal, used }
     this.hazards = []; // { mesh, kind, radius, update(dt) }
     this.pickups = []; // restock crates the player rides through to refill ammo
-    this.aimTarget = null; // the porch a Space-throw would hit right now
-    this.lastTargetPorch = null; // world-space pos for HUD floating text
+    this.lastTargetPorch = null; // predicted-landing world pos for HUD text
     this.slowFactor = 1; // Karen AoE slowdown multiplier
 
     this._lights();
@@ -151,8 +150,12 @@ export class World {
     this.root.add(this.player);
     // Base ride speed, scaled by the level's difficulty (Level 1 = 0.5).
     this.playerSpeed = (3.2 + vehicle.speed * 0.75) * speedScale;
-    // How far a delivery can reach — scales with vehicle power + arm upgrade.
-    this.throwRange = 5 + vehicle.power * 1.4 + (vehicle.rangeBonus || 0);
+    // Fixed throw geometry. The burger always arcs out toward the delivery
+    // side with a constant lateral reach + slight forward lead, so aiming is
+    // about lane position and timing (Paperboy-style), not auto-snapping.
+    // Reach scales with vehicle power + arm upgrade.
+    this.throwReach = 2.0 + vehicle.power * 0.35 + (vehicle.rangeBonus || 0);
+    this.throwLead = 1.6; // how far ahead of the rider it lands
     this.distance = 0;
     this._nextHouseZ = -SEGMENT;
     this._nextHazardZ = -SEGMENT * 0.8; // first hazard appears early in the run
@@ -173,13 +176,17 @@ export class World {
     });
     const tireMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.8 });
 
-    // Two wheels (rolling along Z).
-    const wheelGeo = new THREE.TorusGeometry(0.34, 0.1, 10, 18);
-    for (const dz of [0.6, -0.6]) {
+    // Two wheels. Torus is born in the XY plane (axle along Z); bake a Y-spin
+    // into the geometry so the axle runs along X and the wheel rolls forward
+    // along Z. mesh.rotation.x then spins it about that axle.
+    const wheelGeo = new THREE.TorusGeometry(0.34, 0.1, 10, 18).rotateY(Math.PI / 2);
+    this.wheels = [];
+    for (const dz of [0.62, -0.62]) {
       const w = new THREE.Mesh(wheelGeo, tireMat);
       w.position.set(0, 0.34, dz);
       w.castShadow = true;
       g.add(w);
+      this.wheels.push(w);
     }
     // Deck / frame.
     const deck = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 1.3), frameMat);
@@ -292,7 +299,9 @@ export class World {
     const deliverable = this.deliverSide == null || side === this.deliverSide;
 
     let porch = null;
+    let mailboxLocal = null;
     if (deliverable) {
+      // The mat (main target) — a glowing pad in front of the door.
       porch = new THREE.Mesh(
         new THREE.CircleGeometry(0.9, 24),
         new THREE.MeshStandardMaterial({
@@ -306,6 +315,31 @@ export class World {
       porch.rotation.x = -Math.PI / 2;
       porch.position.set(-side * 1.6, 0.02, 1.6);
       g.add(porch);
+
+      // The mailbox (bonus target) — out by the curb, a tighter throw.
+      const mb = new THREE.Group();
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6),
+        new THREE.MeshStandardMaterial({ color: 0x4a3326 })
+      );
+      post.position.y = 0.35;
+      mb.add(post);
+      const box = new THREE.Mesh(
+        new THREE.BoxGeometry(0.55, 0.28, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0x2b6fb0, emissive: 0x123a5c, emissiveIntensity: 0.4 })
+      );
+      box.position.y = 0.74;
+      box.castShadow = true;
+      mb.add(box);
+      const flag = new THREE.Mesh(
+        new THREE.BoxGeometry(0.04, 0.18, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0xff3b3b })
+      );
+      flag.position.set(-side * 0.26, 0.82, 0);
+      mb.add(flag);
+      mb.position.set(-side * 3.1, 0, 0.8);
+      g.add(mb);
+      mailboxLocal = mb.position.clone();
     }
 
     return {
@@ -313,6 +347,7 @@ export class World {
       side,
       deliverable,
       porchLocal: porch ? porch.position.clone() : null,
+      mailboxLocal,
       windowLocal: win.position.clone(),
       porchMesh: porch,
       used: false,
@@ -341,6 +376,85 @@ export class World {
     return t;
   }
 
+  // Angular stainless wedge with four wheels and a light bar.
+  _buildCybertruck() {
+    const g = new THREE.Group();
+    const steel = new THREE.MeshStandardMaterial({
+      color: 0xc2c7d0,
+      metalness: 0.75,
+      roughness: 0.35,
+      flatShading: true,
+    });
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.55, 3.0), steel);
+    lower.position.y = 0.55;
+    lower.castShadow = true;
+    g.add(lower);
+    // Sloped cab: a 3-sided prism gives the iconic wedge silhouette.
+    const cab = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.66, 3), steel);
+    cab.rotation.set(0, Math.PI / 2, Math.PI / 2);
+    cab.scale.set(1, 1, 0.62);
+    cab.position.set(0, 1.05, -0.1);
+    cab.castShadow = true;
+    g.add(cab);
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x14161c });
+    const wGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12).rotateZ(Math.PI / 2);
+    for (const wx of [-0.82, 0.82]) {
+      for (const wz of [-1.0, 1.0]) {
+        const w = new THREE.Mesh(wGeo, wheelMat);
+        w.position.set(wx, 0.32, wz);
+        g.add(w);
+      }
+    }
+    const bar = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.1, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.8 })
+    );
+    bar.position.set(0, 0.7, 1.5);
+    g.add(bar);
+    return g;
+  }
+
+  // A cartoon "manager" figure: dress, head, bob haircut, raised phone arm.
+  _buildKaren() {
+    const g = new THREE.Group();
+    const dress = new THREE.Mesh(
+      new THREE.ConeGeometry(0.5, 1.1, 12),
+      new THREE.MeshStandardMaterial({ color: 0xd14b4b, roughness: 0.7 })
+    );
+    dress.position.y = 0.55;
+    dress.castShadow = true;
+    g.add(dress);
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 14, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf2c9a0 })
+    );
+    head.position.y = 1.32;
+    head.castShadow = true;
+    g.add(head);
+    // Signature angular blonde bob.
+    const hair = new THREE.Mesh(
+      new THREE.SphereGeometry(0.3, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.62),
+      new THREE.MeshStandardMaterial({ color: 0xe8d089, flatShading: true })
+    );
+    hair.position.y = 1.42;
+    g.add(hair);
+    // Raised arm holding a phone (demanding the manager).
+    const arm = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.07, 0.4, 4, 6),
+      new THREE.MeshStandardMaterial({ color: 0xf2c9a0 })
+    );
+    arm.position.set(0.34, 1.15, 0.1);
+    arm.rotation.z = -0.9;
+    g.add(arm);
+    const phone = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.18, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0x111111, emissive: 0x224488, emissiveIntensity: 0.6 })
+    );
+    phone.position.set(0.5, 1.4, 0.12);
+    g.add(phone);
+    return g;
+  }
+
   porchWorld(h) {
     return h.group.position.clone().add(h.porchLocal);
   }
@@ -349,22 +463,32 @@ export class World {
     return h.group.position.clone().add(h.windowLocal);
   }
 
-  // Auto-aimed throw (keyboard Space / tap): lob a delivery at the currently
-  // targeted porch. Lands exactly if a porch is in range+window; otherwise it
-  // falls short and misses, so timing and positioning still matter.
-  throwAuto() {
+  // The side a throw flies toward: the level's delivery side, or (on two-sided
+  // levels) whichever way the rider is currently steering.
+  _throwSide(steerSign = 0) {
+    if (this.deliverSide) return this.deliverSide;
+    return steerSign < 0 ? -1 : 1;
+  }
+
+  // Directional throw (keyboard Space / tap). Fixed trajectory out toward the
+  // delivery side — it lands wherever the rider's lane + timing put it, NOT on
+  // a snapped target. The landing marker shows exactly where it will go.
+  throwAuto(steerSign = 0) {
     const start = new THREE.Vector3(this.player.position.x, THROW_Y0, this.player.position.z);
-    let vx, vz;
-    if (this.aimTarget) {
-      const t = this.porchWorld(this.aimTarget);
-      vx = (t.x - start.x) / FLIGHT_T;
-      vz = (t.z - start.z) / FLIGHT_T;
-    } else {
-      // No valid target: lob forward at max range (will miss).
-      vx = 0;
-      vz = -this.throwRange / FLIGHT_T;
-    }
+    const side = this._throwSide(steerSign);
+    const vx = (side * this.throwReach) / FLIGHT_T;
+    const vz = -this.throwLead / FLIGHT_T;
     this._spawnProjectile(start, new THREE.Vector3(vx, THROW_VY, vz));
+  }
+
+  // Where a throw launched right now would land (used for the aim marker).
+  predictedLanding(steerSign = 0) {
+    const side = this._throwSide(steerSign);
+    return new THREE.Vector3(
+      this.player.position.x + side * this.throwReach,
+      0.06,
+      this.player.position.z - this.throwLead
+    );
   }
 
   // Manual swipe throw (mobile): direction vector from the swipe.
@@ -398,13 +522,14 @@ export class World {
     this.player.position.x += steer * 7 * dt;
     this.player.position.x = THREE.MathUtils.clamp(this.player.position.x, -LANE_HALF, LANE_HALF);
     this.player.rotation.z = THREE.MathUtils.lerp(this.player.rotation.z, -steer * 0.3, 0.2);
+    for (const w of this.wheels) w.rotation.x -= speed * dt * 1.6; // roll
     this.distance = -this.player.position.z;
 
     // Stream in more houses/hazards ahead, recycle ones behind.
     while (this._nextHouseZ > this.player.position.z - 80) this._spawnHouseRow();
     this._cull();
 
-    this._updateAim(dt);
+    this._updatePrediction(steer);
     this._updateDeliveries(dt, events);
     this._updateHazards(dt, events);
     this._updatePickups(dt, events);
@@ -412,37 +537,36 @@ export class World {
     return events;
   }
 
-  // Pick the porch the next auto-throw would hit and park the reticle on it.
-  _updateAim(dt) {
-    const p = this.player.position;
-    let best = null;
-    let bestScore = Infinity;
+  // Park the aim marker where a throw launched now would land, and tint it
+  // green when it's over a deliverable mat/mailbox so the player can line up.
+  _updatePrediction(steer) {
+    const land = this.predictedLanding(steer);
+    this.reticle.visible = true;
+    this.reticle.position.set(land.x, 0.06, land.z);
+    const s = 1 + Math.sin(this.distance * 2) * 0.08;
+    this.reticle.scale.set(s, s, s);
+
+    const onTarget = this._landingTarget(land) !== 'miss';
+    this.reticle.material.color.set(onTarget ? 0x39ff14 : 0xffffff);
+    this.reticle.material.opacity = onTarget ? 1 : 0.55;
+    this.lastTargetPorch = land.clone().setY(0.3);
+  }
+
+  // Classify a ground point against nearby deliverable houses (shared by the
+  // aim marker and actual landing resolution).
+  _landingTarget(pos) {
     for (const h of this.houses) {
       if (h.used || !h.deliverable) continue;
-      const porch = this.porchWorld(h);
-      const dz = porch.z - p.z; // negative = ahead
-      // Only target porches roughly alongside / just ahead of the player.
-      if (dz > 2.5 || dz < -13) continue;
-      const dist = Math.hypot(porch.x - p.x, porch.z - p.z);
-      if (dist > this.throwRange) continue;
-      // Prefer the nearest reachable porch.
-      if (dist < bestScore) {
-        bestScore = dist;
-        best = h;
+      if (h.mailboxLocal) {
+        const mb = h.group.position.clone().add(h.mailboxLocal);
+        if (Math.hypot(pos.x - mb.x, pos.z - mb.z) < 0.6) return 'bonus';
       }
+      const porch = this.porchWorld(h);
+      if (Math.hypot(pos.x - porch.x, pos.z - porch.z) < 1.15) return 'perfect';
+      const win = this.windowWorld(h);
+      if (Math.abs(pos.x - win.x) < 0.9 && Math.abs(pos.z - win.z) < 1.1) return 'window';
     }
-    this.aimTarget = best;
-
-    if (best) {
-      const porch = this.porchWorld(best);
-      this.reticle.visible = true;
-      this.reticle.position.set(porch.x, 0.06, porch.z);
-      const s = 1 + Math.sin(this.distance * 2) * 0.08;
-      this.reticle.scale.set(s, s, s);
-      this.lastTargetPorch = porch.setY(0.3);
-    } else {
-      this.reticle.visible = false;
-    }
+    return 'miss';
   }
 
   _updateDeliveries(dt, events) {
@@ -455,8 +579,8 @@ export class World {
       const landed = d.mesh.position.y <= 0.22;
       if (landed || d.life <= 0) {
         const result = landed ? this._resolveLanding(d.mesh.position) : 'miss';
-        if (result === 'perfect' || result === 'window') {
-          events.push({ type: 'delivery', result });
+        if (result !== 'miss') {
+          events.push({ type: 'delivery', result, at: d.mesh.position.clone() });
         }
         this.root.remove(d.mesh);
         d.mesh.geometry.dispose();
@@ -469,14 +593,22 @@ export class World {
   _resolveLanding(pos) {
     for (const h of this.houses) {
       if (h.used || !h.deliverable) continue;
+      if (h.mailboxLocal) {
+        const mb = h.group.position.clone().add(h.mailboxLocal);
+        if (Math.hypot(pos.x - mb.x, pos.z - mb.z) < 0.6) {
+          h.used = true;
+          this._markDelivered(h);
+          return 'bonus'; // bullseye in the mailbox
+        }
+      }
       const porch = this.porchWorld(h);
-      if (porch.distanceTo(new THREE.Vector3(pos.x, porch.y, pos.z)) < 1.0) {
+      if (Math.hypot(pos.x - porch.x, pos.z - porch.z) < 1.15) {
         h.used = true;
         this._markDelivered(h);
         return 'perfect';
       }
       const win = this.windowWorld(h);
-      if (Math.abs(pos.x - win.x) < 1.0 && Math.abs(pos.z - win.z) < 1.2) {
+      if (Math.abs(pos.x - win.x) < 0.9 && Math.abs(pos.z - win.z) < 1.1) {
         h.used = true;
         return 'window';
       }
@@ -485,8 +617,10 @@ export class World {
   }
 
   _markDelivered(h) {
-    h.porchMesh.material.color.set(0x888888);
-    h.porchMesh.material.emissive.set(0x222222);
+    if (h.porchMesh) {
+      h.porchMesh.material.color.set(0x888888);
+      h.porchMesh.material.emissive.set(0x222222);
+    }
   }
 
   _updateSlow() {
@@ -550,13 +684,10 @@ export class World {
         },
       });
     } else if (kind === 'cybertruck') {
-      const mesh = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 1.0, 3),
-        new THREE.MeshStandardMaterial({ color: 0xcfd3d8, metalness: 0.6, roughness: 0.3 })
-      );
+      const mesh = this._buildCybertruck();
       const side = this.distance % 2 < 1 ? -1 : 1;
-      mesh.position.set(side * 5, 0.5, z);
-      mesh.castShadow = true;
+      mesh.position.set(side * 5, 0, z);
+      mesh.rotation.y = side > 0 ? 0 : Math.PI; // face out into the street
       this.root.add(mesh);
       let triggered = false;
       this.hazards.push({
@@ -574,14 +705,7 @@ export class World {
       });
     } else if (kind === 'karen') {
       // Karen: stands on a lawn, projects an AoE slowdown bubble.
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.CapsuleGeometry(0.35, 0.7, 4, 8),
-        new THREE.MeshStandardMaterial({ color: 0xd14b4b, emissive: 0x3a0d0d })
-      );
-      body.position.y = 0.9;
-      body.castShadow = true;
-      g.add(body);
+      const g = this._buildKaren();
       const bubble = new THREE.Mesh(
         new THREE.SphereGeometry(2.2, 16, 12),
         new THREE.MeshBasicMaterial({
@@ -595,13 +719,18 @@ export class World {
       g.add(bubble);
       const side = this.distance % 2 < 1 ? -1 : 1;
       g.position.set(side * 3.2, 0, z);
+      g.rotation.y = side > 0 ? -0.5 : 0.5; // angle toward the street
       this.root.add(g);
+      let t = 0;
       this.hazards.push({
         mesh: g,
         kind: 'karen',
         radius: 2.2,
         label: 'KAREN!',
-        update: () => {},
+        update: (dt) => {
+          t += dt;
+          bubble.scale.setScalar(1 + Math.sin(t * 4) * 0.05); // pulsing aura
+        },
       });
     } else if (kind === 'ring') {
       // Ring doorbell: a laser beam scans laterally across the street. Cross it
@@ -641,15 +770,31 @@ export class World {
       // Rival delivery drone: swoops in from ahead, descends, and drops a
       // competing package onto the road as a static obstacle in your path.
       const g = new THREE.Group();
-      const drone = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 0.2, 0.7),
-        new THREE.MeshStandardMaterial({ color: 0x333a4d, emissive: 0x00aaff, emissiveIntensity: 0.4 })
+      const drone = new THREE.Group();
+      const hull = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.16, 0.5),
+        new THREE.MeshStandardMaterial({ color: 0x2b3140, emissive: 0x00aaff, emissiveIntensity: 0.4, metalness: 0.5 })
       );
-      drone.position.y = 0.3;
+      drone.add(hull);
+      const rotors = [];
+      const armMat = new THREE.MeshStandardMaterial({ color: 0x1a1d26 });
+      const rotorMat = new THREE.MeshStandardMaterial({ color: 0x9fb4d0, transparent: true, opacity: 0.6 });
+      for (const [ax, az] of [[0.42, 0.42], [-0.42, 0.42], [0.42, -0.42], [-0.42, -0.42]]) {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.36, 6), armMat);
+        arm.rotation.z = Math.PI / 2;
+        arm.position.set(ax * 0.6, 0, az * 0.6);
+        arm.lookAt(0, 0, 0);
+        drone.add(arm);
+        const rotor = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.02, 0.06), rotorMat);
+        rotor.position.set(ax, 0.12, az);
+        drone.add(rotor);
+        rotors.push(rotor);
+      }
+      drone.position.y = 0.35;
       g.add(drone);
       const pkg = new THREE.Mesh(
         new THREE.BoxGeometry(0.55, 0.45, 0.55),
-        new THREE.MeshStandardMaterial({ color: 0xc28f4a })
+        new THREE.MeshStandardMaterial({ color: 0xc28f4a, roughness: 0.8 })
       );
       pkg.castShadow = true;
       g.add(pkg);
@@ -663,6 +808,7 @@ export class World {
         radius: 0.55,
         label: 'DRONE DROP!',
         update: (dt) => {
+          for (const r of rotors) r.rotation.y += dt * 40; // spinning blades
           if (!dropped) {
             g.position.y = Math.max(0.3, g.position.y - 6 * dt); // swoop down
             if (g.position.y <= 0.32) {
@@ -747,7 +893,6 @@ export class World {
     this.houses = [];
     this.hazards = [];
     this.pickups = [];
-    this.aimTarget = null;
     this.lastTargetPorch = null;
     this.slowFactor = 1;
     if (this.reticle) this.reticle.visible = false;
