@@ -6,6 +6,7 @@ const DEFAULT_PROFILE = {
   starRating: 5.0,
   tips: 0, // soft currency
   selectedVehicle: 'ebike',
+  name: 'YOU', // leaderboard handle
   upgrades: { bags: 0, arm: 0, battery: 0 }, // owned upgrade levels
 };
 

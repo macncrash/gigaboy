@@ -76,7 +76,7 @@ persistent upgrade shop (thermal bags → ammo, throwing arm → range, battery 
 boost) that spends earned Tips.
 
 ### Not yet built (see `docs/PRD.md`)
-- Leaderboard screen (currently stubbed)
+- Online/global leaderboard (the current board is local per-device)
 - Real art/audio assets (geometry is placeholder primitives)
 - Multiple neighborhoods / campaign progression
 - Determinism pass for competitive leaderboards

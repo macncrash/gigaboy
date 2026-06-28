@@ -5,6 +5,8 @@ import { MainMenu } from './ui/screens/MainMenu.js';
 import { Loadout } from './ui/screens/Loadout.js';
 import { Summary } from './ui/screens/Summary.js';
 import { Shop } from './ui/screens/Shop.js';
+import { Leaderboard } from './ui/screens/Leaderboard.js';
+import { submitScore } from './data/leaderboard.js';
 import { loadProfile, saveProfile } from './data/profile.js';
 import { UPGRADES, upgradeCost } from './data/upgrades.js';
 import { LEVELS } from './data/levels.js';
@@ -107,7 +109,37 @@ function show(node) {
 function toMenu() {
   hud.unmount();
   profile = loadProfile();
-  show(MainMenu({ profile, onStart: toLoadout, onUpgrades: toShop }));
+  show(MainMenu({ profile, onStart: toLoadout, onUpgrades: toShop, onLeaderboard: toLeaderboard }));
+}
+
+function showSummary(result, rank, campaignComplete) {
+  show(
+    Summary({
+      result,
+      levelName: currentLevel().name,
+      campaignComplete,
+      rank,
+      onNext: toLoadout,
+      onUpgrades: toShop,
+      onLeaderboard: () => toLeaderboard(() => showSummary(result, rank, campaignComplete)),
+      onQuit: toMenu,
+    })
+  );
+}
+
+function toLeaderboard(back) {
+  // Guard against being wired directly as an onclick (which passes the event).
+  const onBack = typeof back === 'function' ? back : toMenu;
+  show(
+    Leaderboard({
+      profile,
+      onSaveName: (name) => {
+        profile.name = name;
+        saveProfile(profile);
+      },
+      onBack,
+    })
+  );
 }
 
 function toShop() {
@@ -157,24 +189,24 @@ function startShift(vehicleId) {
     },
     onComplete: (result) => {
       audio.stopMusic();
+      const playedLevel = currentLevel().name; // capture before advancing
       // Tips can go negative on paper, but never claw back the saved balance.
       profile.tips += Math.max(0, Math.round(result.net));
       profile.starRating = result.stars;
+      // Submit the shift score to the local leaderboard.
+      const rank = submitScore({
+        name: profile.name,
+        score: result.score,
+        level: playedLevel,
+        delivered: result.delivered,
+        date: Date.now(),
+      });
       // Advance the campaign only on a successful shift.
       const isLast = levelIndex >= LEVELS.length - 1;
       if (result.success && !isLast) levelIndex++;
       saveProfile(profile);
       hud.unmount();
-      show(
-        Summary({
-          result,
-          levelName: currentLevel().name,
-          campaignComplete: result.success && isLast,
-          onNext: toLoadout,
-          onUpgrades: toShop,
-          onQuit: toMenu,
-        })
-      );
+      showSummary(result, rank, result.success && isLast);
     },
   });
 }

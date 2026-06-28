@@ -1,5 +1,5 @@
 // Main Menu screen (per docs/gemini-code main-menu spec).
-export function MainMenu({ profile, onStart, onUpgrades }) {
+export function MainMenu({ profile, onStart, onUpgrades, onLeaderboard }) {
   const el = document.createElement('div');
   el.className = 'screen';
   el.innerHTML = `
@@ -12,7 +12,6 @@ export function MainMenu({ profile, onStart, onUpgrades }) {
   `;
   el.querySelector('[data-act="start"]').onclick = onStart;
   el.querySelector('[data-act="upgrades"]').onclick = onUpgrades;
-  el.querySelector('[data-act="leaderboard"]').onclick = () =>
-    alert('Leaderboard — coming soon.');
+  el.querySelector('[data-act="leaderboard"]').onclick = onLeaderboard;
   return el;
 }

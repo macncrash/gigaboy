@@ -342,6 +342,61 @@ button.secondary {
   right: 18px;
 }
 
+/* ---------- Leaderboard ---------- */
+.board {
+  border-collapse: collapse;
+  background: var(--panel);
+  border-radius: 0.8rem;
+  overflow: hidden;
+  min-width: 360px;
+  font-size: 1rem;
+}
+.board th,
+.board td {
+  padding: 0.5rem 0.9rem;
+  text-align: left;
+}
+.board thead th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.6;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+.board tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.04);
+}
+.board td.sc {
+  color: var(--gold);
+  font-weight: 800;
+  text-align: right;
+}
+.board td.nm {
+  font-weight: 700;
+}
+.board td.dl,
+.board td.lv {
+  opacity: 0.75;
+}
+.board tr.me td {
+  color: var(--neon-cyan);
+}
+.name-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+.name-row input {
+  font: inherit;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  width: 9rem;
+  text-transform: uppercase;
+}
+
 /* ---------- Summary ---------- */
 .tally {
   background: var(--panel);
