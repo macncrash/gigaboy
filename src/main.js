@@ -16,10 +16,13 @@ const hud = new Hud(uiRoot);
 let profile = loadProfile();
 
 // A single example shift. Later this comes from a campaign/level table.
+// speedScale sets the level's difficulty: 1.0 is the base ride speed, so
+// Level 1 (easy) runs at half pace to learn the controls.
 const SHIFT = {
-  neighborhood: 'Gated Community — High Tips, High Cybertruck Density',
+  neighborhood: 'Level 1 — Sleepy Cul-de-Sac (Easy)',
   item: 'Boba Teas',
   target: 8,
+  speedScale: 0.5,
 };
 
 // --- tiny screen manager -------------------------------------------------

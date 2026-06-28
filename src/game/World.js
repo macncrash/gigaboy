@@ -108,7 +108,7 @@ export class World {
     this.scene.add(this.reticle);
   }
 
-  build(vehicle) {
+  build(vehicle, speedScale = 1) {
     this._reset();
     this.vehicle = vehicle;
 
@@ -148,8 +148,8 @@ export class World {
     // Player vehicle.
     this.player = this._buildPlayer(vehicle.color);
     this.root.add(this.player);
-    // Slowed across the board so deliveries are actually achievable.
-    this.playerSpeed = 3.2 + vehicle.speed * 0.75;
+    // Base ride speed, scaled by the level's difficulty (Level 1 = 0.5).
+    this.playerSpeed = (3.2 + vehicle.speed * 0.75) * speedScale;
     // How far a delivery can reach — scales with vehicle power + arm upgrade.
     this.throwRange = 5 + vehicle.power * 1.4 + (vehicle.rangeBonus || 0);
     this.distance = 0;
