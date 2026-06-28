@@ -256,10 +256,15 @@ export class Game {
       }
     }
 
-    // Camera follows the player down the street.
+    // Camera follows the player DOWN the street (z) but not laterally (x).
+    // Panning with the rider's steering made world-fixed objects — including a
+    // delivery already in mid-air — appear to slide sideways, which read as the
+    // throw curving. Locking x keeps thrown items steady (and is more
+    // Paperboy-like: the rider moves within a fixed-width view).
     const p = this.world.player.position;
-    this.camera.position.set(p.x + 16, 20, p.z + 16);
-    this.camera.lookAt(p.x, 0, p.z);
+    const camX = 0;
+    this.camera.position.set(camX + 16, 20, p.z + 16);
+    this.camera.lookAt(camX, 0, p.z);
 
     // Win condition: hit the delivery target for the shift.
     if (this.session.delivered >= this.shift.target) return this._end(true);
