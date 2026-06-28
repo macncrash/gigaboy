@@ -1,0 +1,52 @@
+// Campaign level table. Difficulty ramps via speedScale, delivery target,
+// hazard roster, one- vs two-sided streets, and the shift time limit.
+//   speedScale  1.0 = base ride speed (Level 1 eases you in at 0.5)
+//   deliverSide 1 = one-sided (Paperboy-style); null = both sides
+//   timeLimit   seconds to hit the target or the shift fails
+export const LEVELS = [
+  {
+    name: 'Level 1 — Sleepy Cul-de-Sac',
+    item: 'Boba Teas',
+    target: 12,
+    speedScale: 0.5,
+    deliverSide: 1,
+    timeLimit: 110,
+    hazards: ['roomba', 'prius', 'amazon'],
+  },
+  {
+    name: 'Level 2 — Rush Hour Heights',
+    item: 'Burrito Bowls',
+    target: 18,
+    speedScale: 0.8,
+    deliverSide: 1,
+    timeLimit: 110,
+    hazards: ['roomba', 'prius', 'amazon', 'minivan', 'drone'],
+  },
+  {
+    name: 'Level 3 — Both-Sides Boulevard',
+    item: 'Pizza Boxes',
+    target: 24,
+    speedScale: 1.0,
+    deliverSide: null,
+    timeLimit: 105,
+    hazards: ['roomba', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck'],
+  },
+  {
+    name: 'Level 4 — Karen Country Club',
+    item: 'Kombucha Cases',
+    target: 30,
+    speedScale: 1.2,
+    deliverSide: null,
+    timeLimit: 100,
+    hazards: ['roomba', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck', 'karen'],
+  },
+  {
+    name: 'Level 5 — Gauntlet Gardens',
+    item: 'Everything Orders',
+    target: 38,
+    speedScale: 1.4,
+    deliverSide: null,
+    timeLimit: 95,
+    hazards: ['roomba', 'prius', 'amazon', 'minivan', 'drone', 'cybertruck', 'karen', 'ring'],
+  },
+];

@@ -7,6 +7,7 @@ import { Summary } from './ui/screens/Summary.js';
 import { Shop } from './ui/screens/Shop.js';
 import { loadProfile, saveProfile } from './data/profile.js';
 import { UPGRADES, upgradeCost } from './data/upgrades.js';
+import { LEVELS } from './data/levels.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 
 const canvas = document.getElementById('game-canvas');
@@ -24,18 +25,16 @@ window.addEventListener('keydown', (e) => {
   if (e.key.toLowerCase() === 'm') audio.toggleMute();
 });
 
-// A single example shift. Later this comes from a campaign/level table.
-// speedScale sets the level's difficulty: 1.0 is the base ride speed, so
-// Level 1 (easy) runs at half pace to learn the controls.
-const SHIFT = {
-  neighborhood: 'Level 1 — Sleepy Cul-de-Sac (Easy) · only one side has houses to deliver to (look for glowing green porches)',
-  item: 'Boba Teas',
-  target: 8,
-  speedScale: 0.5,
-  deliverSide: 1, // Paperboy-style: only the right-hand houses need deliveries
-  // Level 1 showcases the traffic roster; later levels add karen + ring + more.
-  hazards: ['roomba', 'prius', 'amazon', 'minivan', 'cybertruck', 'drone'],
-};
+// Current campaign position; advances on a completed shift.
+let levelIndex = 0;
+function currentLevel() {
+  return LEVELS[Math.min(levelIndex, LEVELS.length - 1)];
+}
+// Loadout shows a one-line neighborhood blurb derived from the level config.
+function levelBlurb(lvl) {
+  const sides = lvl.deliverSide == null ? 'BOTH sides' : 'one side (glowing green porches)';
+  return `${lvl.name} · deliver to ${sides} · ${lvl.timeLimit}s`;
+}
 
 // --- tiny screen manager -------------------------------------------------
 let current = null;
@@ -67,10 +66,11 @@ function toShop() {
 }
 
 function toLoadout() {
+  const lvl = currentLevel();
   show(
     Loadout({
       profile,
-      shift: SHIFT,
+      shift: { ...lvl, neighborhood: levelBlurb(lvl) },
       onBack: toMenu,
       onConfirm: (vehicleId) => {
         profile.selectedVehicle = vehicleId;
@@ -86,7 +86,7 @@ function startShift(vehicleId) {
   hud.mount();
   audio.init(); // this call chain originates from a click (autoplay-safe)
   audio.startMusic();
-  game.start(vehicleId, SHIFT, profile.upgrades, {
+  game.start(vehicleId, currentLevel(), profile.upgrades, {
     onHud: (s) => hud.update(s),
     onEvent: (ev) => {
       if (ev.shake) hud.shake();
@@ -97,15 +97,21 @@ function startShift(vehicleId) {
     },
     onComplete: (result) => {
       audio.stopMusic();
-      // Persist rewards + rating between shifts.
+      // Tips can go negative on paper, but never claw back the saved balance.
       profile.tips += Math.max(0, Math.round(result.net));
       profile.starRating = result.stars;
+      // Advance the campaign only on a successful shift.
+      const isLast = levelIndex >= LEVELS.length - 1;
+      if (result.success && !isLast) levelIndex++;
       saveProfile(profile);
       hud.unmount();
       show(
         Summary({
           result,
+          levelName: currentLevel().name,
+          campaignComplete: result.success && isLast,
           onNext: toLoadout,
+          onUpgrades: toShop,
           onQuit: toMenu,
         })
       );

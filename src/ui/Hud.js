@@ -12,10 +12,12 @@ export class Hud {
       </div>
       <div class="hud-tr">
         <div class="score" data-score>$0.00</div>
+        <div data-penalties style="font-size:.8rem;color:var(--danger);min-height:1em"></div>
         <div class="stars" data-stars>★★★★★</div>
         <div data-progress style="font-size:.8rem;opacity:.7">0 / 0</div>
       </div>
-      <div class="touch-hint left">A / D steer · Shift boost · M mute</div>
+      <div class="timer" data-timer></div>
+      <div class="touch-hint left">A / D steer · ↑ boost · M mute</div>
       <div class="touch-hint right">Space throw — line the marker up on the mat (mailbox = bonus)</div>
     `;
     this.ammoEl = this.el.querySelector('[data-ammo]');
@@ -23,6 +25,8 @@ export class Hud {
     this.scoreEl = this.el.querySelector('[data-score]');
     this.starsEl = this.el.querySelector('[data-stars]');
     this.progressEl = this.el.querySelector('[data-progress]');
+    this.penaltiesEl = this.el.querySelector('[data-penalties]');
+    this.timerEl = this.el.querySelector('[data-timer]');
   }
 
   mount() {
@@ -39,6 +43,16 @@ export class Hud {
     this.scoreEl.textContent = `$${s.score.toFixed(2)}`;
     this.starsEl.textContent = renderStars(s.stars);
     this.progressEl.textContent = `${s.delivered} / ${s.target}`;
+    this.penaltiesEl.textContent = s.penalties > 0 ? `penalties -$${s.penalties}` : '';
+    if (s.timeLeft != null) {
+      const t = Math.ceil(s.timeLeft);
+      const mm = Math.floor(t / 60);
+      const ss = String(t % 60).padStart(2, '0');
+      this.timerEl.textContent = `⏱ ${mm}:${ss}`;
+      this.timerEl.classList.toggle('low', s.timeLeft <= 15);
+    } else {
+      this.timerEl.textContent = '';
+    }
   }
 
   // Floating combat text at a screen position (px).

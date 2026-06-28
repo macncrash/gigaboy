@@ -75,7 +75,8 @@ export class Input {
     let k = 0;
     if (this._keys.has('a') || this._keys.has('arrowleft')) k -= 1;
     if (this._keys.has('d') || this._keys.has('arrowright')) k += 1;
-    this.boost = this._keys.has('shift') || this._touchBoost;
+    // Boost on Up arrow / W (Shift is no longer used for speed).
+    this.boost = this._keys.has('arrowup') || this._keys.has('w') || this._touchBoost;
     return k || this._steerValue;
   }
 

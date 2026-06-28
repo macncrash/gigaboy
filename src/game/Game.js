@@ -4,6 +4,20 @@ import { upgradeBonuses } from '../data/upgrades.js';
 import { Input } from './Input.js';
 import { World } from './World.js';
 
+// Per-hazard consequences. `fatal` ends the shift instantly (you don't survive
+// a Cybertruck). Others cost rating stars + a cash repair/penalty bill.
+const HAZARD_DAMAGE = {
+  cybertruck: { fatal: true, cost: 50, label: 'TOTALED BY CYBERTRUCK' },
+  minivan: { stars: 1.5, cost: 30 },
+  amazon: { stars: 1.0, cost: 20 },
+  prius: { stars: 1.0, cost: 18 },
+  ring: { stars: 1.0, cost: 15 },
+  drone: { stars: 0.75, cost: 12 },
+  package: { stars: 0.5, cost: 8 },
+  roomba: { stars: 0.5, cost: 6 },
+};
+const MISS_PENALTY = 5; // cash docked for letting an order slip past
+
 // Core game: owns the three.js renderer/scene, the player, the projectiles,
 // and the fixed-target shift loop. UI (HUD/screens) talks to it through the
 // callbacks passed into start().
@@ -67,8 +81,9 @@ export class Game {
       rangeBonus: bonus.rangeBonus,
     };
     this.boostDrain = 0.5 * bonus.drainMult;
-    this.shift = shift; // { target, label }
+    this.shift = shift; // { target, timeLimit, ... }
     this.cb = callbacks;
+    this.timeLimit = shift.timeLimit ?? null;
 
     this.session = {
       ammo: this.vehicle.ammo,
@@ -78,9 +93,11 @@ export class Game {
       stars: 5,
       delivered: 0,
       perfect: 0,
+      missed: 0,
       basePay: 0,
       tips: 0,
       penalties: 0,
+      time: 0,
     };
 
     this.world.build(this.vehicle, shift.speedScale ?? 1, shift.deliverSide ?? null, shift.hazards ?? null);
@@ -142,6 +159,37 @@ export class Game {
     this._pushHud();
   }
 
+  _registerHazard(kind, label) {
+    const d = HAZARD_DAMAGE[kind] || { stars: 0.5, cost: 6 };
+    const s = this.session;
+    s.penalties += d.cost;
+    s.score = Math.max(0, s.score - d.cost);
+    this.audio?.hit();
+    this.cb.onEvent?.({
+      type: 'penalty',
+      text: `${d.label || label || 'HIT'} -$${d.cost}`,
+      shake: true,
+    });
+    if (d.fatal) {
+      s.stars = 0;
+      this.audio?.crash();
+      this._pushHud();
+      this._end(false);
+      return;
+    }
+    this._loseStar(d.stars);
+    this._pushHud();
+  }
+
+  _registerMiss() {
+    const s = this.session;
+    s.missed++;
+    s.penalties += MISS_PENALTY;
+    s.score = Math.max(0, s.score - MISS_PENALTY);
+    this.cb.onEvent?.({ type: 'penalty', text: `MISSED ORDER -$${MISS_PENALTY}` });
+    this._pushHud();
+  }
+
   _loseStar(amount) {
     this.session.stars = Math.max(0, this.session.stars - amount);
     if (this.session.stars <= 0) this._end(false);
@@ -176,12 +224,9 @@ export class Game {
 
     for (const ev of events) {
       if (ev.type === 'delivery') this._registerHit(ev.result, ev.at);
-      else if (ev.type === 'hazard') {
-        this._loseStar(0.5);
-        this.audio?.hit();
-        this.cb.onEvent?.({ type: 'penalty', text: ev.label ?? 'HIT!', shake: true });
-        this._pushHud();
-      } else if (ev.type === 'reload') {
+      else if (ev.type === 'hazard') this._registerHazard(ev.kind, ev.label);
+      else if (ev.type === 'missed') this._registerMiss();
+      else if (ev.type === 'reload') {
         this.session.ammo = this.session.maxAmmo;
         this.audio?.restock();
         this.cb.onEvent?.({ type: 'tip', text: 'RESTOCKED 🍔', world: true });
@@ -195,7 +240,13 @@ export class Game {
     this.camera.lookAt(p.x, 0, p.z);
 
     // Win condition: hit the delivery target for the shift.
-    if (this.session.delivered >= this.shift.target) this._end(true);
+    if (this.session.delivered >= this.shift.target) return this._end(true);
+
+    // Time limit: run out before the target and the shift fails.
+    if (this.timeLimit != null) {
+      this.session.time += dt;
+      if (this.session.time >= this.timeLimit) return this._end(false);
+    }
 
     this.renderer.render(this.scene, this.camera);
 
@@ -216,6 +267,8 @@ export class Game {
       stars: s.stars,
       delivered: s.delivered,
       target: this.shift.target,
+      penalties: s.penalties,
+      timeLeft: this.timeLimit != null ? Math.max(0, this.timeLimit - s.time) : null,
     };
   }
 

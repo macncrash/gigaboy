@@ -7,8 +7,8 @@ export const UPGRADES = [
     icon: '🎒',
     desc: 'Carry more deliveries before a restock.',
     effect: '+2 🍔 capacity / level',
-    baseCost: 40,
-    growth: 1.7,
+    baseCost: 25,
+    growth: 1.55,
     max: 5,
   },
   {
@@ -17,8 +17,8 @@ export const UPGRADES = [
     icon: '💪',
     desc: 'Reach porches from farther away.',
     effect: '+0.7 throw range / level',
-    baseCost: 50,
-    growth: 1.7,
+    baseCost: 30,
+    growth: 1.55,
     max: 5,
   },
   {
@@ -27,8 +27,8 @@ export const UPGRADES = [
     icon: '🔋',
     desc: 'Boost longer before it drains.',
     effect: '-12% boost drain / level',
-    baseCost: 45,
-    growth: 1.7,
+    baseCost: 28,
+    growth: 1.55,
     max: 5,
   },
 ];

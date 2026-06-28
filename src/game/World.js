@@ -32,6 +32,13 @@ const LAND_Y = 0.24;
 const FLIGHT_T =
   (THROW_VY + Math.sqrt(THROW_VY * THROW_VY + 2 * GRAVITY * (THROW_Y0 - LAND_Y))) / GRAVITY;
 
+// Deterministic pseudo-random in [0,1) from a seed — keeps house variation
+// stable per run (and reproducible for fair leaderboards later).
+function hashRand(n) {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
 // Canvas asphalt texture with a dashed yellow center line and solid white edge
 // lines, tiled along the road's length so markings stay world-fixed.
 function roadTexture(roadLen) {
@@ -167,9 +174,10 @@ export class World {
     // side with a constant lateral reach + slight forward lead, so aiming is
     // about lane position and timing (Paperboy-style), not auto-snapping.
     // Reach scales with vehicle power + arm upgrade.
-    this.throwReach = 2.0 + vehicle.power * 0.35 + (vehicle.rangeBonus || 0);
+    this.throwReach = 2.4 + vehicle.power * 0.35 + (vehicle.rangeBonus || 0);
     this.throwLead = 1.6; // how far ahead of the rider it lands
     this.distance = 0;
+    this._houseIndex = 0;
     this._nextHouseZ = -SEGMENT;
     this._nextHazardZ = -SEGMENT * 0.8; // first hazard appears early in the run
     this._nextPickupZ = -SEGMENT * 1.4; // first crate after you've spent some ammo
@@ -247,50 +255,65 @@ export class World {
   _spawnHouseRow() {
     for (const side of [-1, 1]) {
       const z = this._nextHouseZ;
-      const house = this._buildHouse(side);
-      house.group.position.set(side * 7.5, 0, z);
+      const seed = (this._houseIndex = (this._houseIndex || 0) + 1);
+      const r = (k) => hashRand(seed * 7.13 + k * 3.7 + (side > 0 ? 50 : 0));
+      const house = this._buildHouse(side, r);
+      // Vary setback, lateral jitter, and orientation so the street isn't a
+      // perfect grid. Setback is bounded so porches stay reachable.
+      const setback = 7.0 + r(1) * 0.9;
+      const zJitter = (r(2) - 0.5) * 2.6;
+      house.group.position.set(side * setback, 0, z + zJitter);
+      house.group.rotation.y = (r(3) - 0.5) * 0.32;
+      house.group.updateMatrixWorld(true); // so localToWorld targets are correct
       this.root.add(house.group);
       this.houses.push(house);
     }
     this._nextHouseZ -= SEGMENT;
   }
 
-  _buildHouse(side) {
+  _buildHouse(side, r) {
     const g = new THREE.Group();
-    // A spread of warm, saturated suburban pastels keyed off the house's Z.
-    const hue = (0.02 + Math.abs((this._nextHouseZ * 0.041) % 1)) % 1;
-    const wallColor = new THREE.Color().setHSL(hue, 0.45, 0.62);
-    const roofColor = new THREE.Color().setHSL((hue + 0.5) % 1, 0.4, 0.32);
+    // A spread of warm, saturated suburban pastels keyed off the house seed.
+    const hue = r(11);
+    const wallColor = new THREE.Color().setHSL(hue, 0.45, 0.55 + r(12) * 0.18);
+    const roofColor = new THREE.Color().setHSL((hue + 0.5) % 1, 0.4, 0.3);
 
+    // Varied footprint and height.
+    const bw = 3.6 + r(4) * 1.0;
+    const bd = 3.6 + r(5) * 0.8;
+    const bh = 2.1 + r(6) * 0.8;
     const body = new THREE.Mesh(
-      new THREE.BoxGeometry(4, 2.4, 4),
+      new THREE.BoxGeometry(bw, bh, bd),
       new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85 })
     );
-    body.position.y = 1.2;
+    body.position.y = bh / 2;
     body.castShadow = true;
     body.receiveShadow = true;
     g.add(body);
 
     const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(3.2, 1.6, 4),
+      new THREE.ConeGeometry(bw * 0.82, 1.2 + r(7) * 0.9, 4),
       new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.9 })
     );
-    roof.position.y = 3.2;
+    roof.position.y = bh + (0.6 + r(7) * 0.45);
     roof.rotation.y = Math.PI / 4;
     roof.castShadow = true;
     g.add(roof);
 
+    const wallX = bw / 2; // street-facing wall offset
+
     // Front door on the street-facing wall.
     const door = new THREE.Mesh(
-      new THREE.BoxGeometry(0.06, 1.3, 0.8),
+      new THREE.BoxGeometry(0.06, Math.min(1.3, bh * 0.6), 0.8),
       new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.7 })
     );
-    door.position.set(-side * 2.02, 0.65, -0.4);
+    door.position.set(-side * (wallX + 0.02), 0.6, -0.4 + r(8) * 0.8);
     g.add(door);
 
-    // A tree on the front lawn to line the street.
+    // A tree on the front lawn, jittered.
     const tree = this._buildTree();
-    tree.position.set(-side * 1.6, 0, -3.2);
+    tree.position.set(-side * (1.2 + r(9) * 1.0), 0, -3.2 + r(10) * 1.4);
+    tree.scale.setScalar(0.85 + r(13) * 0.4);
     g.add(tree);
 
     // Window (breakable hazard zone) facing the street.
@@ -302,7 +325,7 @@ export class World {
         emissiveIntensity: 0.5,
       })
     );
-    win.position.set(-side * 2.01, 1.4, 0.9);
+    win.position.set(-side * (wallX + 0.01), bh * 0.58, 0.9);
     win.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
     g.add(win);
 
@@ -326,7 +349,8 @@ export class World {
         })
       );
       porch.rotation.x = -Math.PI / 2;
-      porch.position.set(-side * 1.6, 0.02, 1.6);
+      // Varied drop spot: differing setback and along-street offset per house.
+      porch.position.set(-side * (1.4 + r(14) * 0.5), 0.02, 1.0 + r(15) * 1.3);
       g.add(porch);
 
       // The mailbox (bonus target) — out by the curb, a tighter throw.
@@ -350,7 +374,7 @@ export class World {
       );
       flag.position.set(-side * 0.26, 0.82, 0);
       mb.add(flag);
-      mb.position.set(-side * 3.1, 0, 0.8);
+      mb.position.set(-side * (2.9 + r(16) * 0.5), 0, 0.4 + r(17) * 0.9);
       g.add(mb);
       mailboxLocal = mb.position.clone();
     }
@@ -555,12 +579,17 @@ export class World {
     return g;
   }
 
+  // World positions honor the house's rotation/jitter via localToWorld.
   porchWorld(h) {
-    return h.group.position.clone().add(h.porchLocal);
+    return h.group.localToWorld(h.porchLocal.clone());
   }
 
   windowWorld(h) {
-    return h.group.position.clone().add(h.windowLocal);
+    return h.group.localToWorld(h.windowLocal.clone());
+  }
+
+  mailboxWorld(h) {
+    return h.group.localToWorld(h.mailboxLocal.clone());
   }
 
   // The side a throw flies toward: the level's delivery side, or (on two-sided
@@ -627,6 +656,13 @@ export class World {
 
     // Stream in more houses/hazards ahead, recycle ones behind.
     while (this._nextHouseZ > this.player.position.z - 80) this._spawnHouseRow();
+    // A deliverable house that slips behind you undelivered is a missed order.
+    for (const h of this.houses) {
+      if (h.deliverable && !h.used && !h.missed && h.group.position.z > this.player.position.z + 5) {
+        h.missed = true;
+        events.push({ type: 'missed' });
+      }
+    }
     this._cull();
 
     this._updatePrediction(steer);
@@ -658,7 +694,7 @@ export class World {
     for (const h of this.houses) {
       if (h.used || !h.deliverable) continue;
       if (h.mailboxLocal) {
-        const mb = h.group.position.clone().add(h.mailboxLocal);
+        const mb = this.mailboxWorld(h);
         if (Math.hypot(pos.x - mb.x, pos.z - mb.z) < 0.6) return 'bonus';
       }
       const porch = this.porchWorld(h);
@@ -694,7 +730,7 @@ export class World {
     for (const h of this.houses) {
       if (h.used || !h.deliverable) continue;
       if (h.mailboxLocal) {
-        const mb = h.group.position.clone().add(h.mailboxLocal);
+        const mb = this.mailboxWorld(h);
         if (Math.hypot(pos.x - mb.x, pos.z - mb.z) < 0.6) {
           h.used = true;
           this._markDelivered(h);
@@ -747,7 +783,7 @@ export class World {
       // Karen damages via slowdown only (handled in _updateSlow), not contact.
       if (hz.kind !== 'karen' && !hz.hit && hz.mesh.position.distanceTo(pp) < hz.radius + 0.7) {
         hz.hit = true;
-        events.push({ type: 'hazard', label: hz.label });
+        events.push({ type: 'hazard', label: hz.label, kind: hz.kind });
       }
       if (hz.mesh.position.z > pp.z + 12) {
         this.root.remove(hz.mesh);
