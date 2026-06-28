@@ -20,6 +20,37 @@ const LAND_Y = 0.24;
 const FLIGHT_T =
   (THROW_VY + Math.sqrt(THROW_VY * THROW_VY + 2 * GRAVITY * (THROW_Y0 - LAND_Y))) / GRAVITY;
 
+// Canvas asphalt texture with a dashed yellow center line and solid white edge
+// lines, tiled along the road's length so markings stay world-fixed.
+function roadTexture(roadLen) {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#23262f';
+  ctx.fillRect(0, 0, 64, 128);
+  // subtle asphalt speckle
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let i = 0; i < 60; i++) {
+    ctx.fillRect((i * 37) % 64, (i * 53) % 128, 2, 2);
+  }
+  // solid white edge lines
+  ctx.fillStyle = '#d6d9e0';
+  ctx.fillRect(5, 0, 3, 128);
+  ctx.fillRect(56, 0, 3, 128);
+  // dashed yellow center line
+  ctx.fillStyle = '#f4c542';
+  ctx.fillRect(30, 14, 4, 44);
+  ctx.fillRect(30, 78, 4, 44);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, roadLen / 8); // one tile per 8 world units
+  tex.anisotropy = 4;
+  return tex;
+}
+
 export class World {
   constructor(scene) {
     this.scene = scene;
@@ -39,17 +70,25 @@ export class World {
   }
 
   _lights() {
-    const amb = new THREE.AmbientLight(0x8899ff, 0.6);
-    this.scene.add(amb);
-    const sun = new THREE.DirectionalLight(0xfff0dd, 1.1);
-    sun.position.set(10, 20, 6);
+    // Hemisphere fill (warm sky / cool ground bounce) gives instant depth and
+    // a dusk mood without per-face shading work.
+    const hemi = new THREE.HemisphereLight(0xffb27a, 0x2a1d4a, 0.85);
+    this.scene.add(hemi);
+    // Low warm key light for long sunset shadows.
+    const sun = new THREE.DirectionalLight(0xffd9a0, 1.25);
+    sun.position.set(14, 16, 8);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -30;
-    sun.shadow.camera.right = 30;
-    sun.shadow.camera.top = 30;
-    sun.shadow.camera.bottom = -30;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -34;
+    sun.shadow.camera.right = 34;
+    sun.shadow.camera.top = 34;
+    sun.shadow.camera.bottom = -34;
+    sun.shadow.bias = -0.0004;
     this.scene.add(sun);
+    // A faint cool rim from the opposite side so shadowed faces aren't black.
+    const rim = new THREE.DirectionalLight(0x6a7cff, 0.35);
+    rim.position.set(-12, 8, -6);
+    this.scene.add(rim);
   }
 
   _buildReticle() {
@@ -73,32 +112,44 @@ export class World {
     this._reset();
     this.vehicle = vehicle;
 
-    // Ground / street.
+    // Road: a long textured strip with painted lane markings. The texture is
+    // world-fixed so riding forward gives free motion parallax. 800 units is
+    // plenty for any single shift; lawns/curbs mirror it.
+    const ROAD_LEN = 800;
+    const ROAD_MID = -ROAD_LEN / 2 + 20;
     const street = new THREE.Mesh(
-      new THREE.PlaneGeometry(STREET_W, 400),
-      new THREE.MeshStandardMaterial({ color: 0x2a2f3d })
+      new THREE.PlaneGeometry(STREET_W, ROAD_LEN),
+      new THREE.MeshStandardMaterial({ map: roadTexture(ROAD_LEN), roughness: 0.95 })
     );
     street.rotation.x = -Math.PI / 2;
-    street.position.z = -150;
+    street.position.z = ROAD_MID;
     street.receiveShadow = true;
     this.root.add(street);
 
-    // Sidewalks + lawns on both sides.
     for (const side of [-1, 1]) {
       const lawn = new THREE.Mesh(
-        new THREE.PlaneGeometry(10, 400),
-        new THREE.MeshStandardMaterial({ color: 0x1f7a3d })
+        new THREE.PlaneGeometry(11, ROAD_LEN),
+        new THREE.MeshStandardMaterial({ color: 0x2f9d4e, roughness: 1 })
       );
       lawn.rotation.x = -Math.PI / 2;
-      lawn.position.set(side * 9, -0.01, -150);
+      lawn.position.set(side * 9.5, -0.02, ROAD_MID);
       lawn.receiveShadow = true;
       this.root.add(lawn);
+      // Concrete curb between road and lawn.
+      const curb = new THREE.Mesh(
+        new THREE.BoxGeometry(0.4, 0.18, ROAD_LEN),
+        new THREE.MeshStandardMaterial({ color: 0x9aa0aa, roughness: 0.9 })
+      );
+      curb.position.set(side * (STREET_W / 2 + 0.2), 0.08, ROAD_MID);
+      curb.receiveShadow = true;
+      this.root.add(curb);
     }
 
-    // Player vehicle: a simple stylized rider so the scaffold renders cleanly.
+    // Player vehicle.
     this.player = this._buildPlayer(vehicle.color);
     this.root.add(this.player);
-    this.playerSpeed = 6 + vehicle.speed * 1.4;
+    // Slowed across the board so deliveries are actually achievable.
+    this.playerSpeed = 3.2 + vehicle.speed * 0.75;
     // How far a delivery can reach — scales with vehicle power + arm upgrade.
     this.throwRange = 5 + vehicle.power * 1.4 + (vehicle.rangeBonus || 0);
     this.distance = 0;
@@ -112,20 +163,62 @@ export class World {
 
   _buildPlayer(color) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.5, 1.6),
-      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25 })
+    const frameMat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.35,
+      metalness: 0.3,
+      roughness: 0.5,
+    });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.8 });
+
+    // Two wheels (rolling along Z).
+    const wheelGeo = new THREE.TorusGeometry(0.34, 0.1, 10, 18);
+    for (const dz of [0.6, -0.6]) {
+      const w = new THREE.Mesh(wheelGeo, tireMat);
+      w.position.set(0, 0.34, dz);
+      w.castShadow = true;
+      g.add(w);
+    }
+    // Deck / frame.
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 1.3), frameMat);
+    deck.position.y = 0.5;
+    deck.castShadow = true;
+    g.add(deck);
+    // Handlebar stem up front.
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 8), frameMat);
+    stem.position.set(0, 0.85, 0.6);
+    g.add(stem);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.6, 8), tireMat);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, 1.15, 0.6);
+    g.add(bar);
+
+    // Rider: torso + helmet, leaning into the ride.
+    const torso = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.24, 0.5, 4, 10),
+      new THREE.MeshStandardMaterial({ color: 0x2b2f3a, roughness: 0.7 })
     );
-    body.position.y = 0.6;
-    body.castShadow = true;
-    g.add(body);
-    const rider = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.28, 0.5, 4, 8),
-      new THREE.MeshStandardMaterial({ color: 0xf4c79a })
+    torso.position.set(0, 1.05, -0.1);
+    torso.rotation.x = 0.45;
+    torso.castShadow = true;
+    g.add(torso);
+    const helmet = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 14, 12),
+      new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.2 })
     );
-    rider.position.y = 1.25;
-    rider.castShadow = true;
-    g.add(rider);
+    helmet.position.set(0, 1.45, 0.15);
+    helmet.castShadow = true;
+    g.add(helmet);
+    // Thermal delivery bag on the back.
+    const bag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.4, 0.35),
+      new THREE.MeshStandardMaterial({ color: 0xd23f3f, roughness: 0.6 })
+    );
+    bag.position.set(0, 1.0, -0.45);
+    bag.castShadow = true;
+    g.add(bag);
+
     g.position.set(0, 0, 0);
     return g;
   }
@@ -143,12 +236,14 @@ export class World {
 
   _buildHouse(side) {
     const g = new THREE.Group();
-    const hue = 0.05 + Math.abs((this._nextHouseZ * 0.013) % 0.6);
-    const wallColor = new THREE.Color().setHSL(hue, 0.35, 0.5);
+    // A spread of warm, saturated suburban pastels keyed off the house's Z.
+    const hue = (0.02 + Math.abs((this._nextHouseZ * 0.041) % 1)) % 1;
+    const wallColor = new THREE.Color().setHSL(hue, 0.45, 0.62);
+    const roofColor = new THREE.Color().setHSL((hue + 0.5) % 1, 0.4, 0.32);
 
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(4, 2.4, 4),
-      new THREE.MeshStandardMaterial({ color: wallColor })
+      new THREE.MeshStandardMaterial({ color: wallColor, roughness: 0.85 })
     );
     body.position.y = 1.2;
     body.castShadow = true;
@@ -157,12 +252,25 @@ export class World {
 
     const roof = new THREE.Mesh(
       new THREE.ConeGeometry(3.2, 1.6, 4),
-      new THREE.MeshStandardMaterial({ color: 0x553322 })
+      new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.9 })
     );
     roof.position.y = 3.2;
     roof.rotation.y = Math.PI / 4;
     roof.castShadow = true;
     g.add(roof);
+
+    // Front door on the street-facing wall.
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 1.3, 0.8),
+      new THREE.MeshStandardMaterial({ color: 0x3a2418, roughness: 0.7 })
+    );
+    door.position.set(-side * 2.02, 0.65, -0.4);
+    g.add(door);
+
+    // A tree on the front lawn to line the street.
+    const tree = this._buildTree();
+    tree.position.set(-side * 1.6, 0, -3.2);
+    g.add(tree);
 
     // Window (breakable hazard zone) facing the street.
     const win = new THREE.Mesh(
@@ -200,6 +308,28 @@ export class World {
       porchMesh: porch,
       used: false,
     };
+  }
+
+  _buildTree() {
+    const t = new THREE.Group();
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.16, 1.0, 7),
+      new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.9 })
+    );
+    trunk.position.y = 0.5;
+    trunk.castShadow = true;
+    t.add(trunk);
+    // Two stacked foliage blobs for a fuller canopy.
+    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2e7d3a, roughness: 1 });
+    const f1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 0), leafMat);
+    f1.position.y = 1.25;
+    f1.castShadow = true;
+    t.add(f1);
+    const f2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), leafMat);
+    f2.position.set(0.25, 1.7, 0.1);
+    f2.castShadow = true;
+    t.add(f2);
+    return t;
   }
 
   porchWorld(h) {
@@ -252,7 +382,7 @@ export class World {
 
     // Karen slowdown (computed before movement so it applies this frame).
     this._updateSlow();
-    const speed = this.playerSpeed * (boost ? 1.7 : 1) * this.slowFactor;
+    const speed = this.playerSpeed * (boost ? 1.45 : 1) * this.slowFactor;
 
     // Forward auto-scroll + steering.
     this.player.position.z -= speed * dt;

@@ -14,10 +14,14 @@ export class Game {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.15;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x141d33);
-    this.scene.fog = new THREE.Fog(0x141d33, 26, 52);
+    // Dusk-gradient sky so the neon palette pops and the distance reads as a
+    // sunset rather than a flat wall. Fog blends the horizon into the haze.
+    this.scene.background = makeSkyGradient();
+    this.scene.fog = new THREE.Fog(0x3a2c52, 30, 70);
 
     // Isometric-style camera: orthographic, looking down the street at an angle.
     this.camera = new THREE.OrthographicCamera();
@@ -220,4 +224,23 @@ export class Game {
     const t = this.world.lastTargetPorch;
     return t ? this.worldToScreen(t) : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
   }
+}
+
+// Vertical dusk gradient used as the scene background: deep indigo overhead
+// fading to a warm sunset glow at the horizon.
+function makeSkyGradient() {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 0, 256);
+  g.addColorStop(0.0, '#0a0e24'); // zenith
+  g.addColorStop(0.55, '#3a2c52'); // mid sky
+  g.addColorStop(0.8, '#a8557a'); // dusk band
+  g.addColorStop(1.0, '#ff9a5a'); // horizon glow
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 4, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
