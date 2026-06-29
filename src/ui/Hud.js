@@ -13,6 +13,7 @@ export class Hud {
       </div>
       <div class="hud-tr">
         <div class="score" data-score>$0.00</div>
+        <div class="combo" data-combo></div>
         <div data-penalties style="font-size:.8rem;color:var(--danger);min-height:1em"></div>
         <div class="stars" data-stars>★★★★★</div>
         <div data-progress style="font-size:.8rem;opacity:.7">0 / 0</div>
@@ -31,6 +32,7 @@ export class Hud {
     this.timerEl = this.el.querySelector('[data-timer]');
     this.knockEl = this.el.querySelector('[data-knockdown]');
     this.powerupsEl = this.el.querySelector('[data-powerups]');
+    this.comboEl = this.el.querySelector('[data-combo]');
   }
 
   mount() {
@@ -48,6 +50,12 @@ export class Hud {
     this.starsEl.textContent = renderStars(s.stars);
     this.progressEl.textContent = `${s.delivered} / ${s.target}`;
     this.penaltiesEl.textContent = s.penalties > 0 ? `penalties -$${s.penalties}` : '';
+    if (s.combo >= 2) {
+      this.comboEl.textContent = `🔥 ${s.combo}x combo`;
+      this.comboEl.style.display = 'block';
+    } else {
+      this.comboEl.style.display = 'none';
+    }
     if (s.timeLeft != null) {
       const t = Math.ceil(s.timeLeft);
       const mm = Math.floor(t / 60);

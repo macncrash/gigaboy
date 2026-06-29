@@ -127,12 +127,14 @@ power-up timers.
 
 ## 5. Easter eggs
 
-- 📋 **Konami code** (↑↑↓↓←→←→ B A) → unlock a secret skin or "1985 mode"
-  (CRT scanline filter + the original chiptune + monochrome-green palette).
+- ✅ **Konami code** (↑↑↓↓←→←→ B A) → "1985 Mode": green-monochrome CRT filter
+  + scanlines + vignette. Toggle with the code again.
 - 📋 A rare **"Paperboy" house** that, if you hit its mailbox, drops a newspaper
   and plays a nostalgia jingle.
 - 📋 Name yourself a specific handle on the leaderboard → unlock a cheat.
-- 📋 Deliver to the **same porch 5× in a row** → a hidden combo bonus.
+- ✅ **Delivery combo** — consecutive flawless deliveries build a 🔥 combo that
+  multiplies tips (up to 2.5x); resets on a miss/window/hazard. (Not an egg, but
+  shipped alongside.)
 
 ---
 

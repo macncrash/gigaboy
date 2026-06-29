@@ -105,6 +105,8 @@ export class Game {
       tips: 0,
       penalties: 0,
       time: 0,
+      combo: 0, // consecutive flawless deliveries
+      bestCombo: 0,
       powerups: {}, // id -> seconds remaining
     };
 
@@ -171,21 +173,28 @@ export class Game {
     if (result === 'perfect' || result === 'bonus') {
       s.delivered++;
       s.perfect++;
+      s.combo++;
+      s.bestCombo = Math.max(s.bestCombo, s.combo);
       const bonus = result === 'bonus';
-      const mult = s.powerups.cash > 0 ? 2 : 1; // Double Tips power-up
-      const tip = (bonus ? 12 : 5) * mult;
-      const base = 3 * mult;
+      const cashMult = s.powerups.cash > 0 ? 2 : 1; // Double Tips power-up
+      // Combo bonus: +15% per consecutive flawless delivery, capped at 2.5x.
+      const comboMult = Math.min(1 + (s.combo - 1) * 0.15, 2.5);
+      const tip = (bonus ? 12 : 5) * cashMult * comboMult;
+      const base = 3 * cashMult;
       s.tips += tip;
       s.basePay += base;
       s.score += base + tip;
       this.audio?.deliver(bonus);
       const total = (base + tip).toFixed(2);
+      const tag =
+        s.combo >= 2 ? ` 🔥x${s.combo}` : cashMult > 1 ? ' x2' : '';
       this.cb.onEvent?.({
         type: 'tip',
-        text: bonus ? `MAILBOX! +$${total}` : `+$${total} TIP!${mult > 1 ? ' x2' : ''}`,
+        text: bonus ? `MAILBOX! +$${total}${tag}` : `+$${total} TIP!${tag}`,
         atScreen,
       });
     } else if (result === 'window') {
+      s.combo = 0; // broke the streak
       s.penalties += 15;
       s.score = Math.max(0, s.score - 15);
       this._loseStar(1);
@@ -212,6 +221,7 @@ export class Game {
     }
     const d = HAZARD_DAMAGE[kind] || { stars: 0.5, cost: 6 };
     const s = this.session;
+    s.combo = 0; // taking a hit breaks the flawless streak
     s.penalties += d.cost;
     s.score = Math.max(0, s.score - d.cost);
     s.stamina = Math.max(0, s.stamina - 0.3); // taking damage saps your energy
@@ -248,6 +258,7 @@ export class Game {
 
   _registerMiss() {
     const s = this.session;
+    s.combo = 0; // a slipped order breaks the streak
     s.missed++;
     s.penalties += MISS_PENALTY;
     s.score = Math.max(0, s.score - MISS_PENALTY);
@@ -399,6 +410,7 @@ export class Game {
       delivered: s.delivered,
       target: this.shift.target,
       penalties: s.penalties,
+      combo: s.combo,
       timeLeft: this.timeLimit != null ? Math.max(0, this.timeLimit - s.time) : null,
       powerups: Object.entries(s.powerups).map(([id, remaining]) => ({
         id,

@@ -87,6 +87,23 @@ window.addEventListener('keydown', (e) => {
   if (k.toLowerCase() === 'm') toast(audio.toggleMute() ? '🔇 Muted' : '🔊 Unmuted');
 });
 
+// Easter egg: the Konami code toggles a retro CRT "1985 Mode".
+const KONAMI = [
+  'arrowup', 'arrowup', 'arrowdown', 'arrowdown',
+  'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a',
+];
+let konamiBuf = [];
+window.addEventListener('keydown', (e) => {
+  konamiBuf.push(e.key.toLowerCase());
+  if (konamiBuf.length > KONAMI.length) konamiBuf.shift();
+  if (konamiBuf.length === KONAMI.length && KONAMI.every((k, i) => konamiBuf[i] === k)) {
+    konamiBuf = [];
+    const on = document.getElementById('app').classList.toggle('retro-1985');
+    toast(on ? '▚ 1985 MODE ▞' : 'Back to the future ⏩');
+    audio.deliver(true);
+  }
+});
+
 // Current campaign position; advances on a completed shift.
 let levelIndex = 0;
 function currentLevel() {

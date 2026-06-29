@@ -40,7 +40,7 @@ export function Summary({ result, levelName, campaignComplete, rank, onNext, onU
     </div>
     ${rankBanner}
     ${quip ? `<div class="rating" style="max-width:420px">${quip}</div>` : ''}
-    <div class="rating">★ Final Rating: ${result.stars.toFixed(1)} · Score ${Math.round(result.score)}</div>
+    <div class="rating">★ Final Rating: ${result.stars.toFixed(1)} · Score ${Math.round(result.score)}${result.bestCombo >= 2 ? ` · 🔥 Best Combo ${result.bestCombo}x` : ''}</div>
     <div style="display:flex; gap:1rem; flex-wrap:wrap; justify-content:center;">
       <button data-act="next">${nextLabel}</button>
       <button class="secondary" data-act="upgrades">Upgrades</button>
