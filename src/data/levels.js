@@ -38,6 +38,7 @@ export const LEVELS = [
     speedScale: 1.2,
     deliverSide: null,
     timeLimit: 100,
+    trains: true,
     hazards: ['roomba', 'pothole', 'bump', 'prius', 'sedan', 'amazon', 'minivan', 'drone', 'cybertruck', 'karen'],
   },
   {
@@ -47,6 +48,7 @@ export const LEVELS = [
     speedScale: 1.4,
     deliverSide: null,
     timeLimit: 95,
+    trains: true,
     hazards: ['roomba', 'pothole', 'bump', 'prius', 'sedan', 'amazon', 'minivan', 'drone', 'cybertruck', 'karen', 'ring'],
   },
   {

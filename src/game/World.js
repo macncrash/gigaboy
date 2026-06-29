@@ -85,6 +85,7 @@ export class World {
     this.hazards = []; // { mesh, kind, radius, update(dt) }
     this.pickups = []; // restock crates the player rides through to refill ammo
     this.boosts = []; // power-up pickups (energy drink / star / double-tips)
+    this.trains = []; // active railroad crossings
     this.lastTargetPorch = null; // predicted-landing world pos for HUD text
     this.slowFactor = 1; // Karen AoE slowdown multiplier
 
@@ -131,12 +132,13 @@ export class World {
     this.scene.add(this.reticle);
   }
 
-  build(vehicle, speedScale = 1, deliverSide = null, hazardKinds = null, invertSteer = false) {
+  build(vehicle, speedScale = 1, deliverSide = null, hazardKinds = null, invertSteer = false, trains = false) {
     this._reset();
     this.vehicle = vehicle;
     this.deliverSide = deliverSide; // null = both sides; ±1 = one-sided level
     this.hazardKinds = hazardKinds && hazardKinds.length ? hazardKinds : HAZARD_KINDS_ALL;
     this.invertSteer = !!invertSteer; // mirrored-controls levels
+    this.trainsEnabled = !!trains; // railroad-crossing set-pieces
 
     // Road: a long textured strip with painted lane markings. The texture is
     // world-fixed so riding forward gives free motion parallax. 800 units is
@@ -192,6 +194,7 @@ export class World {
     this._nextHazardZ = -SEGMENT * 0.8; // first hazard appears early in the run
     this._nextPickupZ = -SEGMENT * 1.4; // first crate after you've spent some ammo
     this._nextBoostZ = -SEGMENT * 3.0; // first power-up a bit into the run
+    this._nextTrainZ = -SEGMENT * 5.0; // first railroad crossing
     this._boostIndex = 0;
 
     // Seed the first stretch of houses.
@@ -743,6 +746,7 @@ export class World {
     this._updateHazards(dt, events);
     this._updatePickups(dt, events);
     this._updateBoosts(dt, events);
+    if (this.trainsEnabled) this._updateTrains(dt, events);
 
     return events;
   }
@@ -1355,6 +1359,134 @@ export class World {
     this.boosts.push({ mesh: g, id, taken: false });
   }
 
+  // Railroad crossings: when you approach, the lights flash, the booms drop, and
+  // a train barrels across. The tracks are LETHAL the whole time the gates are
+  // down — so you must BRAKE and wait for it to pass (uses the brake key).
+  _updateTrains(dt, events) {
+    if (this.player.position.z < this._nextTrainZ) {
+      this._spawnTrainCrossing();
+      this._nextTrainZ -= SEGMENT * (6 + Math.abs((this.distance * 0.001) % 3));
+    }
+    const pz = this.player.position.z;
+    for (let i = this.trains.length - 1; i >= 0; i--) {
+      const c = this.trains[i];
+      const dz = pz - c.railZ; // >0 approaching, ~0 on the tracks, <0 passed
+
+      if (c.state === 'idle' && dz < 13 && dz > 0) {
+        c.state = 'down';
+        c.t = 0;
+        events.push({ type: 'trainwarn' });
+      }
+
+      if (c.state === 'down') {
+        c.t += dt;
+        // Booms DROP from raised (vertical) to horizontal across the road (~0.6s).
+        const drop = Math.min(1, c.t / 0.6);
+        for (const g of c.gates) {
+          const raised = -g.side * (Math.PI / 2);
+          const lowered = -g.side * 0.08; // nearly flat across the road
+          g.boom.rotation.z = raised + (lowered - raised) * drop;
+        }
+        // Flash the warning lights.
+        const on = Math.sin(c.t * 12) > 0;
+        for (const L of c.lights) L.material.emissiveIntensity = on ? 1.1 : 0.08;
+        // The train sweeps across the road (from +X to -X) mid-window.
+        if (c.t > 0.7) c.train.position.x = 18 - (c.t - 0.7) * 13;
+        // Lethal on the track band while the gates are down. Fire once per
+        // band-ENTRY: a shield can absorb one crossing and pop, but a rider who
+        // leaves and re-enters the band is hit again.
+        const inBand = Math.abs(dz) < 1.4;
+        if (inBand && !c.wasInBand) {
+          events.push({ type: 'hazard', kind: 'train', label: 'TRAIN!' });
+        }
+        c.wasInBand = inBand;
+        if (c.t > 3.8) {
+          c.state = 'clear';
+          for (const g of c.gates) g.boom.rotation.z = -g.side * (Math.PI / 2); // raise booms
+          for (const L of c.lights) L.material.emissiveIntensity = 0.08;
+        }
+      }
+
+      if (c.group.position.z > pz + 14) {
+        this.root.remove(c.group);
+        this.trains.splice(i, 1);
+      }
+    }
+  }
+
+  _spawnTrainCrossing() {
+    const g = new THREE.Group();
+    const railZ = this.player.position.z - 34;
+    g.position.set(0, 0, railZ);
+    this.root.add(g);
+
+    // Two steel rails + ties spanning the road and shoulders.
+    const railMat = new THREE.MeshStandardMaterial({ color: 0x9aa0aa, metalness: 0.7, roughness: 0.4 });
+    for (const dz of [-0.55, 0.55]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(22, 0.08, 0.1), railMat);
+      rail.position.set(0, 0.06, dz);
+      g.add(rail);
+    }
+    const tieMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 1 });
+    for (let tx = -10; tx <= 10; tx += 1.0) {
+      const tie = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 1.5), tieMat);
+      tie.position.set(tx, 0.04, 0);
+      g.add(tie);
+    }
+
+    // Crossbuck posts + flashing red lights + drop booms on each shoulder.
+    const gates = [];
+    const lights = [];
+    for (const side of [-1, 1]) {
+      const post = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.1, 2.4, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf0f0f0 })
+      );
+      post.position.set(side * 5.4, 1.2, 0);
+      g.add(post);
+      const lightMat = new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xff2a2a, emissiveIntensity: 0.08 });
+      const light = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), lightMat);
+      light.position.set(side * 5.4, 2.4, 0);
+      g.add(light);
+      lights.push(light);
+      // Boom: pivots at the post, extends toward the road; starts raised (up).
+      const boomPivot = new THREE.Group();
+      boomPivot.position.set(side * 5.4, 2.0, 0);
+      const boom = new THREE.Mesh(
+        new THREE.BoxGeometry(2.6, 0.12, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0xff5533, emissive: 0x661100, emissiveIntensity: 0.3 })
+      );
+      boom.position.set(-side * 1.3, 0, 0); // extends toward the road from the post
+      boomPivot.add(boom);
+      boomPivot.rotation.z = -side * (Math.PI / 2); // raised: arm points UP
+      g.add(boomPivot);
+      gates.push({ boom: boomPivot, side });
+    }
+
+    // The train (a few cars), parked off to the +X side, ready to sweep across.
+    const train = this._buildTrain();
+    train.position.set(18, 0.9, 0);
+    g.add(train);
+
+    this.trains.push({ group: g, railZ, gates, lights, train, state: 'idle', t: 0, wasInBand: false });
+  }
+
+  _buildTrain() {
+    const t = new THREE.Group();
+    const carMat = new THREE.MeshStandardMaterial({ color: 0x394a63, metalness: 0.4, roughness: 0.5 });
+    const winMat = new THREE.MeshStandardMaterial({ color: 0x10141c, emissive: 0x223044, emissiveIntensity: 0.4 });
+    for (let i = 0; i < 4; i++) {
+      const car = new THREE.Mesh(new THREE.BoxGeometry(3.0, 1.7, 1.5), carMat);
+      car.position.set(i * 3.2, 0, 0);
+      car.castShadow = true;
+      t.add(car);
+      const win = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.5, 1.3), winMat);
+      win.position.set(i * 3.2, 0.4, 0);
+      t.add(win);
+    }
+    return t;
+  }
+
   _cull() {
     const pz = this.player.position.z;
     this.houses = this.houses.filter((h) => {
@@ -1375,6 +1507,7 @@ export class World {
     this.hazards = [];
     this.pickups = [];
     this.boosts = [];
+    this.trains = [];
     this.lastTargetPorch = null;
     this.slowFactor = 1;
     if (this.reticle) this.reticle.visible = false;

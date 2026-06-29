@@ -61,8 +61,9 @@ Status legend: ✅ done · 🔜 next · 📋 planned
 - ✅ **Swerving car** (red sedan) — oncoming traffic that weaves across lanes
   (telegraphed sine weave); damaging hit
 - 📋 **Potcoholes → puddles** that splash and briefly blur/obscure
-- 📋 **Train tracks + level crossing** — periodic gate; a train crosses, you
-  must brake (ties into the new brake key) or get flattened (fatal)
+- ✅ **Train tracks + level crossing** — `trains` level flag (levels 4-5). Lights
+  flash, booms drop, a train sweeps across; the tracks are lethal while the gates
+  are down, so you must BRAKE and wait. Fatal if you barrel through.
 - 📋 **Intersections** — cross-traffic from side streets; cars enter from ±X
 - 📋 **Hills** — vertical road undulation: ascending slows you, descending
   speeds you up and lengthens throws (camera pitch + a height curve on the road)

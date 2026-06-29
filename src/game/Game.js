@@ -9,6 +9,7 @@ import { World } from './World.js';
 // a Cybertruck). Others cost rating stars + a cash repair/penalty bill.
 const HAZARD_DAMAGE = {
   cybertruck: { fatal: true, cost: 50, label: 'TOTALED BY CYBERTRUCK' },
+  train: { fatal: true, cost: 0, label: 'FLATTENED BY A TRAIN 🚆' },
   // Big solid vehicles knock you off the bike (timed stun) instead of letting
   // you drive through them.
   amazon: { knockdown: true, stars: 1.0, cost: 20, label: 'WIPED OUT — AMAZON VAN' },
@@ -112,7 +113,8 @@ export class Game {
       shift.speedScale ?? 1,
       shift.deliverSide ?? null,
       shift.hazards ?? null,
-      shift.invertSteer ?? false
+      shift.invertSteer ?? false,
+      shift.trains ?? false
     );
     this.input.enable();
     this.input.onThrow = (vec) => this._throw(vec);
@@ -346,7 +348,10 @@ export class Game {
           this._registerHazard(ev.kind, ev.label);
         }
       } else if (ev.type === 'powerup') this._activatePowerup(ev.id);
-      else if (ev.type === 'missed') this._registerMiss();
+      else if (ev.type === 'trainwarn') {
+        this.audio?.trainHorn();
+        this.cb.onEvent?.({ type: 'penalty', text: '🚆 TRAIN! BRAKE (↓)' });
+      } else if (ev.type === 'missed') this._registerMiss();
       else if (ev.type === 'reload') {
         this.session.ammo = this.session.maxAmmo;
         this.audio?.restock();

@@ -183,6 +183,15 @@ export class AudioEngine {
     const t = this.ctx.currentTime;
     this._voice(110, t, 0.12, 'sine', 0.28); // soft low bump
   }
+  trainHorn() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    // Two-tone diesel horn (a perfect-fifth-ish dyad), held.
+    this._voice(220, t, 0.9, 'sawtooth', 0.18);
+    this._voice(330, t, 0.9, 'sawtooth', 0.14);
+    this._voice(220, t + 1.0, 0.7, 'sawtooth', 0.16);
+    this._voice(330, t + 1.0, 0.7, 'sawtooth', 0.12);
+  }
 
   // ---- phone chatter: GIGaBOY gabbing to his gurlfriend ----
   // Muffled "blip speech": a run of short pitched notes with a speechy contour,
