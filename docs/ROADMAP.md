@@ -68,6 +68,9 @@ Status legend: ✅ done · 🔜 next · 📋 planned
 - 📋 **Hills** — vertical road undulation: ascending slows you, descending
   speeds you up and lengthens throws (camera pitch + a height curve on the road)
 - 📋 **Construction zones** — cones/barriers that narrow the rideable lane
+- ✅ **Serve bot** — rival sidewalk delivery robot (Serve/Starship-style) that
+  trundles across the road; crossing rate scales with ride speed so it's a real
+  obstacle on every level
 - 📋 **Sprinklers, dog off a leash, skateboarders, e-scooter clutter**
 
 Implementation note: hills + the eventual side-scroller both want the road to be

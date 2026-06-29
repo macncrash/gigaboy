@@ -16,6 +16,7 @@ const HAZARD_DAMAGE = {
   minivan: { knockdown: true, stars: 1.0, cost: 25, label: 'WIPED OUT — MINIVAN' },
   prius: { stars: 1.0, cost: 18 },
   sedan: { stars: 1.0, cost: 22, label: 'SWERVING CAR' },
+  servebot: { stars: 0.75, cost: 14, label: 'SERVE BOT' },
   ring: { stars: 1.0, cost: 15 },
   drone: { stars: 0.75, cost: 12 },
   package: { stars: 0.5, cost: 8 },
