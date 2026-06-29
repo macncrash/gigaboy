@@ -16,6 +16,7 @@ const HAZARD_KINDS_ALL = [
   'pothole',
   'bump',
   'prius',
+  'sedan',
   'amazon',
   'minivan',
   'cybertruck',
@@ -271,6 +272,20 @@ export class World {
     bag.position.set(0, 1.0, 0.45);
     bag.castShadow = true;
     g.add(bag);
+
+    // Shield bubble (shown only while the Shield power-up is active).
+    this.shieldBubble = new THREE.Mesh(
+      new THREE.SphereGeometry(1.1, 18, 14),
+      new THREE.MeshBasicMaterial({
+        color: 0x6ad1ff,
+        transparent: true,
+        opacity: 0.18,
+        depthWrite: false,
+      })
+    );
+    this.shieldBubble.position.y = 0.9;
+    this.shieldBubble.visible = false;
+    g.add(this.shieldBubble);
 
     g.position.set(0, 0, 0);
     return g;
@@ -671,11 +686,17 @@ export class World {
     this.deliveries.push({ mesh, vel: vel.clone(), life: 2.4 });
   }
 
-  update(dt, { steer, boost, brake }) {
+  update(dt, { steer, boost, brake, shield, magnet }) {
     const events = [];
     // Mirrored-controls levels: flip steering for everything downstream
     // (movement, handlebars, throw side, aim marker).
     if (this.invertSteer) steer = -steer;
+    // Power-up visuals/state driven from Game each frame.
+    this._magnet = !!magnet;
+    if (this.shieldBubble) {
+      this.shieldBubble.visible = !!shield;
+      this.shieldBubble.rotation.y += dt * 1.5;
+    }
 
     // Karen slowdown (computed before movement so it applies this frame).
     this._updateSlow();
@@ -1002,6 +1023,34 @@ export class World {
           mesh.position.z += vz * dt; // drives toward the player
         },
       });
+    } else if (kind === 'sedan') {
+      // Reckless driver: oncoming car that WEAVES across lanes. The weave is
+      // wide and steady so it's telegraphed and dodgeable.
+      const mesh = this._buildCar({
+        color: 0xc0392b,
+        w: 1.5,
+        l: 3.0,
+        bodyH: 0.62,
+        roofColor: 0x7d241a,
+        roofL: 1.7,
+        roofH: 0.6,
+      });
+      mesh.position.set(0, 0, z - 8);
+      this.root.add(mesh);
+      let vz = 5;
+      let t = 0;
+      this.hazards.push({
+        mesh,
+        kind,
+        radius: 1.0,
+        label: 'SWERVING CAR!',
+        update: (dt) => {
+          t += dt;
+          mesh.position.z += vz * dt; // oncoming
+          mesh.position.x = Math.sin(t * 1.6) * 2.6; // weave across lanes
+          mesh.rotation.y = Math.cos(t * 1.6) * 0.25; // nose into the weave
+        },
+      });
     } else if (kind === 'amazon') {
       // Amazon truck double-parked, blocking part of the lane.
       const mesh = this._buildAmazonTruck();
@@ -1198,6 +1247,7 @@ export class World {
       const pk = this.pickups[i];
       pk.mesh.rotation.y += dt * 2;
       pk.mesh.position.y = 0.5 + Math.sin(this.distance * 1.5 + i) * 0.12; // bob
+      this._magnetPull(pk.mesh, pp, dt);
       if (!pk.taken && pk.mesh.position.distanceTo(pp) < 0.95) {
         pk.taken = true;
         events.push({ type: 'reload' });
@@ -1206,6 +1256,19 @@ export class World {
         this.root.remove(pk.mesh);
         this.pickups.splice(i, 1);
       }
+    }
+  }
+
+  // Magnet power-up: ease a nearby pickup toward the rider. The range is kept
+  // under a lane-width so you still have to be roughly in the pickup's lane
+  // (it assists aim, it doesn't auto-vacuum the whole road).
+  _magnetPull(mesh, pp, dt) {
+    if (!this._magnet) return;
+    const dx = pp.x - mesh.position.x;
+    const dz = pp.z - mesh.position.z;
+    if (Math.hypot(dx, dz) < 3.4) {
+      mesh.position.x += dx * Math.min(1, 2.2 * dt);
+      mesh.position.z += dz * Math.min(1, 2.2 * dt);
     }
   }
 
@@ -1248,6 +1311,8 @@ export class World {
       const b = this.boosts[i];
       b.mesh.rotation.y += dt * 2.4;
       b.mesh.position.y = 0.6 + Math.sin(this.distance * 1.5 + i) * 0.14;
+      // NB: magnet intentionally does NOT pull power-ups (would let it self-chain
+      // and trivialize impactful pickups) — only the ammo crates above.
       if (!b.taken && b.mesh.position.distanceTo(pp) < 1.1) {
         b.taken = true;
         events.push({ type: 'powerup', id: b.id });

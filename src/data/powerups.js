@@ -26,6 +26,22 @@ export const POWERUPS = {
     duration: 9,
     blurb: '2× payouts',
   },
+  shield: {
+    id: 'shield',
+    name: 'Shield',
+    icon: '🛡️',
+    color: 0x6ad1ff,
+    duration: 14, // lasts until it blocks one hit, or this many seconds
+    blurb: 'Blocks the next hit',
+  },
+  magnet: {
+    id: 'magnet',
+    name: 'Magnet',
+    icon: '🧲',
+    color: 0xb15bff,
+    duration: 8,
+    blurb: 'Reels in nearby 🍔 crates',
+  },
 };
 
 export const POWERUP_IDS = Object.keys(POWERUPS);

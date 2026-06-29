@@ -58,8 +58,8 @@ Status legend: ✅ done · 🔜 next · 📋 planned
 - ✅ **Potholes** — dodgeable road craters; clipping one jolts the bike (hop +
   small ding + thrown-off aim)
 - ✅ **Speed bumps / bumpy road** — full-width; you hop and lose a beat of speed
-- 🔜 **Swerving cars** — oncoming traffic that weaves between lanes (telegraph
-  the swerve so it's fair)
+- ✅ **Swerving car** (red sedan) — oncoming traffic that weaves across lanes
+  (telegraphed sine weave); damaging hit
 - 📋 **Potcoholes → puddles** that splash and briefly blur/obscure
 - 📋 **Train tracks + level crossing** — periodic gate; a train crosses, you
   must brake (ties into the new brake key) or get flattened (fatal)
@@ -106,8 +106,9 @@ In-run power-ups (new pickup type alongside 🍔 restock crates):
 - ✅ **Energy Drink (white Monster)** — full energy + unlimited boost (7s)
 - ✅ **Star (invincibility)** — plow through anything, +score per smash (5s)
 - ✅ **Double Tips** — 2× payout (9s)
-- 📋 **Shield / helmet** — absorb the next knockdown/hit
-- 📋 **Magnet** — auto-collect nearby tips/crates
+- ✅ **Shield** — absorbs the next hit (even a fatal one) then pops; bubble (14s)
+- ✅ **Magnet** — reels in nearby ammo crates (range < lane width so it assists
+  aim; deliberately does NOT pull power-ups) (8s)
 - 📋 **Slow-mo** — briefly slow the world to thread a tough stretch
 
 Shop additions (permanent, Tips):

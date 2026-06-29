@@ -14,6 +14,7 @@ const HAZARD_DAMAGE = {
   amazon: { knockdown: true, stars: 1.0, cost: 20, label: 'WIPED OUT — AMAZON VAN' },
   minivan: { knockdown: true, stars: 1.0, cost: 25, label: 'WIPED OUT — MINIVAN' },
   prius: { stars: 1.0, cost: 18 },
+  sedan: { stars: 1.0, cost: 22, label: 'SWERVING CAR' },
   ring: { stars: 1.0, cost: 15 },
   drone: { stars: 0.75, cost: 12 },
   package: { stars: 0.5, cost: 8 },
@@ -199,6 +200,14 @@ export class Game {
       this.cb.onEvent?.({ type: 'tip', text: 'BUMP!', world: true });
       return;
     }
+    // Shield: absorb this hit (even a fatal one) and pop.
+    if (this.session.powerups.shield > 0) {
+      delete this.session.powerups.shield;
+      this.audio?.restock();
+      this.cb.onEvent?.({ type: 'tip', text: '🛡️ BLOCKED!', shake: true });
+      this._pushHud();
+      return;
+    }
     const d = HAZARD_DAMAGE[kind] || { stars: 0.5, cost: 6 };
     const s = this.session;
     s.penalties += d.cost;
@@ -321,6 +330,8 @@ export class Game {
       steer,
       boost: boosting,
       brake: this.input.brake,
+      shield: pu.shield > 0,
+      magnet: pu.magnet > 0,
     });
 
     for (const ev of events) {
