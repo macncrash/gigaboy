@@ -53,6 +53,8 @@ your ammo to max.
 src/
   main.js              entry + screen-flow state machine
   style.css            all UI / HUD styling (neon arcade theme)
+  engine/              generic, game-agnostic systems (reusable)
+    Audio.js           Web Audio engine: buses, synth primitives, music scheduler
   data/
     vehicles.js        driver/vehicle stats (Hustler, Zoomer, Multi-Apper)
     profile.js         localStorage-backed star rating + tips

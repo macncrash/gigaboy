@@ -27,8 +27,10 @@ src/
 ```
 
 **Refactor steps (incremental, low-risk — do one at a time, verify, commit):**
-1. Extract the lookahead audio scheduler + synth primitives into `engine/Audio`
-   (already self-contained — easiest first move). Tracks/SFX become content.
+1. ✅ Extract the lookahead audio scheduler + synth primitives into
+   `engine/Audio.js` (generic base class `Audio`); GIGaBOY's tracks + chatter +
+   SFX now live in `audio/AudioEngine.js` as a thin subclass. `engine/` imports
+   nothing from the game. Behavior-preserving (verified).
 2. Generalize the hazard spawner into `engine/Spawner` that takes a list of
    *spawnable factories* + a cadence function. Hazards, pickups, and road
    features all become spawnables registered by the game.

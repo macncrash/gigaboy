@@ -1,7 +1,8 @@
-// Procedural Web Audio: a multi-track chiptune soundtrack (drums + bass + chord
-// pads + lead) on a lookahead scheduler, gameplay SFX, and "phone chatter" — the
-// muffled gabbing of GIGaBOY on his earpods to his gurlfriend. Zero asset files.
-// init() must be called from a user gesture (autoplay policy).
+// GIGaBOY's audio: the game-specific content layered on the generic engine/Audio
+// — three switchable chiptune tracks, gameplay SFX, and the "phone chatter"
+// (the muffled gabbing of GIGaBOY on his earpods to his gurlfriend). All
+// procedural; zero asset files. init() must run from a user gesture.
+import { Audio } from '../engine/Audio.js';
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12); // midi note -> frequency
 
@@ -16,135 +17,17 @@ const HAT = (s) => s % 2 === 0;
 const KICK = (s) => s % 8 === 0 || s % 8 === 6;
 const SNARE = (s) => s % 8 === 4;
 
-export class AudioEngine {
+export class AudioEngine extends Audio {
   constructor() {
-    this.ctx = null;
-    this.master = null;
-    this.musicGain = null;
-    this.muted = false;
-    this.volume = 0.5;
-    this._musicPlaying = false;
-    this._chatterTimer = null;
+    super();
     // Three switchable tracks (Tab cycles them).
     this.tracks = [
       { name: 'Theme', tempo: 124, render: (s, t, d) => this._renderTheme(s, t, d) },
       { name: 'Rock-n-Roll', tempo: 152, render: (s, t, d) => this._renderRock(s, t, d) },
       { name: 'GIGaBOY (Gen Z)', tempo: 140, render: (s, t, d) => this._renderGen(s, t, d) },
     ];
-    this.trackIndex = 0;
     this.tempo = this.tracks[0].tempo;
-  }
-
-  init() {
-    if (this.ctx) {
-      this.ctx.resume?.();
-      return;
-    }
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    this.ctx = new Ctx();
-    this.master = this.ctx.createGain();
-    this.master.gain.value = this.muted ? 0 : this.volume;
-    this.master.connect(this.ctx.destination);
-    this.musicGain = this.ctx.createGain();
-    this.musicGain.gain.value = 0.3;
-    this.musicGain.connect(this.master);
-    this.voiceGain = this.ctx.createGain(); // phone chatter bus (kept quiet)
-    this.voiceGain.gain.value = 0.16;
-    this.voiceGain.connect(this.master);
-  }
-
-  setMuted(m) {
-    this.muted = m;
-    this._applyVolume();
-  }
-  toggleMute() {
-    this.setMuted(!this.muted);
-    return this.muted;
-  }
-  _applyVolume() {
-    if (this.master) this.master.gain.value = this.muted ? 0 : this.volume;
-  }
-  volumeUp() {
-    this.volume = Math.min(1, Math.round((this.volume + 0.1) * 10) / 10);
-    this.muted = false;
-    this._applyVolume();
-    return this.volPct();
-  }
-  volumeDown() {
-    this.volume = Math.max(0, Math.round((this.volume - 0.1) * 10) / 10);
-    this._applyVolume();
-    return this.volPct();
-  }
-  volPct() {
-    return Math.round(this.volume * 100);
-  }
-
-  // Cycle to the next soundtrack; the running scheduler picks it up immediately.
-  nextTrack() {
-    this.trackIndex = (this.trackIndex + 1) % this.tracks.length;
-    this.tempo = this.tracks[this.trackIndex].tempo;
-    return this.tracks[this.trackIndex].name;
-  }
-
-  // ---- synth primitives ----
-  _voice(freq, when, dur, type, peak, dest) {
-    if (!this.ctx) return;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, when);
-    g.gain.setValueAtTime(0.0001, when);
-    g.gain.exponentialRampToValueAtTime(peak, when + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
-    osc.connect(g);
-    g.connect(dest || this.master);
-    osc.start(when);
-    osc.stop(when + dur + 0.02);
-  }
-
-  _noise(when, dur, peak, hpf) {
-    if (!this.ctx) return;
-    const n = Math.floor(this.ctx.sampleRate * dur);
-    const buf = this.ctx.createBuffer(1, n, this.ctx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < n; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / n);
-    const src = this.ctx.createBufferSource();
-    src.buffer = buf;
-    let node = src;
-    if (hpf) {
-      const f = this.ctx.createBiquadFilter();
-      f.type = 'highpass';
-      f.frequency.value = hpf;
-      src.connect(f);
-      node = f;
-    }
-    const g = this.ctx.createGain();
-    g.gain.value = peak;
-    node.connect(g);
-    g.connect(this.master);
-    src.start(when);
-  }
-
-  _kick(t) {
-    if (!this.ctx) return;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.frequency.setValueAtTime(150, t);
-    osc.frequency.exponentialRampToValueAtTime(48, t + 0.12);
-    g.gain.setValueAtTime(0.6, t);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
-    osc.connect(g);
-    g.connect(this.master);
-    osc.start(t);
-    osc.stop(t + 0.18);
-  }
-  _snare(t) {
-    this._noise(t, 0.14, 0.22, 1200);
-    this._voice(180, t, 0.1, 'triangle', 0.14, this.master);
-  }
-  _hat(t) {
-    this._noise(t, 0.03, 0.05, 7000);
+    this._chatterTimer = null;
   }
 
   // ---- SFX ----
@@ -232,46 +115,14 @@ export class AudioEngine {
     }, delay);
   }
 
-  // ---- looping soundtrack via lookahead scheduler ----
+  // Music start/stop also drives the phone chatter (only when music truly (re)starts).
   startMusic() {
-    if (!this.ctx || this._musicPlaying) return;
-    this._musicPlaying = true;
-    this._step = 0;
-    this._nextNote = this.ctx.currentTime + 0.1;
-    this._scheduler();
-    this._scheduleChatter();
+    if (super.startMusic()) this._scheduleChatter();
   }
-
-  _scheduler() {
-    if (!this._musicPlaying) return;
-    const stepDur = 60 / this.tempo / 4; // 16th note
-    while (this._nextNote < this.ctx.currentTime + 0.12) {
-      this._scheduleStep(this._step, this._nextNote, stepDur);
-      this._nextNote += stepDur;
-      this._step = (this._step + 1) % 32;
-    }
-    this._schedTimer = setTimeout(() => this._scheduler(), 25);
-  }
-
-  _scheduleStep(s, t, stepDur) {
-    this.tracks[this.trackIndex].render(s, t, stepDur);
-  }
-
-  // 808-style sub bass with a short pitch slide (for the Gen Z track).
-  _808(t, freq, dur) {
-    if (!this.ctx) return;
-    const osc = this.ctx.createOscillator();
-    const g = this.ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(freq * 1.5, t);
-    osc.frequency.exponentialRampToValueAtTime(freq, t + 0.08);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    osc.connect(g);
-    g.connect(this.musicGain);
-    osc.start(t);
-    osc.stop(t + dur + 0.02);
+  stopMusic() {
+    super.stopMusic();
+    if (this._chatterTimer) clearTimeout(this._chatterTimer);
+    this._chatterTimer = null;
   }
 
   // ---- track 0: Theme (bright chiptune over Am-F-C-G) ----
@@ -328,13 +179,5 @@ export class AudioEngine {
     // Sparse, moody bell melody.
     const bell = { 0: 84, 4: 83, 8: 79, 14: 81, 16: 84, 20: 88, 26: 83 };
     if (bell[s] != null) this._voice(mtof(bell[s]), t, stepDur * 3, 'sine', 0.12, mg);
-  }
-
-  stopMusic() {
-    this._musicPlaying = false;
-    if (this._schedTimer) clearTimeout(this._schedTimer);
-    if (this._chatterTimer) clearTimeout(this._chatterTimer);
-    this._schedTimer = null;
-    this._chatterTimer = null;
   }
 }
