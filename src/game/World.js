@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { POWERUPS, POWERUP_IDS } from '../data/powerups.js';
+import { Spawner } from '../engine/Spawner.js';
 
 // The World owns all scene geometry and simulation: an endlessly-scrolling
 // street, houses with porch (target) and window (hazard) zones, the player
@@ -84,9 +85,10 @@ export class World {
     this.deliveries = []; // active thrown projectiles
     this.houses = []; // { group, porchLocal, windowLocal, used }
     this.hazards = []; // { mesh, kind, radius, update(dt) }
-    this.pickups = []; // restock crates the player rides through to refill ammo
-    this.boosts = []; // power-up pickups (energy drink / star / double-tips)
     this.trains = []; // active railroad crossings
+    // Restock crates + power-up pickups stream via engine Spawners (set in build).
+    this._pickupSpawner = null;
+    this._boostSpawner = null;
     this.lastTargetPorch = null; // predicted-landing world pos for HUD text
     this.slowFactor = 1; // Karen AoE slowdown multiplier
 
@@ -193,10 +195,23 @@ export class World {
     this._houseIndex = 0;
     this._nextHouseZ = -SEGMENT;
     this._nextHazardZ = -SEGMENT * 0.8; // first hazard appears early in the run
-    this._nextPickupZ = -SEGMENT * 1.4; // first crate after you've spent some ammo
-    this._nextBoostZ = -SEGMENT * 3.0; // first power-up a bit into the run
     this._nextTrainZ = -SEGMENT * 5.0; // first railroad crossing
     this._boostIndex = 0;
+
+    // Restock crates + power-up pickups stream via the generic engine Spawner.
+    this._pickupSpawner = new Spawner({
+      root: this.root,
+      firstZ: -SEGMENT * 1.4, // first crate after you've spent some ammo
+      // Scarcer crates so ammo is a real constraint: ~every 2.5-3.3 house rows.
+      cadence: () => SEGMENT * (2.5 + Math.abs((this.distance * 0.0009) % 0.8)),
+      spawn: () => this._spawnPickupItem(),
+    });
+    this._boostSpawner = new Spawner({
+      root: this.root,
+      firstZ: -SEGMENT * 3.0, // first power-up a bit into the run
+      cadence: () => SEGMENT * (3.5 + Math.abs((this.distance * 0.001) % 1.5)),
+      spawn: () => this._spawnBoostItem(),
+    });
 
     // Seed the first stretch of houses.
     for (let i = 0; i < 8; i++) this._spawnHouseRow();
@@ -803,8 +818,11 @@ export class World {
     this._updatePrediction(steer);
     this._updateDeliveries(dt, events);
     this._updateHazards(dt, events);
-    this._updatePickups(dt, events);
-    this._updateBoosts(dt, events);
+    const pz = this.player.position.z;
+    this._pickupSpawner.update(dt, pz);
+    this._collidePickups(events);
+    this._boostSpawner.update(dt, pz);
+    this._collideBoosts(events);
     if (this.trainsEnabled) this._updateTrains(dt, events);
 
     return events;
@@ -1321,27 +1339,14 @@ export class World {
     });
   }
 
-  // Restock crates: glowing 🍔 boxes that sit in a lane on the road. Ride
-  // through one to refill ammo to max (emits a 'reload' event for the HUD).
-  _updatePickups(dt, events) {
-    if (this.player.position.z < this._nextPickupZ) {
-      this._spawnPickup();
-      // Scarcer crates so ammo is a real constraint: ~every 2.5-3.3 house rows.
-      this._nextPickupZ -= SEGMENT * (2.5 + Math.abs((this.distance * 0.0009) % 0.8));
-    }
+  // Riding through a restock crate refills ammo (emits a 'reload' event). The
+  // crate stream itself is driven by the engine Spawner; this is just collision.
+  _collidePickups(events) {
     const pp = this.player.position;
-    for (let i = this.pickups.length - 1; i >= 0; i--) {
-      const pk = this.pickups[i];
-      pk.mesh.rotation.y += dt * 2;
-      pk.mesh.position.y = 0.5 + Math.sin(this.distance * 1.5 + i) * 0.12; // bob
-      this._magnetPull(pk.mesh, pp, dt);
-      if (!pk.taken && pk.mesh.position.distanceTo(pp) < 0.95) {
-        pk.taken = true;
+    for (const pk of this._pickupSpawner.items) {
+      if (!pk.dead && pk.mesh.position.distanceTo(pp) < 0.95) {
+        pk.dead = true;
         events.push({ type: 'reload' });
-      }
-      if (pk.taken || pk.mesh.position.z > pp.z + 12) {
-        this.root.remove(pk.mesh);
-        this.pickups.splice(i, 1);
       }
     }
   }
@@ -1359,7 +1364,9 @@ export class World {
     }
   }
 
-  _spawnPickup() {
+  // Build a restock crate as a Spawner item: it bobs, spins, and is drawn in by
+  // the magnet power-up. Collection is handled in _collidePickups.
+  _spawnPickupItem() {
     const g = new THREE.Group();
     const box = new THREE.Mesh(
       new THREE.BoxGeometry(0.6, 0.6, 0.6),
@@ -1383,35 +1390,33 @@ export class World {
     const lane = (((this.distance * 7) % (LANE_HALF * 2)) - LANE_HALF) * 0.85;
     g.position.set(lane, 0.5, this.player.position.z - 26);
     this.root.add(g);
-    this.pickups.push({ mesh: g, taken: false });
+    const phase = Math.random() * Math.PI * 2;
+    return {
+      mesh: g,
+      dead: false,
+      update: (dt) => {
+        g.rotation.y += dt * 2;
+        g.position.y = 0.5 + Math.sin(this.distance * 1.5 + phase) * 0.12; // bob
+        this._magnetPull(g, this.player.position, dt);
+      },
+    };
   }
 
-  // Power-up pickups (energy drink / star / double-tips): rarer than crates,
-  // glowing in the power-up's color. Riding through one emits a 'powerup' event.
-  _updateBoosts(dt, events) {
-    if (this.player.position.z < this._nextBoostZ) {
-      this._spawnBoost();
-      this._nextBoostZ -= SEGMENT * (3.5 + Math.abs((this.distance * 0.001) % 1.5));
-    }
+  // Riding through a power-up pickup emits a 'powerup' event. The stream is
+  // driven by the engine Spawner; this is just collision. (Magnet intentionally
+  // does NOT pull power-ups — see _spawnPickupItem — to avoid self-chaining.)
+  _collideBoosts(events) {
     const pp = this.player.position;
-    for (let i = this.boosts.length - 1; i >= 0; i--) {
-      const b = this.boosts[i];
-      b.mesh.rotation.y += dt * 2.4;
-      b.mesh.position.y = 0.6 + Math.sin(this.distance * 1.5 + i) * 0.14;
-      // NB: magnet intentionally does NOT pull power-ups (would let it self-chain
-      // and trivialize impactful pickups) — only the ammo crates above.
-      if (!b.taken && b.mesh.position.distanceTo(pp) < 1.1) {
-        b.taken = true;
+    for (const b of this._boostSpawner.items) {
+      if (!b.dead && b.mesh.position.distanceTo(pp) < 1.1) {
+        b.dead = true;
         events.push({ type: 'powerup', id: b.id });
       }
-      if (b.taken || b.mesh.position.z > pp.z + 12) {
-        this.root.remove(b.mesh);
-        this.boosts.splice(i, 1);
-      }
     }
   }
 
-  _spawnBoost() {
+  // Build a power-up pickup (energy drink / star / double-tips) as a Spawner item.
+  _spawnBoostItem() {
     const id = POWERUP_IDS[this._boostIndex++ % POWERUP_IDS.length];
     const def = POWERUPS[id];
     const g = new THREE.Group();
@@ -1439,7 +1444,16 @@ export class World {
     const lane = (((this.distance * 11) % (LANE_HALF * 2)) - LANE_HALF) * 0.8;
     g.position.set(lane, 0.6, this.player.position.z - 30);
     this.root.add(g);
-    this.boosts.push({ mesh: g, id, taken: false });
+    const phase = Math.random() * Math.PI * 2;
+    return {
+      mesh: g,
+      id,
+      dead: false,
+      update: (dt) => {
+        g.rotation.y += dt * 2.4;
+        g.position.y = 0.6 + Math.sin(this.distance * 1.5 + phase) * 0.14;
+      },
+    };
   }
 
   // Railroad crossings: when you approach, the lights flash, the booms drop, and
@@ -1588,9 +1602,9 @@ export class World {
     this.deliveries = [];
     this.houses = [];
     this.hazards = [];
-    this.pickups = [];
-    this.boosts = [];
     this.trains = [];
+    this._pickupSpawner?.clear(); // meshes already gone above; clears stale refs
+    this._boostSpawner?.clear();
     this.lastTargetPorch = null;
     this.slowFactor = 1;
     if (this.reticle) this.reticle.visible = false;

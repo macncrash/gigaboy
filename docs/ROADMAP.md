@@ -31,9 +31,10 @@ src/
    `engine/Audio.js` (generic base class `Audio`); GIGaBOY's tracks + chatter +
    SFX now live in `audio/AudioEngine.js` as a thin subclass. `engine/` imports
    nothing from the game. Behavior-preserving (verified).
-2. Generalize the hazard spawner into `engine/Spawner` that takes a list of
-   *spawnable factories* + a cadence function. Hazards, pickups, and road
-   features all become spawnables registered by the game.
+2. 🚧 `engine/Spawner.js` extracted (generic "stream ahead / cull behind"). The
+   restock-crate + power-up-pickup streams now run on it (behavior-preserving,
+   verified). TODO: migrate hazards + train crossings onto it too (they have
+   karen/drone-package/state-machine entanglements — a careful follow-up).
 3. Define an `Entity` contract: `{ mesh, kind, radius, update(dt, ctx) →
    events[], collide(player) → event|null }`. Move per-hazard behavior into
    small factory modules under `game/hazards/`.
