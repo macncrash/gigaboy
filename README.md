@@ -1,91 +1,127 @@
-# Gig-Boy: The Delivery Dash
+# GIGaBOY — The Delivery Dash
 
-An isometric arcade delivery game — a modern reimagining of the 1980s *Paperboy*.
-Ride a micromobility vehicle down hazard-filled suburban streets, hurling fast
-food and packages onto porches while dodging Cybertrucks, Roombas, and Karens.
-Keep your 5-Star Rating up or get **Deactivated**.
+> An isometric arcade delivery game — a modern reimagining of the 1980s
+> *Paperboy*. You're a gig-economy courier flinging fast food onto porches while
+> the suburbs try to kill you: Cybertrucks backing out the wrong way, Karens,
+> Ring cams, rival Amazon drones that *launch your packages down*, sidewalk
+> delivery bots, and the occasional freight train. Keep your 5-star rating up or
+> get **Deactivated**.
 
-Built with [three.js](https://threejs.org/) + [Vite](https://vitejs.dev/).
+<p align="center">
+  <img src="docs/screenshots/title.png" width="80%" alt="GIGaBOY title screen" />
+</p>
 
-## Quick start
+Built with [three.js](https://threejs.org/) + [Vite](https://vitejs.dev/). No
+build tricks, no game engine, ~2.5k lines of vanilla JS. The whole thing —
+graphics, UI, and a procedural chiptune soundtrack — packs into a **single
+self-contained `index.html`** with zero external assets.
+
+[MIT licensed](#license) · [Contributing](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md)
+
+---
+
+## Screenshots
+
+| Core loop | Railroad crossing |
+| --- | --- |
+| ![gameplay](docs/screenshots/gameplay.png) | ![train crossing](docs/screenshots/train-crossing.png) |
+| **Power-ups** | **1985 Mode** (Konami easter egg) |
+| ![power-ups](docs/screenshots/powerups.png) | ![retro mode](docs/screenshots/retro-1985.png) |
+
+## Play
 
 ```bash
+git clone https://github.com/macncrash/gigaboy.git
+cd gigaboy
 npm install
-npm run dev      # dev server at http://localhost:5173
-npm run build    # single-file build -> dist/index.html (everything inlined)
-npm run preview  # preview the production build
+npm run dev        # http://localhost:5173
 ```
 
-## Sharing it
+Or build the **single-file** version and just open it (works offline, share the
+one file anywhere):
 
-`npm run build` produces a **single self-contained `dist/index.html`** — the
-whole game (three.js, CSS, synth audio) inlined into one file, no external
-assets. To get it in front of people:
-
-- **Send it directly** — anyone can open the `.html` file in a browser.
-- **Any static host** — drop the file on GitHub Pages, Netlify, itch.io
-  (HTML5 project), Cloudflare Pages, an S3 bucket, etc.
-- **Local** — double-click to play offline.
+```bash
+npm run bundle     # -> gigaboy.html  (drag into any browser, or any static host)
+```
 
 ## Controls
 
-Fully playable with the keyboard alone — no mouse required.
+Fully playable on the keyboard alone — no mouse required.
 
 | Action | Keyboard | Mobile |
 | --- | --- | --- |
 | Steer | `A` / `D` or `←` / `→` | left-thumb drag |
-| Boost | `↑` / `W` | drag thumb to upper-left |
-| Brake | `↓` / `S` | — |
 | Throw | `Space` | right-thumb tap/swipe |
-| Music / Volume / Pause / Mute | `Tab` / `+` `-` / `⌘P` / `M` | — |
+| Boost | `↑` / `W` | drag thumb up-left |
+| Brake | `↓` / `S` | — |
+| Music track / Volume / Pause / Mute | `Tab` / `+` `-` / `⌘P` / `M` | — |
 
-Throws are **auto-aimed**: a white **reticle ring** marks the porch your next
-delivery will hit. Steer so the reticle lands on a porch, then press `Space`.
-Land on the **green porch pads** for tips; hitting **windows** or **hazards**
-costs stars. (On mobile, a swipe sets a manual throw vector instead.)
+Throwing is **Paperboy-style**: your delivery arcs out toward the houses on a
+fixed trajectory, and a **marker ring** shows exactly where it'll land. Steer to
+line the marker up on a **green porch mat** (or the **mailbox** for a bonus) and
+press `Space` — it's about lane and timing, not aim assist. Chain flawless
+deliveries for a **🔥 combo multiplier**. Grab glowing **🍔 crates** to restock
+ammo and **power-up pickups** (energy drink, star, shield, magnet, double-tips).
 
-Out of burgers? Ride through a glowing **🍔 restock crate** on the road to refill
-your ammo to max.
+...and there's a hidden retro mode. You know the code. ↑↑↓↓←→←→ B A
+
+## What's in it
+
+- **6-level campaign** with escalating speed, two-sided streets, a **mirrored-
+  controls** level, and **railroad crossings** (brake and wait, or get flattened).
+- **~12 hazards**: Roombas, potholes, speed bumps, backing-out Priuses, swerving
+  cars, lane-blocking **Amazon vans** (knock you off the bike), oncoming
+  minivans, wrong-way **Cybertrucks** (instant game over), rival **delivery
+  drones** that drop packages in your path, **Karen** slow-zones, **Ring** cam
+  lasers, and rival **sidewalk delivery bots**.
+- **5 in-run power-ups** + a persistent **upgrade shop** (thermal bags, throwing
+  arm, battery) that spends earned Tips, a **local leaderboard**, star rating,
+  boost energy, and knockdowns.
+- **Procedural audio**: a multi-track chiptune with 3 switchable styles, gameplay
+  SFX, and GIGaBOY chattering on his earpods — all synthesized, **zero audio
+  files**.
+- **1985 Mode** easter egg (green-phosphor CRT + scanlines).
 
 ## Project layout
 
 ```
 src/
-  main.js              entry + screen-flow state machine
+  main.js              entry + screen-flow state machine + global hotkeys
   style.css            all UI / HUD styling (neon arcade theme)
-  engine/              generic, game-agnostic systems (reusable)
-    Audio.js           Web Audio engine: buses, synth primitives, music scheduler
-  data/
-    vehicles.js        driver/vehicle stats (Hustler, Zoomer, Multi-Apper)
-    profile.js         localStorage-backed star rating + tips
+  engine/              GENERIC, game-agnostic systems (the reusable core)
+    Audio.js           Web Audio: buses, synth primitives, lookahead music scheduler
+    Spawner.js         streams things ahead of the player and culls them behind
+  data/                this game's CONTENT (swap these to reskin/retune)
+    levels.js          the campaign table
+    vehicles.js        driver/vehicle stats
+    upgrades.js        shop upgrade tree
+    powerups.js        in-run power-up registry
+    profile.js         localStorage profile (rating, tips, name, upgrades)
+    leaderboard.js     localStorage top-10 board
   game/
-    Game.js            renderer, ortho camera, session loop, scoring
-    World.js           street, houses, porches/windows, projectiles, hazards
+    Game.js            renderer, iso camera, session loop, scoring, damage
+    World.js           street, houses, hazards, pickups, projectiles, physics
     Input.js           keyboard + dual-thumb touch
   ui/
-    Hud.js             in-game HUD overlay + floating combat text
-    screens/           MainMenu, Loadout, Summary (per docs/ specs)
-docs/                  PRD + screen specifications
+    Hud.js             in-game HUD + floating combat text
+    screens/           MainMenu, Loadout, Shop, Summary, Leaderboard
+docs/
+  ROADMAP.md           where it's going + the engine-vs-content plan
+  PRD.md               original product spec
+  screenshots/         promo shots (regenerate with scripts/capture-screenshots.mjs)
 ```
 
-## Status
+The `engine/` vs `data/`+`game/` split is deliberate: the long-term goal is a
+reusable **lane-runner engine** you can point at a different `data/` set to make
+a different game. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Playable vertical slice / scaffold. Implemented: full screen flow (menu →
-loadout → game → summary), isometric scrolling street with streamed houses,
-keyboard auto-aim throw with targeting reticle, porch/window resolution, all
-five PRD hazards (Roomba, Cybertruck, Karen slowdown zone, Ring scanning laser,
-rival delivery drone), restock crates, scoring, star rating, stamina, and a
-persistent upgrade shop (thermal bags → ammo, throwing arm → range, battery →
-boost) that spends earned Tips.
+## Contributing
 
-### Not yet built (see `docs/PRD.md`)
-- Online/global leaderboard (the current board is local per-device)
-- Real art/audio assets (geometry is placeholder primitives)
-- Multiple neighborhoods / campaign progression
-- Determinism pass for competitive leaderboards
+PRs welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, the architecture
+tour, and copy-paste recipes for adding a hazard, power-up, or level.
 
 ## License
 
-[MIT](LICENSE) © 2026 macncrash. Open source — fork it, learn from it, build your
-own game with the pieces (see [docs/ROADMAP.md](docs/ROADMAP.md) for the
-engine-vs-content split).
+[MIT](LICENSE) © 2026 macncrash. Fork it, learn from it, build your own game with
+the pieces. three.js is MIT too, so the bundled single-file build is clean to
+redistribute.
