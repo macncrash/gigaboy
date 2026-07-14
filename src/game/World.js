@@ -84,9 +84,10 @@ export class World {
 
     this.deliveries = []; // active thrown projectiles
     this.houses = []; // { group, porchLocal, windowLocal, used }
-    this.hazards = []; // { mesh, kind, radius, update(dt) }
     this.trains = []; // active railroad crossings
-    // Restock crates + power-up pickups stream via engine Spawners (set in build).
+    // Hazards + restock crates + power-up pickups all stream via engine Spawners
+    // (created in build()). Collision stays game-specific (see _collide* below).
+    this._hazardSpawner = null;
     this._pickupSpawner = null;
     this._boostSpawner = null;
     this.lastTargetPorch = null; // predicted-landing world pos for HUD text
@@ -194,11 +195,17 @@ export class World {
     this.hopVel = 0; // vertical bounce when hitting a bump/pothole
     this._houseIndex = 0;
     this._nextHouseZ = -SEGMENT;
-    this._nextHazardZ = -SEGMENT * 0.8; // first hazard appears early in the run
     this._nextTrainZ = -SEGMENT * 5.0; // first railroad crossing
     this._boostIndex = 0;
 
-    // Restock crates + power-up pickups stream via the generic engine Spawner.
+    // Hazard / crate / power-up streams, all on the generic engine Spawner.
+    this._hazardSpawner = new Spawner({
+      root: this.root,
+      firstZ: -SEGMENT * 0.8, // first hazard appears early in the run
+      // Denser, constant threat: a hazard roughly every ~1 house row.
+      cadence: () => SEGMENT * (0.85 + Math.abs((this.distance * 0.0007) % 0.7)),
+      spawn: () => this._spawnHazardItem(),
+    });
     this._pickupSpawner = new Spawner({
       root: this.root,
       firstZ: -SEGMENT * 1.4, // first crate after you've spent some ammo
@@ -817,8 +824,9 @@ export class World {
 
     this._updatePrediction(steer);
     this._updateDeliveries(dt, events);
-    this._updateHazards(dt, events);
     const pz = this.player.position.z;
+    this._hazardSpawner.update(dt, pz);
+    this._collideHazards(events);
     this._pickupSpawner.update(dt, pz);
     this._collidePickups(events);
     this._boostSpawner.update(dt, pz);
@@ -918,24 +926,18 @@ export class World {
   _updateSlow() {
     let factor = 1;
     const p = this.player.position;
-    for (const hz of this.hazards) {
+    for (const hz of this._hazardSpawner.items) {
       if (hz.kind !== 'karen') continue;
       if (hz.mesh.position.distanceTo(p) < hz.radius) factor = Math.min(factor, 0.45);
     }
     this.slowFactor = factor;
   }
 
-  _updateHazards(dt, events) {
-    // Spawn hazards periodically ahead of the player.
-    if (this.player.position.z < this._nextHazardZ) {
-      this._spawnHazard();
-      // Denser, constant threat: a hazard roughly every ~1 house row.
-      this._nextHazardZ -= SEGMENT * (0.85 + Math.abs((this.distance * 0.0007) % 0.7));
-    }
+  // Collision pass over the hazard stream (spawning/ticking/culling is the
+  // engine Spawner's job). Each hazard collides at most once (hz.hit).
+  _collideHazards(events) {
     const pp = this.player.position;
-    for (let i = this.hazards.length - 1; i >= 0; i--) {
-      const hz = this.hazards[i];
-      hz.update(dt);
+    for (const hz of this._hazardSpawner.items) {
       // Speed bumps span the whole road — collide on a Z-band regardless of lane.
       const bandHit = hz.kind === 'bump' && !hz.hit && Math.abs(hz.mesh.position.z - pp.z) < 0.7;
       // Karen damages via slowdown only (handled in _updateSlow), not contact.
@@ -950,17 +952,13 @@ export class World {
         if (hz.kind === 'bump' || hz.kind === 'pothole') this.hopVel = 5;
         events.push({ type: 'hazard', label: hz.label, kind: hz.kind });
       }
-      if (hz.mesh.position.z > pp.z + 12) {
-        this.root.remove(hz.mesh);
-        if (hz.extra) for (const m of hz.extra) this.root.remove(m);
-        this.hazards.splice(i, 1);
-      }
     }
   }
 
-  _spawnHazard() {
+  // Builds one hazard as a Spawner item (returns it). Kind cycles deterministically.
+  _spawnHazardItem() {
     const kinds = this.hazardKinds;
-    const kind = kinds[(this.hazards.length + Math.round(this.distance)) % kinds.length];
+    const kind = kinds[(this._hazardSpawner.items.length + Math.round(this.distance)) % kinds.length];
     // Placed close enough ahead that they're actually reached within a level.
     const z = this.player.position.z - 30;
     const side = this.distance % 2 < 1 ? -1 : 1; // which side this one favors
@@ -974,7 +972,7 @@ export class World {
       mesh.castShadow = true;
       this.root.add(mesh);
       let dir = 1;
-      this.hazards.push({
+      return ({
         mesh,
         kind,
         radius: 0.45,
@@ -997,7 +995,7 @@ export class World {
       // crossing and leave the lane before the (slow) player ever reached it.
       const cross = 0.2 * this.playerSpeed;
       let t = 0;
-      this.hazards.push({
+      return ({
         mesh,
         kind,
         radius: 0.6,
@@ -1027,7 +1025,7 @@ export class World {
       rim.rotation.x = -Math.PI / 2;
       rim.position.copy(mesh.position).setY(0.02);
       this.root.add(rim);
-      this.hazards.push({ mesh, kind, radius: 0.55, label: 'POTHOLE!', extra: [rim], update: () => {} });
+      return ({ mesh, kind, radius: 0.55, label: 'POTHOLE!', extra: [rim], update: () => {} });
     } else if (kind === 'bump') {
       // Full-width speed bump: you hop over it and lose a beat. No dodging.
       const mesh = new THREE.Mesh(
@@ -1048,7 +1046,7 @@ export class World {
         this.root.add(st);
         stripes.push(st);
       }
-      this.hazards.push({ mesh, kind, radius: 0.5, label: 'BUMP!', extra: stripes, update: () => {} });
+      return ({ mesh, kind, radius: 0.5, label: 'BUMP!', extra: stripes, update: () => {} });
     } else if (kind === 'cybertruck') {
       // Parked in a driveway, then pulls out and barrels the WRONG WAY down the
       // street straight at you.
@@ -1058,7 +1056,7 @@ export class World {
       this.root.add(mesh);
       let state = 'parked';
       let vz = 0;
-      this.hazards.push({
+      return ({
         mesh,
         kind,
         radius: 1.2,
@@ -1091,7 +1089,7 @@ export class World {
       mesh.rotation.y = side * (Math.PI / 2);
       this.root.add(mesh);
       let backing = false;
-      this.hazards.push({
+      return ({
         mesh,
         kind,
         radius: 0.95,
@@ -1119,7 +1117,7 @@ export class World {
       // faces +z (toward the player) by default
       this.root.add(mesh);
       let vz = 4.5;
-      this.hazards.push({
+      return ({
         mesh,
         kind,
         radius: 1.0,
@@ -1144,7 +1142,7 @@ export class World {
       this.root.add(mesh);
       let vz = 5;
       let t = 0;
-      this.hazards.push({
+      return ({
         mesh,
         kind,
         radius: 1.0,
@@ -1164,7 +1162,7 @@ export class World {
       this.root.add(mesh);
       let t = 0;
       const flasher = mesh.userData.flasher;
-      this.hazards.push({
+      return ({
         mesh,
         kind,
         radius: 1.3,
@@ -1192,7 +1190,7 @@ export class World {
       g.rotation.y = side > 0 ? -0.5 : 0.5; // angle toward the street
       this.root.add(g);
       let t = 0;
-      this.hazards.push({
+      return ({
         mesh: g,
         kind: 'karen',
         radius: 2.2,
@@ -1225,7 +1223,7 @@ export class World {
         pucks.push(puck);
       }
       let t = 0;
-      this.hazards.push({
+      return ({
         mesh: beam,
         kind: 'ring',
         radius: 0.7,
@@ -1286,7 +1284,7 @@ export class World {
       this.root.add(g);
       let dropped = false;
       let blink = 0;
-      this.hazards.push({
+      return ({
         mesh: g,
         kind: 'drone',
         radius: 0.95, // a real mid-air obstacle while low
@@ -1324,7 +1322,8 @@ export class World {
     pkg.castShadow = true;
     this.root.add(pkg);
     let vy = 0;
-    this.hazards.push({
+    // Add straight into the live hazard stream (the Spawner will tick + cull it).
+    this._hazardSpawner.items.push({
       mesh: pkg,
       kind: 'package',
       radius: 0.5,
@@ -1601,9 +1600,9 @@ export class World {
     }
     this.deliveries = [];
     this.houses = [];
-    this.hazards = [];
     this.trains = [];
-    this._pickupSpawner?.clear(); // meshes already gone above; clears stale refs
+    this._hazardSpawner?.clear(); // meshes already gone above; clears stale refs
+    this._pickupSpawner?.clear();
     this._boostSpawner?.clear();
     this.lastTargetPorch = null;
     this.slowFactor = 1;
