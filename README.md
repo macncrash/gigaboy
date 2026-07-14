@@ -86,5 +86,6 @@ boost) that spends earned Tips.
 
 ## License
 
-Copyright © 2026 macncrash. All rights reserved. Proprietary and confidential —
-see [LICENSE](LICENSE).
+[MIT](LICENSE) © 2026 macncrash. Open source — fork it, learn from it, build your
+own game with the pieces (see [docs/ROADMAP.md](docs/ROADMAP.md) for the
+engine-vs-content split).
