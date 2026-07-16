@@ -8,6 +8,8 @@ export default defineConfig({
   plugins: [viteSingleFile()],
   server: {
     host: true,
-    open: true,
+    // Do NOT auto-open a browser tab — it hijacks the user's default browser.
+    // Open http://localhost:5173 yourself when you want to play.
+    open: false,
   },
 });
