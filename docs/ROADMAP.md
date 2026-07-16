@@ -149,8 +149,14 @@ power-up timers.
 - 📋 Real музыка: option to drop in actual audio files (keep the synth as the
   zero-asset fallback so the single-file build still works offline).
 - 📋 More SFX variety, ducking music under big events.
-- 📋 Better models: garages, fences, varied roofs, streetlights, hydrants;
-  particle puffs on landings/knockdowns; tire skid marks when braking.
+- ✅ **Environment art pass** — sidewalks + curbs, per-house driveways, chimneys,
+  hedges/bushes, mixed deciduous + pine trees, mottled grass, and streamed
+  curbside streetlights (fake-emissive, no per-light cost). All procedural — the
+  single-file build stays asset-free.
+- 📋 Still to do: garages, fences, fire hydrants; particle puffs on landings/
+  knockdowns; tire skid marks when braking; nicer bike/rider.
+- 📋 (Considered importing Kenney CC0 kits — deferred to keep the zero-asset
+  single-file build; would inline as base64 if revisited.)
 - 📋 Day/night cycle across levels; per-neighborhood palettes.
 
 ---

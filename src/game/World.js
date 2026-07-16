@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { POWERUPS, POWERUP_IDS } from '../data/powerups.js';
-import { Spawner } from '../engine/Spawner.js';
+import { Spawner, disposeObject3D } from '../engine/Spawner.js';
 
 // The World owns all scene geometry and simulation: an endlessly-scrolling
 // street, houses with porch (target) and window (hazard) zones, the player
@@ -74,6 +74,46 @@ function roadTexture(roadLen) {
   tex.repeat.set(1, roadLen / 8); // one tile per 8 world units
   tex.anisotropy = 4;
   return tex;
+}
+
+// A small helper for the two ground textures below.
+function makeGroundTexture(roadLen, tile, paint) {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  paint(c.getContext('2d'));
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(roadLen / tile / 6, roadLen / tile);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+// Mottled grass so lawns aren't a flat green slab.
+function grassTexture(roadLen) {
+  return makeGroundTexture(roadLen, 6, (ctx) => {
+    ctx.fillStyle = '#2f9d4e';
+    ctx.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 220; i++) {
+      const g = (i * 2654435761) >>> 0;
+      ctx.fillStyle = (g & 1 ? 'rgba(60,180,90,0.5)' : 'rgba(30,120,55,0.5)');
+      ctx.fillRect(g % 64, (g >> 6) % 64, 1, 2);
+    }
+  });
+}
+
+// Concrete sidewalk with expansion-joint seams across it.
+function sidewalkTexture(roadLen) {
+  return makeGroundTexture(roadLen, 2, (ctx) => {
+    ctx.fillStyle = '#b7bcc4';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    for (let i = 0; i < 40; i++) ctx.fillRect((i * 37) % 64, (i * 53) % 64, 2, 2);
+    ctx.fillStyle = '#8f959d';
+    ctx.fillRect(0, 0, 64, 2); // seam line each tile
+  });
 }
 
 export class World {
@@ -161,7 +201,7 @@ export class World {
     for (const side of [-1, 1]) {
       const lawn = new THREE.Mesh(
         new THREE.PlaneGeometry(11, ROAD_LEN),
-        new THREE.MeshStandardMaterial({ color: 0x2f9d4e, roughness: 1 })
+        new THREE.MeshStandardMaterial({ map: grassTexture(ROAD_LEN), roughness: 1 })
       );
       lawn.rotation.x = -Math.PI / 2;
       lawn.position.set(side * 9.5, -0.02, ROAD_MID);
@@ -175,6 +215,15 @@ export class World {
       curb.position.set(side * (STREET_W / 2 + 0.2), 0.08, ROAD_MID);
       curb.receiveShadow = true;
       this.root.add(curb);
+      // Sidewalk strip between the curb and the lawn.
+      const walk = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.8, ROAD_LEN),
+        new THREE.MeshStandardMaterial({ map: sidewalkTexture(ROAD_LEN), roughness: 0.95 })
+      );
+      walk.rotation.x = -Math.PI / 2;
+      walk.position.set(side * 5.3, 0.0, ROAD_MID);
+      walk.receiveShadow = true;
+      this.root.add(walk);
     }
 
     // Player vehicle.
@@ -332,6 +381,18 @@ export class World {
       house.group.updateMatrixWorld(true); // so localToWorld targets are correct
       this.root.add(house.group);
       this.houses.push(house);
+
+      // A streetlight on the sidewalk, alternating sides down the street, so the
+      // road is lit at dusk without spawning real (expensive) lights. NOTE:
+      // _houseIndex is odd for side -1 (processed first) and even for side +1,
+      // so the reachable remainders are 3 (left) and 2 (right).
+      if (this._houseIndex % 4 === (side > 0 ? 2 : 3)) {
+        const light = this._buildStreetlight();
+        light.position.set(side * 5.6, 0, z);
+        light.rotation.y = side > 0 ? 0 : Math.PI; // arm reaches over the road
+        this.root.add(light);
+        house.light = light; // culled with its row
+      }
     }
     this._nextHouseZ -= SEGMENT;
   }
@@ -356,16 +417,36 @@ export class World {
     body.receiveShadow = true;
     g.add(body);
 
+    const roofH = 1.2 + r(7) * 0.9;
     const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(bw * 0.82, 1.2 + r(7) * 0.9, 4),
-      new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.9 })
+      new THREE.ConeGeometry(bw * 0.82, roofH, 4),
+      new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.9, flatShading: true })
     );
-    roof.position.y = bh + (0.6 + r(7) * 0.45);
+    roof.position.y = bh + roofH / 2;
     roof.rotation.y = Math.PI / 4;
     roof.castShadow = true;
     g.add(roof);
 
+    // Brick chimney.
+    const chimney = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, 0.8, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0x7a4636, roughness: 1 })
+    );
+    chimney.position.set(side * bw * 0.22, bh + roofH * 0.55, bd * 0.2);
+    chimney.castShadow = true;
+    g.add(chimney);
+
     const wallX = bw / 2; // street-facing wall offset
+
+    // Concrete driveway running from the house out toward the road.
+    const drive = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.4, 1.6),
+      new THREE.MeshStandardMaterial({ color: 0xb0b4bc, roughness: 0.95 })
+    );
+    drive.rotation.x = -Math.PI / 2;
+    drive.position.set(-side * (wallX + 1.6), 0.005, 0.6 + r(8) * 0.6);
+    drive.receiveShadow = true;
+    g.add(drive);
 
     // Front door on the street-facing wall.
     const door = new THREE.Mesh(
@@ -375,11 +456,16 @@ export class World {
     door.position.set(-side * (wallX + 0.02), 0.6, -0.4 + r(8) * 0.8);
     g.add(door);
 
-    // A tree on the front lawn, jittered.
-    const tree = this._buildTree();
+    // A tree on the front lawn, jittered (mix of pine + deciduous).
+    const tree = this._buildTree(r(18) < 0.4, r(19) * 997);
     tree.position.set(-side * (1.2 + r(9) * 1.0), 0, -3.2 + r(10) * 1.4);
     tree.scale.setScalar(0.85 + r(13) * 0.4);
     g.add(tree);
+    // A hedge/bush tucked against the wall.
+    const bush = this._buildBush();
+    bush.position.set(-side * (wallX - 0.2), 0, -1.3 + r(20) * 2.0);
+    bush.scale.setScalar(0.8 + r(21) * 0.5);
+    g.add(bush);
 
     // Window (breakable hazard zone) facing the street.
     const win = new THREE.Mesh(
@@ -456,7 +542,7 @@ export class World {
     };
   }
 
-  _buildTree() {
+  _buildTree(pine = false, seed = 0) {
     const t = new THREE.Group();
     const trunk = new THREE.Mesh(
       new THREE.CylinderGeometry(0.12, 0.16, 1.0, 7),
@@ -465,17 +551,69 @@ export class World {
     trunk.position.y = 0.5;
     trunk.castShadow = true;
     t.add(trunk);
-    // Two stacked foliage blobs for a fuller canopy.
-    const leafMat = new THREE.MeshStandardMaterial({ color: 0x2e7d3a, roughness: 1 });
-    const f1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 0), leafMat);
-    f1.position.y = 1.25;
-    f1.castShadow = true;
-    t.add(f1);
-    const f2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), leafMat);
-    f2.position.set(0.25, 1.7, 0.1);
-    f2.castShadow = true;
-    t.add(f2);
+    if (pine) {
+      // Conifer: stacked cones (flat-shaded for crisp facets).
+      const needleMat = new THREE.MeshStandardMaterial({ color: 0x1f6d3a, roughness: 1, flatShading: true });
+      for (let i = 0; i < 3; i++) {
+        const c = new THREE.Mesh(new THREE.ConeGeometry(0.7 - i * 0.16, 0.8, 7), needleMat);
+        c.position.y = 1.1 + i * 0.55;
+        c.castShadow = true;
+        t.add(c);
+      }
+    } else {
+      // Deciduous: two stacked foliage blobs. Slight hue variation per seed.
+      const leaf = new THREE.Color().setHSL(0.32 + hashRand(seed) * 0.05, 0.5, 0.32);
+      const leafMat = new THREE.MeshStandardMaterial({ color: leaf, roughness: 1, flatShading: true });
+      const f1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.7, 0), leafMat);
+      f1.position.y = 1.25;
+      f1.castShadow = true;
+      t.add(f1);
+      const f2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 0), leafMat);
+      f2.position.set(0.25, 1.7, 0.1);
+      f2.castShadow = true;
+      t.add(f2);
+    }
     return t;
+  }
+
+  // A low rounded hedge/bush.
+  _buildBush() {
+    const b = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.42, 0),
+      new THREE.MeshStandardMaterial({ color: 0x2a7a3e, roughness: 1, flatShading: true })
+    );
+    b.scale.set(1, 0.6, 1);
+    b.position.y = 0.24;
+    b.castShadow = true;
+    return b;
+  }
+
+  // A curbside streetlight: pole + arm + a glowing (fake-emissive) lamp head.
+  _buildStreetlight() {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshStandardMaterial({ color: 0x2c2f36, roughness: 0.7, metalness: 0.3 });
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 4.0, 8), mat);
+    pole.position.y = 2.0;
+    pole.castShadow = true;
+    g.add(pole);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.09, 0.09), mat);
+    arm.position.set(-0.5, 3.9, 0);
+    g.add(arm);
+    const lamp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.34, 0.16, 0.24),
+      new THREE.MeshStandardMaterial({ color: 0xfff2c0, emissive: 0xffdf8a, emissiveIntensity: 1.3 })
+    );
+    lamp.position.set(-0.95, 3.82, 0);
+    g.add(lamp);
+    // Warm pool of light on the ground beneath the lamp.
+    const pool = new THREE.Mesh(
+      new THREE.CircleGeometry(1.3, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffdf8a, transparent: true, opacity: 0.14, depthWrite: false })
+    );
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(-0.95, 0.03, 0);
+    g.add(pool);
+    return g;
   }
 
   // Angular stainless wedge with four wheels and a light bar.
@@ -1588,6 +1726,11 @@ export class World {
     this.houses = this.houses.filter((h) => {
       if (h.group.position.z > pz + 16) {
         this.root.remove(h.group);
+        disposeObject3D(h.group); // free GPU buffers, not just the scene ref
+        if (h.light) {
+          this.root.remove(h.light);
+          disposeObject3D(h.light);
+        }
         return false;
       }
       return true;
