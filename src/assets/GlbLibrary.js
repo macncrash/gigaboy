@@ -63,7 +63,7 @@ export const glbs = {
   list() { return [...records].map(([name, r]) => ({ name, tris: r.tris, skinned: r.skinned, clips: r.clips.map((c) => c.name) })); },
   clips(name) { return records.get(name)?.clips ?? []; },
 
-  // opts.paint = { A, B, skin } palette keys/hex (defaults from the catalogue);
+  // opts.paint = { A, B, C, skin } palette keys/hex (defaults from the catalogue);
   // opts.lod = 0 | 1 (hides the other LOD node when the asset has both).
   instance(name, opts = {}) {
     const rec = records.get(name);

@@ -47,7 +47,8 @@
   },
   "paint": {
     "A": "siding.sky",
-    "B": "trim.white"
+    "B": "trim.white",
+    "C": "roof.charcoal"
   },
   "placeholder_color": "#9DB38A"
 }

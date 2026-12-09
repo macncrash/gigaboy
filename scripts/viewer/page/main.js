@@ -156,6 +156,7 @@ const SCHEMES = [
   ['siding.lavender', 'trim.cream'], ['siding.mint', 'trim.forest'], ['siding.cream', 'trim.navy'], ['siding.teal', 'trim.cream'],
   ['siding.barn', 'trim.white'], ['siding.mustard', 'trim.forest'],
 ];
+const ROOFS = ['roof.brown', 'roof.charcoal', 'roof.slate', 'roof.moss', 'roof.terracotta', 'roof.charcoal', 'roof.brown'];
 const ROAD_Y = -0.12, PITCH = 15, Z0 = 12, LOTS = 12;
 
 function slab(x0, x1, z0, z1, y, color, h = 0.02) {
@@ -195,7 +196,8 @@ function buildStreet(house = 'house_craftsman_a', emit = 0) {
     for (let i = 0; i < LOTS; i++) {
       const z = Z0 - i * PITCH;
       const [A, B] = SCHEMES[(i * 3 + (s > 0 ? 0 : 5)) % SCHEMES.length];
-      const h = glbs.instance(house, { paint: { A, B } });
+      const C = ROOFS[(i * 5 + (s > 0 ? 1 : 3)) % ROOFS.length];
+      const h = glbs.instance(house, { paint: { A, B, C } });
       if (!h) continue;
       h.position.set(s * 6, 0, z);
       h.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
@@ -225,7 +227,7 @@ function buildStreet(house = 'house_craftsman_a', emit = 0) {
       // back-yard trees and a far row of houses for depth
       for (let k = 0; k < 2; k++) place('tree_oak_a', h, L(-6 + r() * 12, 0, -16 - r() * 8), { rotY: r() * 6.28, scale: 0.9 + r() * 0.5, lod: 1 });
       const [A2, B2] = SCHEMES[(i * 7 + 2) % SCHEMES.length];
-      place(house, h, L(0, 0, -30), { paint: { A: A2, B: B2 }, lod: 1 });
+      place(house, h, L(0, 0, -30), { paint: { A: A2, B: B2, C: ROOFS[(i * 3 + 2) % ROOFS.length] }, lod: 1 });
       place('tree_oak_a', h, L(-7 + r() * 3, 0, -46 - r() * 10), { rotY: r() * 6.28, scale: 1.2 + r() * 0.6, lod: 1 });
     }
   }

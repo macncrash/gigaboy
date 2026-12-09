@@ -12,7 +12,7 @@ LIBRARY = {
     'M_Base': (None, 0.85, 0.0, False),
     'M_Wood': (None, 0.9, 0.0, False),
     'M_Brick': (None, 0.9, 0.0, False),
-    'M_Roof': (None, 0.9, 0.0, False),
+    'M_Roof': ('C', 0.9, 0.0, False),
     'M_Siding': ('A', 0.85, 0.0, False),
     'M_Trim': ('B', 0.8, 0.0, False),
     'M_CarPaint': ('A', 0.35, 0.1, False),
@@ -49,7 +49,7 @@ def mat(name, preview=None):
     nt.links.new(bsdf.outputs['BSDF'], out.inputs['Surface'])
     src = col.outputs['Color']
     if slot:
-        default = {'A': 'siding.sage', 'B': 'trim.white', 'skin': 'skin.b'}[slot]
+        default = {'A': 'siding.sage', 'B': 'trim.white', 'C': 'roof.brown', 'skin': 'skin.b'}[slot]
         r, g, b = pal(preview or default)
         mix = nt.nodes.new('ShaderNodeMix')
         mix.data_type = 'RGBA'

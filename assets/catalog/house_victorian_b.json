@@ -47,7 +47,8 @@
   },
   "paint": {
     "A": "siding.teal",
-    "B": "trim.cream"
+    "B": "trim.cream",
+    "C": "roof.charcoal"
   },
   "placeholder_color": "#9DB38A"
 }

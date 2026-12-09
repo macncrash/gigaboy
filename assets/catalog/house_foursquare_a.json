@@ -47,7 +47,8 @@
   },
   "paint": {
     "A": "siding.coral",
-    "B": "trim.white"
+    "B": "trim.white",
+    "C": "roof.moss"
   },
   "placeholder_color": "#9DB38A"
 }

@@ -10,7 +10,7 @@ const DEFS = {
   M_Base: { roughness: 0.85 },
   M_Wood: { roughness: 0.9 },
   M_Brick: { roughness: 0.9 },
-  M_Roof: { roughness: 0.9 },
+  M_Roof: { slot: 'C', roughness: 0.9 },
   M_Siding: { slot: 'A', roughness: 0.85 },
   M_Trim: { slot: 'B', roughness: 0.8 },
   M_CarPaint: { slot: 'A', roughness: 0.35, metalness: 0.1, env: 1.0 },
@@ -20,7 +20,7 @@ const DEFS = {
   M_Glass: { roughness: 0.12, env: 1.0 },
   M_Emit: { roughness: 0.5, emissive: true },
 };
-const SLOT_DEFAULT = { A: 'siding.sage', B: 'trim.white', skin: 'skin.b' };
+const SLOT_DEFAULT = { A: 'siding.sage', B: 'trim.white', C: 'roof.brown', skin: 'skin.b' };
 
 // 'siding.sage' | '#rrggbb' | 0xrrggbb -> THREE.Color
 export function paletteColor(key) {
@@ -39,7 +39,7 @@ export const materials = {
   slotOf(name) { return DEFS[name]?.slot ?? null; },
   has(name) { return name in DEFS; },
 
-  // paint: { A, B, skin } (palette keys / hex); only the slot this material
+  // paint: { A, B, C, skin } (palette keys / hex); only the slot this material
   // belongs to is used.
   get(name, paint) {
     const def = DEFS[name] ?? DEFS.M_Base;

@@ -47,7 +47,8 @@
   },
   "paint": {
     "A": "siding.lavender",
-    "B": "trim.cream"
+    "B": "trim.cream",
+    "C": "roof.slate"
   },
   "placeholder_color": "#9DB38A"
 }

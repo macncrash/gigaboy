@@ -12,7 +12,8 @@
   "maxKb": 10,
   "paint": {
     "A": "siding.cream",
-    "B": "trim.white"
+    "B": "trim.white",
+    "C": "roof.brown"
   },
   "placeholder_color": "#F0E4C8"
 }

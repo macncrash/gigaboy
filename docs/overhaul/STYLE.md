@@ -35,9 +35,9 @@ What makes an asset read as "designed" rather than "a box":
    `gb.pal('group.key')` / the `color=` argument. Never invent RGB values.
 4. **Closed material library** — the only material names allowed:
    `M_Base` (default: albedo from vertex colour), `M_Wood`, `M_Brick`,
-   `M_Roof`, `M_Metal`, `M_Glass`, `M_Emit` (lamps, headlights, LEDs), and the
-   **paint slots** `M_Siding` (paint A), `M_Trim` (paint B), `M_CarPaint`
-   (paint A), `M_Cloth` (paint A), `M_Skin` (skin tone). Paint-slot faces keep
+   `M_Metal`, `M_Glass`, `M_Emit` (lamps, headlights, LEDs), and the
+   **paint slots** `M_Siding` (paint A), `M_Trim` (paint B), `M_Roof` (paint C),
+   `M_CarPaint` (paint A), `M_Cloth` (paint A), `M_Skin` (skin tone). Paint-slot faces keep
    white vertex colour (AO only); the game supplies the paint at runtime so
    one model gives many colour schemes. Anything that must keep a fixed colour
    uses a non-paint material. Material count: houses ≤ 6, vehicles ≤ 5,

@@ -47,7 +47,8 @@
   },
   "paint": {
     "A": "siding.cream",
-    "B": "trim.forest"
+    "B": "trim.forest",
+    "C": "roof.terracotta"
   },
   "placeholder_color": "#9DB38A"
 }

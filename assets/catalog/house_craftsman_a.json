@@ -47,7 +47,8 @@
   },
   "paint": {
     "A": "siding.sage",
-    "B": "trim.white"
+    "B": "trim.white",
+    "C": "roof.brown"
   },
   "placeholder_color": "#9DB38A"
 }
