@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp, damp, lambdaFor } from '../core/math.js';
 import { disposeObject3D } from '../engine/dispose.js';
-import { LANE_HALF } from './layout.js';
+import { LANE_HALF, Z_SCALE } from './layout.js';
 
 // Ported from the old per-frame lerp factors (0.2 / 0.25 / 0.18 at 60 fps).
 const LEAN_LAMBDA = lambdaFor(0.2);
@@ -55,7 +55,7 @@ export class Rider {
     this.object = obj;
     this.root.add(obj);
     // Base ride speed, scaled by the level's difficulty (Level 1 = 0.5).
-    this.baseSpeed = (3.2 + vehicle.speed * 0.75) * speedScale;
+    this.baseSpeed = (3.2 + vehicle.speed * 0.75) * speedScale * Z_SCALE;
     this.distance = 0;
     this.hopVel = 0;
     this.downTimer = 0;
