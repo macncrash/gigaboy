@@ -37,6 +37,10 @@ CAMS = {  # name: (camera position, look-at, focal mm)
     'face': ((-0.45, -1.6, 1.6), (0, -0.12, 1.42), 60),
     'bag': ((0.6, 1.9, 2.0), (0, 0.05, 1.3), 60),
     'bike_chase': ((0.9, 3.4, 1.7), (0, 0.0, 0.6), 50),
+    'car_tq': ((4.6, -6.4, 2.8), (0, -0.3, 0.55), 50),
+    'car_rear': ((-3.2, 7.0, 2.6), (0, 0.3, 0.55), 50),
+    'car_side': ((7.5, 0.0, 1.3), (0, 0.0, 0.62), 50),
+    'car_fender': ((3.2, -3.4, 1.1), (0.7, -1.6, 0.55), 50),
 }
 
 
@@ -134,15 +138,16 @@ def main():
     ap.add_argument('--out', default=os.path.join(ROOT, 'assets', 'previews', 'anim_rider_ebike'))
     ap.add_argument('--no-rider', action='store_true')
     ap.add_argument('--no-bike', action='store_true')
+    ap.add_argument('--veh', default='veh_ebike', help='vehicle script to load (anchor checks only for veh_ebike)')
     a = ap.parse_args(argv)
     ctx = gb.begin('pose_preview')
     objs = {}
     if not a.no_bike:
-        load(os.path.join(ASSETS, 'veh', 'veh_ebike.py'), 'veh_ebike').build(ctx)
+        load(os.path.join(ASSETS, 'veh', a.veh + '.py'), a.veh).build(ctx)
         objs = {o.name: o for o in bpy.data.objects}
         bpy.context.view_layer.update()
         mw = lambda n: objs[n].matrix_world.translation
-        checks = {'anchor_seat': RA.SEAT, 'anchor_grip_L': RA.grip('L'), 'anchor_grip_R': RA.grip('R'),
+        checks = {} if a.veh != 'veh_ebike' else {'anchor_seat': RA.SEAT, 'anchor_grip_L': RA.grip('L'), 'anchor_grip_R': RA.grip('R'),
                   'anchor_pedal_L': RA.pedal_pos('L', 0), 'anchor_pedal_R': RA.pedal_pos('R', 0)}
         for n, want in checks.items():
             err = (mw(n) - want).length
@@ -159,7 +164,7 @@ def main():
         frame = int(frame)
         if arm is not None and clip != 'none':
             apply_clip(arm, clip, frame)
-        if objs:
+        if objs and a.veh == 'veh_ebike':
             crank = 360.0 * frame / 30.0 if clip == 'pedal' else 0.0
             objs['crank'].rotation_euler.x = math.radians(crank)
             for s in ('pedal_L', 'pedal_R'):

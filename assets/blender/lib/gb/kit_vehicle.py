@@ -257,13 +257,18 @@ def tube(name, points, radius, mat='M_Base', color='metal.steel', segs=8, radius
 
 def rounded_prism(name, profile, width, round_r=0.06, round_segs=3, taper=None,
                   mat='M_CarPaint', color='paint.sedan', loc=(0, 0, 0), bevel=0.012,
-                  parent=None, finalize=True):
+                  parent=None, finalize=True, cuts=(), round_only=None):
     """Side profile [(y, z), ...] (counter-clockwise seen from +X) extruded
     across X to `width`, with the outline edges (where the sides meet the
     top/front/back) rounded by `round_r` in `round_segs` segments — a soft,
     toy-like slab. taper=(z0, z1, k) narrows the width linearly above z0 so
     that it is k x width at z1 (tumblehome / greenhouse); the sides stay
-    planar because the taper is linear in z."""
+    planar because the taper is linear in z. `cuts` = heights of extra
+    horizontal edge loops across the flat sides: big concave side faces
+    otherwise triangulate into long slivers that smear the vertex AO.
+    `round_only` = iterable of profile edge indices to round (edge i joins
+    point i and i+1); default all. Leave concave notches such as wheel
+    arches out — rounding tight concave corners makes spikes."""
     bm = bmesh.new()
     h = width / 2.0
 
@@ -284,10 +289,19 @@ def rounded_prism(name, profile, width, round_r=0.06, round_segs=3, taper=None,
         bm.faces.new((L[j], L[i], R[i], R[j]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     if round_r > 0:
-        outline = [e for e in bm.edges if all(abs(abs(v.co.x) - hw(v.co.z)) < 1e-6 and v.co.x > 0 for v in e.verts)
-                   or all(abs(abs(v.co.x) - hw(v.co.z)) < 1e-6 and v.co.x < 0 for v in e.verts)]
+        idx = range(n) if round_only is None else round_only
+        outline = []
+        for i in idx:
+            j = (i + 1) % n
+            for side in (L, R):
+                e = bm.edges.get((side[i], side[j]))
+                if e is not None:
+                    outline.append(e)
         bmesh.ops.bevel(bm, geom=outline, offset=round_r, offset_type='OFFSET', segments=round_segs,
                         profile=0.5, affect='EDGES', clamp_overlap=True)
+    for z in cuts:
+        bmesh.ops.bisect_plane(bm, geom=list(bm.verts) + list(bm.edges) + list(bm.faces), dist=1e-5,
+                               plane_co=(0, 0, z), plane_no=(0, 0, 1))
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4 and not _convex(f)])
     obj = _finish(name, bm, mat, color, loc, (0, 0, 0), parent, recalc=True)
     if finalize:
@@ -384,28 +398,32 @@ def wheel(name, radius, width, loc, *, segs=24, style='hubcap', rim_ratio=0.62, 
     o = 1 if outer >= 0 else -1
     parts = []
     # tyre: chunky rounded section; the closing edge at r=Rb is the rim band
-    # (edges 0 and 6 are the metal rim lips, 7 the rim band)
-    prof = [(-0.80 * w, Rb), (-0.95 * w, Rb + 0.14 * hgt), (-1.0 * w, Rb + 0.55 * hgt), (-0.62 * w, R),
-            (0.62 * w, R), (1.0 * w, Rb + 0.55 * hgt), (0.95 * w, Rb + 0.14 * hgt), (0.80 * w, Rb)]
-    rim_edges = {0: 1, 6: 1, 7: 1}
+    if style == 'hubcap':   # the hubcap covers the rim: cheaper 6-point section
+        prof = [(-0.86 * w, Rb), (-1.0 * w, Rb + 0.5 * hgt), (-0.62 * w, R),
+                (0.62 * w, R), (1.0 * w, Rb + 0.5 * hgt), (0.86 * w, Rb)]
+        rim_edges = {5: 1}
+    else:  # (edges 0 and 6 are the metal rim lips, 7 the rim band)
+        prof = [(-0.80 * w, Rb), (-0.95 * w, Rb + 0.14 * hgt), (-1.0 * w, Rb + 0.55 * hgt), (-0.62 * w, R),
+                (0.62 * w, R), (1.0 * w, Rb + 0.55 * hgt), (0.95 * w, Rb + 0.14 * hgt), (0.80 * w, Rb)]
+        rim_edges = {0: 1, 6: 1, 7: 1}
     tyre = lathe(f'{name}_tyre', prof, segs=segs, closed=True, mat='M_Base', color=tyre_color,
                  part_mats={i: (rim_mat, rim_color) for i in rim_edges})
     mesh.finalize(tyre, bevel=0, sharp_deg=75)
     parts.append(tyre)
     if style == 'hubcap':
-        cap = [(o * 0.70 * w, Rb * 1.02), (o * 0.82 * w, Rb * 0.80), (o * 0.86 * w, Rb * 0.42),
-               (o * 0.96 * w, Rb * 0.30), (o * 1.0 * w, Rb * 0.12),
+        # dished cap: rim lip -> dish -> raised centre boss (closed section)
+        cap = [(o * 0.74 * w, Rb * 1.02), (o * 0.86 * w, Rb * 0.55), (o * 1.0 * w, Rb * 0.24),
                (o * 1.0 * w, 0.004)]
-        hub = lathe(f'{name}_hub', cap + [(-o * 0.5 * w, 0.004), (-o * 0.5 * w, Rb * 1.02)],
-                    segs=max(12, segs * 2 // 3), mat=rim_mat, color=rim_color, closed=True)
+        hub = lathe(f'{name}_hub', cap + [(-o * 0.4 * w, 0.004)],
+                    segs=max(10, segs * 2 // 3), mat=rim_mat, color=rim_color, closed=True)
         mesh.finalize(hub, bevel=0, sharp_deg=50)
         parts.append(hub)
         for k in range(spokes):
             a = 2 * math.pi * (k + 0.5) / spokes
             r = Rb * 0.56
             nut = mesh.cyl(f'{name}_nut{k}', Rb * 0.075, 0.03, (o * 0.86 * w, r * math.cos(a), r * math.sin(a)),
-                           mat='M_Base', color=hub_color, segs=6, rot=(0, 90, 0))
-            mesh.finalize(nut, bevel=0.002)
+                           mat='M_Base', color=hub_color, segs=5, rot=(0, 90, 0))
+            mesh.finalize(nut, bevel=0)
             parts.append(nut)
     elif style in ('spokes', 'disc'):
         hub = mesh.cyl(f'{name}_hub', Rb * 0.22 * hub_scale, width * 0.78, (0, 0, 0), mat='M_Base',
@@ -454,7 +472,7 @@ class CarShell:
 
 
 def car_body(name, profile, width, *, cabin, cabin_width, cabin_top_width, round_r=0.09,
-             cabin_round=0.07, mat='M_CarPaint', color='paint.sedan', glass_color='glass.dark',
+             cabin_round=0.07, round_segs=2, body_cuts=(), body_round_only=None, mat='M_CarPaint', color='paint.sedan', glass_color='glass.dark',
              pillar=0.07, b_pillar=None, b_pillar_w=0.07):
     """Body from a side profile + a tapered greenhouse.
 
@@ -468,8 +486,8 @@ def car_body(name, profile, width, *, cabin, cabin_width, cabin_top_width, round
              (splits the side glass into front/rear door windows).
     Returns a CarShell with finalized objects (body, cabin, glass list)."""
     out = CarShell()
-    out.body = rounded_prism(f'{name}_body', profile, width, round_r=round_r, round_segs=3, mat=mat,
-                             color=color)
+    out.body = rounded_prism(f'{name}_body', profile, width, round_r=round_r, round_segs=round_segs, mat=mat,
+                             color=color, cuts=body_cuts, round_only=body_round_only)
     yf, ywt, yrt, yrb, zb, zr = cabin
     k = cabin_top_width / cabin_width
     sink = 0.04  # cabin sinks into the body so the rounded body edge never shows a gap
@@ -500,7 +518,7 @@ def car_body(name, profile, width, *, cabin, cabin_width, cabin_top_width, round
             if nrm.x * sx < 0:
                 q = list(reversed(q))
             out.glass.append(panel(f'{name}_glass_{sd}{qi}', q, thickness=0.03, inset=pillar * 0.5,
-                                   proud=0.008, mat='M_Glass', color=glass_color))
+                                   proud=0.008, mat='M_Glass', color=glass_color, bevel=0))
     # windscreen + rear window
     for tag, (ya, yb) in (('front', (yf, ywt)), ('rear', (yrb, yrt))):
         z0, z1 = zb + 0.02, zr - 0.02
@@ -512,7 +530,7 @@ def car_body(name, profile, width, *, cabin, cabin_width, cabin_top_width, round
         if nrm.y * want < 0:
             q = list(reversed(q))
         out.glass.append(panel(f'{name}_glass_{tag}', q, thickness=0.03, inset=pillar,
-                               proud=0.008, mat='M_Glass', color=glass_color))
+                               proud=0.008, mat='M_Glass', color=glass_color, bevel=0))
     return out
 
 
@@ -533,7 +551,7 @@ def light(name, size, loc, facing=-1, shape='rect', color='emit.headlight', beze
         lens = mesh.box(f'{name}_lens', (w, depth, hgt), (x, y + facing * 0.012, z), mat='M_Emit', color=color)
         bz = mesh.box(f'{name}_bezel', (w + 0.024, depth, hgt + 0.024), (x, y, z), mat=bezel_mat, color=bezel)
     mesh.finalize(lens, bevel=min(0.012, hgt * 0.25))
-    mesh.finalize(bz, bevel=min(0.012, hgt * 0.25))
+    mesh.finalize(bz, bevel=0)
     if parent is not None:
         attach(lens, parent)
         attach(bz, parent)
@@ -548,8 +566,8 @@ def bumper(name, width, y, z, height=0.14, depth=0.12, wrap=0.22, corner=0.12, f
     hw = width / 2
     back = -facing * wrap
     pts = [(hw, y + back, z), (hw, y, z), (-hw, y, z), (-hw, y + back, z)]
-    return tube(name, pts, depth / 2, mat=mat, color=color, segs=10, radius2=height / 2,
-                side=(0, 1, 0), fillet=corner, fillet_steps=4, bevel=0.0)
+    return tube(name, pts, depth / 2, mat=mat, color=color, segs=8, radius2=height / 2,
+                side=(0, 1, 0), fillet=corner, fillet_steps=2, bevel=0.0)
 
 
 def mirror(name, side, loc, mat='M_CarPaint', color='paint.sedan'):
@@ -560,9 +578,9 @@ def mirror(name, side, loc, mat='M_CarPaint', color='paint.sedan'):
     house = mesh.box(f'{name}_house', (0.13, 0.07, 0.09), (x + side * 0.12, y, z + 0.02), mat=mat, color=color)
     glass = mesh.box(f'{name}_glass', (0.10, 0.02, 0.065), (x + side * 0.12, y + 0.03, z + 0.02),
                      mat='M_Glass', color='glass.day')
-    mesh.finalize(stalk, bevel=0.008)
+    mesh.finalize(stalk, bevel=0)
     mesh.finalize(house, bevel=0.025)
-    mesh.finalize(glass, bevel=0.006)
+    mesh.finalize(glass, bevel=0)
     return [stalk, house, glass]
 
 
@@ -576,7 +594,7 @@ def plate(name, loc, facing=-1, size=(0.32, 0.11), color='trim.white', frame='me
     tx = mesh.box(f'{name}_text', (w * 0.7, 0.03, hgt * 0.35), (x, y + facing * 0.012, z), mat='M_Base',
                   color='trim.navy')
     for o in (fr, pl, tx):
-        mesh.finalize(o, bevel=0.005)
+        mesh.finalize(o, bevel=0)
     return [fr, pl, tx]
 
 
@@ -584,11 +602,11 @@ def handle(name, loc, side, color='metal.aluminium', mat='M_Base'):
     """Door handle on a car side (side=+1 left, -1 right)."""
     x, y, z = loc
     h = mesh.box(name, (0.04, 0.16, 0.035), (x + side * 0.012, y, z), mat=mat, color=color)
-    return mesh.finalize(h, bevel=0.012)
+    return mesh.finalize(h, bevel=0)
 
 
 def seam(name, x, y, z0, z1, color='ink', thick=0.03, width=0.008):
     """Thin dark seam strip (door gap) standing 4 mm proud of a car side at
     |x|, running vertically at `y` from z0 to z1."""
     s = mesh.box(name, (thick, width, z1 - z0), (x, y, (z0 + z1) / 2), mat='M_Base', color=color)
-    return mesh.finalize(s, bevel=0.002)
+    return mesh.finalize(s, bevel=0)
