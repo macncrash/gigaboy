@@ -1,8 +1,14 @@
 // In-engine asset viewer: renders packed GLBs through the game's real material
-// library. Driven by scripts/assets/lineup.mjs via window.__viewer.
+// library, sky and lighting presets. Driven headless by scripts/assets/lineup.mjs
+// through window.__viewer.  turntable() / lineup() look at assets on their own;
+// street() drops them into a slice of neighbourhood seen from the game cameras.
 import * as THREE from 'three';
 import { glbs } from '../../../src/assets/GlbLibrary.js';
 import { Animator } from '../../../src/assets/Animator.js';
+import { paletteColor } from '../../../src/render/MaterialLibrary.js';
+import { preset } from '../../../src/render/presets.js';
+import { Sky } from '../../../src/render/Sky.js';
+import { ShadowRig } from '../../../src/render/ShadowRig.js';
 
 const canvas = document.getElementById('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
@@ -13,63 +19,47 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.autoClear = false;
 
-const LOOKS = {
-  // Calibrated so a sunlit surface shows roughly its palette colour:
-  // sun*cos/PI + hemi/PI ~= 1.1, shade ~= 0.5.
-  morning: { sky: ['#5fa3e0', '#cfe6f5'], hemi: ['#dcebff', '#b3a98a', 1.7], sun: ['#FFE9CC', 3.3, [0.55, 0.62, 0.56]], exposure: 1.0, ground: '#78A84E' },
-  night: { sky: ['#0b1230', '#2a3560'], hemi: ['#5a6aa8', '#1c1a2a', 0.55], sun: ['#9db4ff', 0.5, [-0.4, 0.75, 0.5]], exposure: 1.0, ground: '#2f4a2c' },
-};
 const scene = new THREE.Scene();
+const sky = new Sky();
 const hemi = new THREE.HemisphereLight();
 const sun = new THREE.DirectionalLight();
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.bias = -0.0004;
-sun.shadow.normalBias = 0.02;
-scene.add(hemi, sun, sun.target);
+const rig = new ShadowRig(sun, { size: 4096, radius: 40 });
+scene.add(sky.mesh, hemi, sun, sun.target);
 const groundMat = new THREE.MeshStandardMaterial({ roughness: 1 });
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), groundMat);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), groundMat);
 ground.rotation.x = -Math.PI / 2;
 ground.receiveShadow = true;
 scene.add(ground);
 const content = new THREE.Group();
 scene.add(content);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 500);
+const LOOK_ALIAS = { morning: 'golden_morning' };
 
-function setLook(name) {
-  const L = LOOKS[name] ?? LOOKS.morning;
-  const c = document.createElement('canvas');
-  c.width = 4; c.height = 256;
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, L.sky[0]); grad.addColorStop(1, L.sky[1]);
-  g.fillStyle = grad; g.fillRect(0, 0, 4, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  scene.background = tex;
-  hemi.color.set(L.hemi[0]); hemi.groundColor.set(L.hemi[1]); hemi.intensity = L.hemi[2];
-  sun.color.set(L.sun[0]); sun.intensity = L.sun[1];
-  sun.userData.dir = new THREE.Vector3(...L.sun[2]).normalize();
-  renderer.toneMappingExposure = L.exposure;
-  groundMat.color.set(L.ground);
+function setLook(name, { fog = false } = {}) {
+  const p = preset(LOOK_ALIAS[name] ?? name);
+  sky.apply(p);
+  hemi.color.set(p.hemi.sky); hemi.groundColor.set(p.hemi.ground); hemi.intensity = p.hemi.intensity;
+  sun.color.set(p.sun.color); sun.intensity = p.sun.intensity;
+  rig.setDirection(new THREE.Vector3(...p.sun.dir));
+  renderer.toneMappingExposure = p.exposure;
+  scene.fog = fog ? new THREE.Fog(p.fog.color, p.fog.near, p.fog.far) : null;
+  groundMat.color.copy(paletteColor('grass.lawn'));
+  return p;
 }
 
-function refPost(x) {
-  // 1.75 m scale reference
+function refPost(x) { // 1.75 m scale reference
   const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.75, 0.15), new THREE.MeshStandardMaterial({ color: '#e8e8ee', roughness: 1 }));
   m.position.set(x, 0.875, 0); m.castShadow = true;
   return m;
 }
 
 function fitShadow(box) {
-  const c = box.getCenter(new THREE.Vector3());
   const r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1) * 1.2;
-  sun.target.position.copy(c);
-  sun.position.copy(c).addScaledVector(sun.userData.dir, r * 3 + 10);
-  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 6 + 30 });
-  sun.shadow.camera.updateProjectionMatrix();
+  rig.configure({ radius: r, depth: r * 6 + 30 });
+  rig.update(box.getCenter(new THREE.Vector3()));
 }
 
-const libs = () => glbs.list().filter((a) => a.name.startsWith('anim_') || a.clips.length).flatMap((a) => glbs.clips(a.name));
+const libs = () => glbs.list().filter((a) => a.clips.length).flatMap((a) => glbs.clips(a.name));
 
 function add(name, x, opts = {}) {
   const o = glbs.instance(name, opts);
@@ -86,10 +76,9 @@ function add(name, x, opts = {}) {
   return o;
 }
 
-function view(camera, box, az, el, dist = 1) {
+function view(box, az, el, dist = 1) {
   const c = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3());
-  const r = Math.max(size.length() / 2, 0.4);
+  const r = Math.max(box.getSize(new THREE.Vector3()).length() / 2, 0.4);
   const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
   const d = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 0.72 * dist;
   // az 0 = looking at the model's FRONT (+Z)
@@ -99,14 +88,22 @@ function view(camera, box, az, el, dist = 1) {
   camera.updateProjectionMatrix();
 }
 
-const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 500);
 const ANGLES = { front: [0, 8], lineup: [22, 12], three_quarter: [35, 22], side: [90, 8], back: [180, 12], rear_three_quarter: [150, 22], chase: [180, 18], top: [20, 70] };
 
-function clear() { while (content.children.length) content.remove(content.children[0]); }
+function clear() {
+  while (content.children.length) content.remove(content.children[0]);
+  ground.visible = true; ground.position.y = 0;
+}
+
+function draw(x = 0, y = 0, w = innerWidth, h = innerHeight) {
+  renderer.setViewport(x, y, w, h); renderer.setScissor(x, y, w, h);
+  renderer.clear(); renderer.render(scene, camera);
+}
 
 // Four views of one asset in a 2x2 grid.
-function turntable({ name, look = 'morning', paint, clip, t, views = ['front', 'three_quarter', 'side', 'rear_three_quarter'], extra = [] }) {
+function turntable({ name, look = 'golden_morning', paint, clip, t, views = ['front', 'three_quarter', 'side', 'rear_three_quarter'], extra = [] }) {
   clear(); setLook(look);
+  camera.fov = 30;
   const o = add(name, 0, { paint, clip, t });
   if (!o) return { error: `no asset ${name}` };
   for (const e of extra) add(e.name, e.x ?? 0, e);
@@ -117,18 +114,17 @@ function turntable({ name, look = 'morning', paint, clip, t, views = ['front', '
   const W = innerWidth, H = innerHeight;
   renderer.setScissorTest(true);
   views.slice(0, 4).forEach((v, i) => {
-    const x = (i % 2) * (W / 2), y = (1 - Math.floor(i / 2)) * (H / 2);
-    renderer.setViewport(x, y, W / 2, H / 2); renderer.setScissor(x, y, W / 2, H / 2);
-    camera.aspect = W / H; view(camera, box, ...ANGLES[v]);
-    renderer.clear(); renderer.render(scene, camera);
+    camera.aspect = W / H; view(box, ...ANGLES[v]);
+    draw((i % 2) * (W / 2), (1 - Math.floor(i / 2)) * (H / 2), W / 2, H / 2);
   });
   renderer.setScissorTest(false);
   return { ok: true, tris: glbs.list().find((a) => a.name === name)?.tris };
 }
 
 // Several assets side by side at true relative scale.
-function lineup({ names, look = 'morning', angle = 'lineup', gap = 0.6 }) {
+function lineup({ names, look = 'golden_morning', angle = 'lineup', gap = 0.6 }) {
   clear(); setLook(look);
+  camera.fov = 30;
   let x = 0;
   const placed = [];
   content.add(refPost(-0.8));
@@ -144,18 +140,134 @@ function lineup({ names, look = 'morning', angle = 'lineup', gap = 0.6 }) {
   const box = new THREE.Box3().setFromObject(content);
   box.min.y = 0;
   fitShadow(box);
-  renderer.setViewport(0, 0, innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   const size = box.getSize(new THREE.Vector3());
-  // fit width rather than the bounding sphere
-  view(camera, box, ...ANGLES[angle], Math.min(1, Math.max(0.45, (size.x / camera.aspect + size.y) / size.length())));
-  renderer.clear(); renderer.render(scene, camera);
+  view(box, ...ANGLES[angle], Math.min(1, Math.max(0.45, (size.x / camera.aspect + size.y) / size.length())));
+  draw();
   return { ok: true, placed };
+}
+
+// ---------------------------------------------------------------- street ---
+// A slice of neighbourhood on the game's cross-section (docs/overhaul/STYLE.md):
+// road |x| < 4, kerb 4-4.2, park strip 4.2-5, sidewalk 5-6, lot line 6.
+// The street runs along Z; the rider travels toward -Z.
+const SCHEMES = [
+  ['siding.sage', 'trim.white'], ['siding.butter', 'trim.white'], ['siding.sky', 'trim.cream'], ['siding.coral', 'trim.white'],
+  ['siding.lavender', 'trim.cream'], ['siding.mint', 'trim.forest'], ['siding.cream', 'trim.navy'], ['siding.teal', 'trim.cream'],
+  ['siding.barn', 'trim.white'], ['siding.mustard', 'trim.forest'],
+];
+const ROAD_Y = -0.12, PITCH = 15, Z0 = 12, LOTS = 12;
+
+function slab(x0, x1, z0, z1, y, color, h = 0.02) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(Math.abs(x1 - x0), h, Math.abs(z1 - z0)), new THREE.MeshStandardMaterial({ color: paletteColor(color), roughness: 0.95 }));
+  m.position.set((x0 + x1) / 2, y - h / 2, (z0 + z1) / 2);
+  m.receiveShadow = true;
+  content.add(m);
+  return m;
+}
+
+function rand(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+function place(name, parent, local, opts = {}) {
+  if (!glbs.has(name)) return null;
+  const o = glbs.instance(name, opts);
+  o.position.copy(parent.localToWorld(local.clone()));
+  o.rotation.y = parent.rotation.y + (opts.rotY ?? 0);
+  if (opts.scale) o.scale.setScalar(opts.scale);
+  content.add(o);
+  return o;
+}
+
+function buildStreet(house = 'house_craftsman_a') {
+  const r = rand(7);
+  const zA = Z0 + 30, zB = Z0 - PITCH * LOTS - 40;
+  ground.visible = false;
+  slab(-6, 6, zA + 200, zB - 300, ROAD_Y, 'asphalt.base');
+  for (let z = zA; z > zB; z -= 9) slab(-0.08, 0.08, z, z - 4, ROAD_Y + 0.012, 'asphalt.line_yellow', 0.012);
+  for (const s of [-1, 1]) {
+    slab(s * 4, s * 4.2, zA, zB, 0, 'concrete.curb', 0.2);
+    slab(s * 3.6, s * 4, zA, zB, ROAD_Y + 0.006, 'asphalt.gutter', 0.006);
+    slab(s * 4.2, s * 5, zA, zB, 0, 'grass.strip', 0.12);
+    slab(s * 5, s * 6, zA, zB, 0, 'concrete.sidewalk', 0.12);
+    slab(s * 6, s * 400, zA + 200, zB - 300, 0, 'grass.lawn', 0.12);
+    for (let i = 0; i < LOTS; i++) {
+      const z = Z0 - i * PITCH;
+      const [A, B] = SCHEMES[(i * 3 + (s > 0 ? 0 : 5)) % SCHEMES.length];
+      const h = glbs.instance(house, { paint: { A, B } });
+      if (!h) continue;
+      h.position.set(s * 6, 0, z);
+      h.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+      content.add(h);
+      h.updateMatrixWorld(true);
+      const an = h.userData.gb.anchors;
+      const L = (x, y, zz) => new THREE.Vector3(x, y, zz);
+      if (an.mailbox) place('prop_mailbox_a', h, an.mailbox, { paint: { B } });
+      if (an.driveway) { // driveway + apron, in house-local X/Z
+        const a = h.localToWorld(L(an.driveway.x - 1.4, 0, 2)), b = h.localToWorld(L(an.driveway.x + 1.4, 0, -11));
+        slab(a.x, b.x, a.z, b.z, 0.004, 'concrete.driveway', 0.03);
+      }
+      if (an.porch) { // front walk from the sidewalk to the steps
+        const a = h.localToWorld(L(an.porch.x - 0.55, 0, 0)), b = h.localToWorld(L(an.porch.x + 0.55, 0, an.porch.z));
+        slab(a.x, b.x, a.z, b.z, 0.004, 'concrete.sidewalk', 0.03);
+      }
+      if (i % 3 !== 1) for (const fx of [-6, -4, 0, 6]) place('prop_fence_picket_2m', h, L(fx, 0, 0));
+      if ((i + (s > 0 ? 0 : 1)) % 2 === 0) place('tree_oak_a', h, L(-7.5, 0, 1.4), { rotY: r() * 6.28, scale: 0.8 + r() * 0.3 });
+      // back-yard trees and a far row of houses for depth
+      for (let k = 0; k < 2; k++) place('tree_oak_a', h, L(-6 + r() * 12, 0, -16 - r() * 8), { rotY: r() * 6.28, scale: 0.9 + r() * 0.5, lod: 1 });
+      const [A2, B2] = SCHEMES[(i * 7 + 2) % SCHEMES.length];
+      place(house, h, L(0, 0, -30), { paint: { A: A2, B: B2 }, lod: 1 });
+      place('tree_oak_a', h, L(-7 + r() * 3, 0, -46 - r() * 10), { rotY: r() * 6.28, scale: 1.2 + r() * 0.6, lod: 1 });
+    }
+  }
+  content.traverse((o) => { if (o.isMesh && !o.userData.noShadow) { o.castShadow = true; o.receiveShadow = true; } });
+}
+
+const STREET_CAMS = {
+  // behind the rider, as the default game camera will sit
+  chase: { fov: 58, pos: [1.6, 2.5, 13.4], at: [2.1, 1.0, -6] },
+  // the delivery side at throwing distance
+  porch: { fov: 42, pos: [1.2, 1.7, 5.5], at: [8, 1.9, -2.2] },
+  // classic high three-quarter, like the isometric mode
+  high: { fov: 26, pos: [-26, 30, 44], at: [1, 0, -8] },
+  // low hero shot for promo art
+  hero: { fov: 38, pos: [-2.4, 1.1, 10.5], at: [4.5, 2.2, -4] },
+};
+
+function street({ look = 'golden_morning', cam = 'chase', house, actors = true }) {
+  clear();
+  setLook(look, { fog: true });
+  buildStreet(house);
+  const riderZ = 6;
+  if (actors) {
+    const bike = glbs.has('veh_ebike') ? add('veh_ebike', 1.6, { rotY: Math.PI }) : null;
+    if (bike) { bike.position.set(1.6, ROAD_Y, riderZ); }
+    if (glbs.has('char_rider')) {
+      const rider = add('char_rider', 1.6, { rotY: Math.PI, clip: 'pedal', t: 0.2 });
+      rider.position.set(1.6, ROAD_Y, riderZ);
+      const seat = bike?.userData.gb.anchors.seat;
+      if (seat) rider.position.y += 0; // clips are authored against the bike origin
+    }
+    if (glbs.has('veh_sedan')) {
+      const car = add('veh_sedan', 0, {}); car.position.set(-1.9, ROAD_Y, -16);
+      const parked = add('veh_sedan', 0, { rotY: Math.PI, paint: { A: 'paint.minivan' } }); parked.position.set(3.0, ROAD_Y, -24);
+    }
+    content.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  }
+  const c = STREET_CAMS[cam] ?? STREET_CAMS.chase;
+  camera.fov = c.fov; camera.aspect = innerWidth / innerHeight; camera.near = 0.2; camera.far = 600;
+  camera.position.set(...c.pos); camera.lookAt(...c.at); camera.updateProjectionMatrix();
+  rig.configure({ radius: cam === 'high' ? 60 : 42, depth: 220 });
+  const fwd = camera.getWorldDirection(new THREE.Vector3()); fwd.y = 0; fwd.normalize();
+  rig.update(new THREE.Vector3().copy(camera.position).setY(0).addScaledVector(fwd, cam === 'high' ? 50 : 30));
+  renderer.info.reset();
+  draw();
+  return { ok: true, calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
 }
 
 const t0 = performance.now();
 const count = await glbs.loadAll();
 window.__viewer = {
-  count, loadMs: performance.now() - t0, list: () => glbs.list(), catalog: glbs.catalog, turntable, lineup,
+  count, loadMs: performance.now() - t0, list: () => glbs.list(), turntable, lineup, street, cams: Object.keys(STREET_CAMS),
+  resize: () => { renderer.setSize(innerWidth, innerHeight, false); },
   gpu: (() => { const gl = renderer.getContext(); const e = gl.getExtension('WEBGL_debug_renderer_info'); return e ? gl.getParameter(e.UNMASKED_RENDERER_WEBGL) : 'n/a'; })(),
 };

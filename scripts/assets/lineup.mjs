@@ -4,6 +4,8 @@
 // asset plus one true-scale line-up PNG per category.
 //   --clip <clip> --t <seconds>   pose skinned assets
 //   --with <asset[@x]>            add another asset to the turntable (e.g. the bike under the rider)
+//   --street [cam,cam]            instead: the look-dev street at 1280x720 (cams: chase, porch, high, hero)
+//   --look a,b                    presets from src/render/presets.js (street mode takes a list)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,7 +15,7 @@ import { launch } from '../harness/chrome.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
-const valued = ['--out', '--look', '--clip', '--t', '--with', '--glb'];
+const valued = ['--out', '--look', '--clip', '--t', '--with', '--glb', '--street'];
 const names = argv.filter((a, i) => !a.startsWith('--') && !valued.includes(argv[i - 1]));
 const out = path.resolve(opt('--out', path.join(ROOT, 'assets/previews/_engine')));
 const scratch = process.env.GB_SCRATCH || path.join(os.tmpdir(), `gb-viewer-${process.pid}`);
@@ -32,7 +34,22 @@ page.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
 await page.goto('file://' + path.join(scratch, 'viewer/index.html'));
 await page.waitForFunction('window.__viewer', { timeout: 60000 });
 const list = await page.evaluate('window.__viewer.list()');
-const look = opt('--look', 'morning');
+const look = opt('--look', 'golden_morning');
+if (argv.includes('--street')) {
+  const cams = (opt('--street') && !opt('--street').startsWith('--') ? opt('--street') : 'chase,porch,high,hero').split(',');
+  await page.setViewport({ width: 1280, height: 720 });
+  await page.evaluate('window.__viewer.resize()');
+  for (const lk of look.split(',')) for (const cam of cams) {
+    const res = await page.evaluate((a) => window.__viewer.street(a), { look: lk, cam });
+    const file = path.join(out, `street_${lk}_${cam}.png`);
+    await page.screenshot({ path: file });
+    console.log(`✓ ${file}  (${res.calls} calls, ${res.tris} tris)`);
+  }
+  if (errs.length) console.log('page errors:', errs);
+  await browser.close();
+  fs.rmSync(scratch, { recursive: true, force: true });
+  process.exit(errs.length ? 1 : 0);
+}
 const renderable = list.filter((a) => a.tris > 0).map((a) => a.name);
 const targets = names.length ? names : renderable;
 const extra = opt('--with') ? opt('--with').split(',').map((s) => { const [n, x] = s.split('@'); return { name: n, x: +(x ?? 0) }; }) : [];
@@ -40,7 +57,7 @@ for (const name of targets) {
   const res = await page.evaluate((a) => window.__viewer.turntable(a), { name, look, clip: opt('--clip'), t: +opt('--t', 0), extra });
   if (res.error) { console.log(`✗ ${name}: ${res.error}`); continue; }
   const suffix = opt('--clip') ? `_${opt('--clip')}_${opt('--t', 0)}` : '';
-  const file = path.join(out, `${name}${suffix}${look === 'morning' ? '' : '_' + look}.png`);
+  const file = path.join(out, `${name}${suffix}${look === 'golden_morning' ? '' : '_' + look}.png`);
   await page.screenshot({ path: file });
   console.log(`✓ ${file}  (${res.tris} tris)`);
 }
