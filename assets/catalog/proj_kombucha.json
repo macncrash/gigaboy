@@ -2,9 +2,9 @@
   "name": "proj_kombucha",
   "kind": "static",
   "size": [
-    0.14,
+    0.12,
     0.34,
-    0.14
+    0.12
   ],
   "tris": {
     "lod0": 150

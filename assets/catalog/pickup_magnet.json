@@ -2,9 +2,9 @@
   "name": "pickup_magnet",
   "kind": "static",
   "size": [
-    0.6,
-    0.6,
-    0.2
+    0.58,
+    0.58,
+    0.17
   ],
   "tris": {
     "lod0": 300

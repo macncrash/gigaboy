@@ -2,9 +2,9 @@
   "name": "proj_boba",
   "kind": "static",
   "size": [
-    0.16,
+    0.15,
     0.34,
-    0.16
+    0.15
   ],
   "tris": {
     "lod0": 150
