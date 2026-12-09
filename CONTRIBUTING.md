@@ -21,7 +21,7 @@ Scripts:
 | `npm run build` | Production build → single self-contained `dist/index.html`. |
 | `npm run bundle` | Build + copy to `gigaboy.html` for easy sharing. |
 | `npm run preview` | Serve the production build. |
-| `node scripts/capture-screenshots.mjs` | Regenerate `docs/screenshots/` (needs the dev server running). |
+| `node scripts/capture-screenshots.mjs` | Regenerate `docs/screenshots/` (headless, from a file:// harness build). |
 
 There is no framework, no TypeScript, no test runner — just ES modules and
 three.js. Match the surrounding style (small modules, plain functions/classes,
@@ -29,48 +29,98 @@ comments that explain *why*).
 
 ## How it fits together
 
-- **`engine/`** — generic, game-agnostic systems. `Audio.js` (Web Audio synth +
-  music scheduler) and `Spawner.js` (streams items ahead of the player, culls
-  them behind). These should not import from `game/`.
-- **`data/`** — this game's *content*: the level table, vehicle stats, upgrades,
-  power-ups, and localStorage helpers. This is the layer you tweak to retune or
-  reskin.
-- **`game/`** — `Game.js` owns the renderer, iso camera, session loop, scoring,
-  and damage. `World.js` owns the 3D world (street, houses, hazards, pickups,
-  projectiles, physics). `Input.js` maps keys/touch to intents.
-- **`ui/`** — DOM overlay: the HUD and the menu/loadout/shop/summary/leaderboard
-  screens. `main.js` wires the screen flow and global hotkeys.
+`src/main.js` only boots: it imports the styles, registers the placeholder
+models, waits for `assets.loadAll()`, builds the `Game`, binds audio and mounts
+the screen flow. The fixed seams between packages (asset names, events, hazard
+definitions, camera API, debug handle) are written down in
+[docs/overhaul/CONTRACTS.md](docs/overhaul/CONTRACTS.md).
 
-The core loop lives in `Game._loop`: read input → `world.update(dt, intents)` →
-handle the returned events (deliveries, hazards, pickups, power-ups) → follow
-camera → render. `World.update` returns a list of `{ type, ... }` events; Game
-turns those into score/damage/UI. Keep that boundary — World stays about
-simulation, Game about rules/scoring.
+- **`core/`** — `EventBus` + the event catalogue (`events.js`), `Time` (dt,
+  pause, slow-mo), `Rng` (seedable), `Quality`, `math` (`damp`). `Debug.js` and
+  `Autopilot.js` exist only in dev/harness builds.
+- **`engine/`** — generic, game-agnostic systems: `Audio`, `Spawner`,
+  `Particles`, `dispose` (ownership-aware disposal, `uniqueMaterial`). These
+  never import from the game.
+- **`assets/` + `placeholders/`** — every model comes from
+  `assets.instance('<canonical name>')`. Today each name is a procedural
+  placeholder registered in `placeholders/*.js`; real GLBs replace them later
+  without code changes (look up animated parts in `userData.gb.nodes`).
+- **`data/`** — content: levels, vehicles, upgrades, power-ups, profile,
+  leaderboard. Tweak this layer to retune.
+- **`world/`** — the street (`Street` + `street/Ground|Lots|Scenery`), the
+  `Rider`, and `layout.js` (every street constant in one place).
+- **`gameplay/`** — rules. `Session` owns score/stars/ammo/time/combo and emits
+  the gameplay events; `Throws`, `Hazards` (+ one file per hazard in
+  `gameplay/hazards/`), `Pickups` and `Trains` simulate and call into it.
+- **`render/`** — `Renderer`, `Atmosphere` (lights/sky/fog, sun follows the
+  rider) and `camera/` (`CameraDirector` with `IsoCam` and `ChaseCam`; **C**
+  toggles).
+- **`fx/`, `audio/bindings.js`, `ui/bindings.js`** — subscribe to bus events
+  for screen shake, sound and floating text. Gameplay never calls them.
+- **`ui/`** — DOM overlay: `flow.js` (screen state machine + global hotkeys),
+  `Hud`, `TouchControls`, `screens/`. Styles live in `styles/*.css`.
+- **`game/`** — `Game.js` is the composition root and frame loop;
+  `features.js` holds feature flags (new features ship dark).
+
+One frame (`Game.frame`): tick time → power-up timers / stamina → rider →
+street streaming → throws → hazards → pickups → trains → camera / atmosphere /
+fx → win/lose checks → render. Every system has `reset()` and `dispose()`.
+
+## Headless harness
+
+Dev and `vite build --mode harness` builds expose `window.__game.debug`
+(`start`, `step`, `teleport`, `spawn`, `setCamera`, `autopilot`, `state`,
+`stats`, `events`…). The production build strips it. Scripts build a harness
+bundle into a scratch dir and drive it from file:// with headless Chrome — no
+dev server:
+
+| Command | What it does |
+| --- | --- |
+| `node scripts/shot.mjs [scenario…] [--camera chase] [--grid]` | Deterministic screenshots (`l1-start`, `l3-mid`, `train`, `knockdown`, `menus`, `hazard:<kind>`, `mobile:<scenario>`). |
+| `node scripts/smoke.mjs [--levels 1-6] [--quick] [--camera chase] [--perf]` | Autopilot plays each level; fails on errors, NaN, non-local requests or a GPU-memory leak across shifts. |
+| `npm run check` | Build + quick smoke. |
+
+On Apple Silicon with an x64 Node, set `GB_CHROME` to an arm64 Chrome (the
+harness auto-detects Puppeteer's `mac_arm` build).
 
 ## Recipes
 
 ### Add a hazard
 
-1. In `World._spawnHazardItem()`, add a branch that builds meshes and **returns**
-   a spawner item: `{ mesh, kind, radius, label, update(dt), extra? }`. `mesh` is
-   a `THREE.Object3D`; `update` animates it each frame; `extra` is an optional
-   array of loose meshes to clean up on cull.
-2. Add your `kind` string to `HAZARD_KINDS_ALL` (top of `World.js`).
-3. Add it to the `hazards: [...]` array of whatever levels should include it in
+1. Create `src/gameplay/hazards/<kind>.js` default-exporting a definition (copy
+   `roomba.js`):
+
+   ```js
+   export default {
+     id: 'pinata', label: 'PIÑATA!', model: 'bot_pinata', radius: 0.5,
+     damage: { stars: 1, cost: 10 },     // or { fatal: true } / { knockdown: true, cost }
+     spawn(ctx, at) {                    // at = { z, side }
+       const mesh = ctx.assets.instance(this.model);
+       mesh.position.set(at.side * 2, 0, at.z);
+       ctx.root.add(mesh);
+       return { mesh, radius: this.radius, update(dt) { /* animate */ } };
+     },
+   };
+   ```
+
+   It is picked up automatically (`import.meta.glob`); no shared file changes.
+2. If it needs a new model, register a placeholder under its canonical name in
+   `src/placeholders/` (`assets.definePlaceholder('bot_pinata', () => …)`).
+3. Add the id to the `hazards: [...]` array of the levels that should use it in
    `data/levels.js`.
-4. Add a damage entry in `HAZARD_DAMAGE` (top of `Game.js`): `{ stars, cost }`,
-   or `{ fatal: true }` (instant game over), or `{ knockdown: true, ... }`
-   (knocked off the bike). Collision, combo-reset, shield/star, and the penalty
-   HUD are all handled for you.
+
+Collision, shield/star-power, combo reset, penalty text, sound and shake all
+come from `Session.hazardHit` and the bus bindings.
 
 ### Add an in-run power-up
 
 1. Add an entry to `POWERUPS` in `data/powerups.js` (`id, name, icon, color,
    duration, blurb`). It will automatically spawn on the road and show a HUD chip.
-2. Wire its effect in `Game.js`, following how `energy`/`star`/`cash`/`shield`/
-   `magnet` are handled: instant effects in `_activatePowerup`, per-frame effects
-   in `_loop`, and on-event effects in `_registerHit` / `_registerHazard`. Pass
-   any world-facing flags through `world.update(dt, { ... })`.
+2. Wire its effect in `gameplay/Session.js`, following how `energy`/`star`/
+   `cash`/`shield`/`magnet` are handled: instant effects in `powerup()`, timers
+   in `tickPowerups()`, and hit/delivery effects in `hazardHit()` /
+   `delivery()`. World-facing flags (shield, magnet) are passed to the rider
+   and pickups from `Game._simulate`.
 
 ### Add a level
 
@@ -99,7 +149,8 @@ Add an entry to `VEHICLES` in `data/vehicles.js` (`speed`, `ammo`, `power`,
 
 - `npm run build` must succeed (it's the closest thing to a compile check).
 - Play-test your change in `npm run dev` — the game is visual and physical, so
-  eyes-on matters. `window.__game` is handy for posing scenes in the console.
+  eyes-on matters. `window.__game.debug` is handy for posing scenes in the console.
+- Run `npm run check` (or `node scripts/smoke.mjs`) — every level should pass.
 - **Keep the single-file build working**: don't add external runtime assets
   (images, fonts, audio files). Textures are canvas-generated and audio is
   synthesized on purpose so `dist/index.html` stays self-contained and offline.

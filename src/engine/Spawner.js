@@ -10,20 +10,10 @@
 // item shape: { mesh: THREE.Object3D, update(dt): void, extra?: Object3D[],
 //               dead?: boolean }
 
-// Free the GPU resources of an object and its descendants. three.js does NOT
-// release geometry/material buffers when you just remove an object from the
-// scene — dispose() is required, or a continuously-streamed world leaks VRAM.
-// (Materials keep their textures; we don't touch those, so shared/static
-// textures created once are safe.)
-export function disposeObject3D(obj) {
-  obj.traverse((o) => {
-    if (o.geometry) o.geometry.dispose();
-    if (o.material) {
-      const mats = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of mats) m.dispose();
-    }
-  });
-}
+import { disposeObject3D } from './dispose.js';
+
+// Re-exported for older imports; the implementation lives in ./dispose.js.
+export { disposeObject3D };
 
 export class Spawner {
   // opts: { root, firstZ, cadence:()=>number, spawn:()=>item|null, cullMargin=12 }

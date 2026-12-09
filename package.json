@@ -13,7 +13,11 @@
     "assets": "node scripts/assets/build.mjs",
     "assets:one": "node scripts/assets/build.mjs --only",
     "assets:check": "node scripts/assets/check.mjs",
-    "assets:lineup": "node scripts/assets/lineup.mjs"
+    "assets:lineup": "node scripts/assets/lineup.mjs",
+    "shot": "node scripts/shot.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "budget": "node scripts/harness/budget.mjs",
+    "check": "vite build && node scripts/harness/budget.mjs && node scripts/smoke.mjs --quick"
   },
   "dependencies": {
     "fflate": "^0.8.4",

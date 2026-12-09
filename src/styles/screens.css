@@ -1,0 +1,221 @@
+/* Menu screens: panels, buttons, loadout, leaderboard, summary (split from the former src/style.css; rules unchanged). */
+
+/* ---------- Full-screen menu panels ---------- */
+.screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 2rem;
+  background: radial-gradient(circle at 50% 30%, rgba(57, 255, 20, 0.08), transparent 60%),
+    var(--bg-dark);
+  text-align: center;
+}
+
+.logo {
+  font-size: clamp(2.5rem, 9vw, 5rem);
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--neon-green);
+  text-shadow: 0 0 12px var(--neon-green), 0 0 32px rgba(57, 255, 20, 0.5);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+.tagline {
+  opacity: 0.7;
+  font-size: 0.95rem;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.03);
+  }
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  border: none;
+  border-radius: 0.6rem;
+  padding: 0.85rem 2rem;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #06210a;
+  background: var(--neon-green);
+  box-shadow: 0 0 18px rgba(57, 255, 20, 0.45);
+  transition: transform 0.08s ease, box-shadow 0.2s ease;
+  min-width: 220px;
+}
+button:active {
+  transform: scale(0.96);
+}
+button.secondary {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: none;
+}
+
+.rating {
+  font-size: 1.1rem;
+  color: var(--gold);
+}
+
+/* ---------- Loadout ---------- */
+.card-row {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: 720px;
+}
+.vehicle-card {
+  background: var(--panel);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0.9rem;
+  padding: 1.1rem 1.25rem;
+  width: 200px;
+  text-align: left;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+}
+.vehicle-card:hover {
+  transform: translateY(-3px);
+}
+.vehicle-card.selected {
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 22px rgba(0, 229, 255, 0.35);
+}
+.vehicle-card h3 {
+  font-size: 1.05rem;
+  margin-bottom: 0.15rem;
+}
+.vehicle-card .sub {
+  opacity: 0.6;
+  font-size: 0.8rem;
+  margin-bottom: 0.6rem;
+}
+.stat {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+  margin: 0.2rem 0;
+}
+.stat .bar {
+  --val: 3;
+  width: 90px;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.12);
+  align-self: center;
+  overflow: hidden;
+}
+.stat .bar::after {
+  content: '';
+  display: block;
+  height: 100%;
+  width: calc(var(--val) / 5 * 100%);
+  background: var(--neon-cyan);
+}
+.shift-details {
+  background: var(--panel);
+  border-radius: 0.8rem;
+  padding: 1rem 1.4rem;
+  max-width: 520px;
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+/* ---------- Leaderboard ---------- */
+.board {
+  border-collapse: collapse;
+  background: var(--panel);
+  border-radius: 0.8rem;
+  overflow: hidden;
+  min-width: 360px;
+  font-size: 1rem;
+}
+.board th,
+.board td {
+  padding: 0.5rem 0.9rem;
+  text-align: left;
+}
+.board thead th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.6;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+}
+.board tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.04);
+}
+.board td.sc {
+  color: var(--gold);
+  font-weight: 800;
+  text-align: right;
+}
+.board td.nm {
+  font-weight: 700;
+}
+.board td.dl,
+.board td.lv {
+  opacity: 0.75;
+}
+.board tr.me td {
+  color: var(--neon-cyan);
+}
+.name-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+.name-row input {
+  font: inherit;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  width: 9rem;
+  text-transform: uppercase;
+}
+
+/* ---------- Summary ---------- */
+.tally {
+  background: var(--panel);
+  border-radius: 0.9rem;
+  padding: 1.4rem 1.8rem;
+  min-width: 320px;
+}
+.tally-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.35rem 0;
+  font-size: 1.05rem;
+}
+.tally-row.penalty {
+  color: var(--danger);
+}
+.tally hr {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.2);
+  margin: 0.6rem 0;
+}
+.tally-row.total {
+  font-size: 1.4rem;
+  font-weight: 800;
+  color: var(--gold);
+}

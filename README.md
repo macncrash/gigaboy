@@ -94,29 +94,44 @@ ammo and **power-up pickups** (energy drink, star, shield, magnet, double-tips).
 
 ```
 src/
-  main.js              entry + screen-flow state machine + global hotkeys
-  style.css            all UI / HUD styling (neon arcade theme)
+  main.js              bootstrap: styles, assets, Game, audio + UI bindings, screen flow
+  styles/              UI / HUD styling (base, screens, hud, touch, retro)
+  core/                EventBus + event catalogue, Time, Rng, Quality, math (damp)
   engine/              GENERIC, game-agnostic systems (the reusable core)
     Audio.js           Web Audio: buses, synth primitives, lookahead music scheduler
     Spawner.js         streams things ahead of the player and culls them behind
+    Particles.js       pooled instanced particles
+    dispose.js         ownership-aware disposal + uniqueMaterial
+  assets/              AssetLibrary: every model via assets.instance(name)
+  placeholders/        procedural stand-in models, registered by canonical name
   data/                this game's CONTENT (swap these to reskin/retune)
     levels.js          the campaign table
     vehicles.js        driver/vehicle stats
     upgrades.js        shop upgrade tree
     powerups.js        in-run power-up registry
-    profile.js         localStorage profile (rating, tips, name, upgrades)
+    profile.js         localStorage profile (rating, tips, name, upgrades, level, camera)
     leaderboard.js     localStorage top-10 board
+  world/               Street (ground, lots, scenery), Rider, layout constants
+  gameplay/            Session (rules + events), Throws, Hazards, Pickups, Trains
+    hazards/           one file per hazard (auto-registered)
+  render/              Renderer, Atmosphere, camera/ (iso + chase, C toggles)
+  fx/                  FxDirector: shake / particles from bus events
+  audio/               AudioEngine + bus bindings
   game/
-    Game.js            renderer, iso camera, session loop, scoring, damage
-    World.js           street, houses, hazards, pickups, projectiles, physics
+    Game.js            composition root + frame loop
+    features.js        feature flags
     Input.js           keyboard + mouse intents (reads TouchControls on mobile)
   ui/
+    flow.js            screen-flow state machine + global hotkeys
+    bindings.js        floating combat text from bus events
     Hud.js             in-game HUD + floating combat text
     TouchControls.js   on-screen multi-touch buttons for phones/tablets
     screens/           MainMenu, Loadout, Shop, Summary, Leaderboard
+scripts/               headless harness: shot.mjs, smoke.mjs, capture-screenshots.mjs
 docs/
   ROADMAP.md           where it's going + the engine-vs-content plan
   PRD.md               original product spec
+  overhaul/CONTRACTS.md  module seams for the 3D overhaul
   screenshots/         promo shots (regenerate with scripts/capture-screenshots.mjs)
 ```
 

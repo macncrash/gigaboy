@@ -15,13 +15,20 @@ export function Summary({ result, levelName, campaignComplete, rank, onNext, onU
       ? 'Shift Complete!'
       : 'Deactivated!';
 
+  // Why the shift ended (a failed shift reports its endReason).
+  const failText = {
+    time: `Out of time — ${result.delivered}/${result.target ?? '?'} delivered. Better luck next shift.`,
+    stars: 'Rating hit zero. Better luck next shift.',
+    fatal: `${result.endLabel ? `${result.endLabel}.` : 'Wrecked.'} Better luck next shift.`,
+  };
+  const failQuip = failText[result.endReason] || 'Better luck next shift.';
   // The running joke: after fees, you can clear less than zero.
   const negative = result.net < 0;
   const quip = negative
-    ? `You owe the apps $${Math.abs(result.net).toFixed(2)}. Gig economy, baby. 💸`
+    ? `You owe the apps $${Math.abs(result.net).toFixed(2)}. Gig economy, baby. 💸${result.success ? '' : `<br/>${failQuip}`}`
     : result.success
       ? ''
-      : 'Rating hit zero. Better luck next shift.';
+      : failQuip;
 
   const nextLabel = campaignComplete
     ? 'Play Again'

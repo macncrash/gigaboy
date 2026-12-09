@@ -8,6 +8,8 @@ const DEFAULT_PROFILE = {
   selectedVehicle: 'ebike',
   name: 'YOU', // leaderboard handle
   upgrades: { bags: 0, arm: 0, battery: 0 }, // owned upgrade levels
+  levelIndex: 0, // campaign position (0-based), advanced on a completed shift
+  camera: 'iso', // 'iso' | 'chase' (C toggles)
 };
 
 export function loadProfile() {

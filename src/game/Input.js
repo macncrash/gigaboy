@@ -1,5 +1,5 @@
 // Input intents from keyboard, mouse, and (on mobile) the on-screen
-// TouchControls. Exposes a steer axis, boost/brake flags, and an onThrow
+// TouchControls. Exposes a steer axis, boost/brake flags, and an onThrow()
 // callback the game reads each frame.
 //   A / D or ← / →  -> steer      Space -> throw
 //   ↑ / W           -> boost       ↓ / S -> brake
@@ -7,7 +7,7 @@
 export class Input {
   constructor(canvas) {
     this.canvas = canvas;
-    this.onThrow = null; // (dir|null) -> null means the standard directional throw
+    this.onThrow = null; // () -> the standard directional throw
     this.boost = false;
     this.brake = false;
     this.touch = null; // a TouchControls instance, set by main.js (mobile)
@@ -41,13 +41,14 @@ export class Input {
   }
 
   _onKeyDown(e) {
+    if (isTyping(e)) return;
     const k = e.key.toLowerCase();
     // Space throws on the leading edge only (ignore OS key-repeat).
     if (k === ' ' || e.code === 'Space') {
       e.preventDefault();
       if (!this._spaceDown) {
         this._spaceDown = true;
-        this.onThrow?.(null);
+        this.onThrow?.();
       }
       return;
     }
@@ -76,6 +77,14 @@ export class Input {
   // Desktop mouse click also throws, so the game is playable without the
   // keyboard. Touch input is handled entirely by the on-screen TouchControls.
   _pointerDown(e) {
-    if (e.pointerType === 'mouse') this.onThrow?.(null);
+    if (e.pointerType === 'mouse') this.onThrow?.();
   }
+}
+
+// True when a key event is aimed at a text field (so game keys stay out of it).
+export function isTyping(e) {
+  const t = e.target;
+  if (!t || t === window || t === document) return false;
+  const tag = t.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!t.isContentEditable;
 }

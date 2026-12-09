@@ -1,0 +1,216 @@
+/* In-game HUD: meters, timer, floats, toast, pause overlay, hints (split from the former src/style.css; rules unchanged). */
+
+/* ---------- HUD ---------- */
+.hud {
+  position: absolute;
+  inset: 0;
+  font-weight: 700;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+}
+.hud-tl {
+  position: absolute;
+  top: env(safe-area-inset-top, 12px);
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+.hud-tr {
+  position: absolute;
+  top: env(safe-area-inset-top, 12px);
+  right: 14px;
+  text-align: right;
+}
+.ammo {
+  font-size: 1.4rem;
+}
+.ammo.empty {
+  color: var(--danger);
+  animation: flash 0.5s steps(2) infinite;
+}
+@keyframes flash {
+  50% {
+    opacity: 0.3;
+  }
+}
+.stamina {
+  width: 130px;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.stamina::after {
+  content: '';
+  display: block;
+  height: 100%;
+  width: var(--pct, 100%);
+  background: var(--neon-green);
+  transition: width 0.1s linear;
+}
+.score {
+  font-size: 1.7rem;
+  color: var(--gold);
+}
+
+/* Active power-up chips (top-left, under the energy bar) */
+.powerups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+}
+.pu-chip {
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0.45rem;
+  padding: 0.25rem 0.5rem 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  width: 150px;
+  position: relative;
+  overflow: hidden;
+}
+.pu-chip i {
+  display: block;
+  height: 4px;
+  margin-top: 0.25rem;
+  border-radius: 2px;
+  background: var(--neon-cyan);
+  transition: width 0.1s linear;
+}
+
+.timer {
+  position: absolute;
+  top: env(safe-area-inset-top, 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+.timer.low {
+  color: var(--danger);
+  animation: flash 0.6s steps(2) infinite;
+}
+
+.knockdown {
+  display: none;
+  position: absolute;
+  top: 38%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  font-size: 2.2rem;
+  font-weight: 900;
+  color: var(--danger);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+}
+.knockdown span {
+  font-size: 1rem;
+  font-weight: 600;
+  opacity: 0.8;
+}
+.stars {
+  font-size: 1.4rem;
+  letter-spacing: 2px;
+}
+.combo {
+  display: none;
+  font-size: 1rem;
+  font-weight: 800;
+  color: #ff8a3d;
+  text-shadow: 0 0 8px rgba(255, 138, 61, 0.6);
+}
+
+/* Floating combat text */
+.float-text {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-weight: 800;
+  font-size: 1.2rem;
+  pointer-events: none;
+  animation: floatUp 1s ease-out forwards;
+}
+.float-text.tip {
+  color: var(--gold);
+}
+.float-text.penalty {
+  color: var(--danger);
+}
+@keyframes floatUp {
+  to {
+    transform: translate(-50%, -160%);
+    opacity: 0;
+  }
+}
+
+/* Transient toast for music/volume changes */
+.toast {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 0.5rem 1.1rem;
+  border-radius: 0.6rem;
+  font-weight: 700;
+  font-size: 0.95rem;
+  opacity: 0;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Pause overlay */
+.pause-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(7, 11, 20, 0.72);
+  pointer-events: auto;
+  backdrop-filter: blur(2px);
+  z-index: 60; /* above the on-screen touch controls (z-index 50) */
+}
+.pause-card {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  align-items: center;
+}
+.pause-card h2 {
+  font-size: 2.4rem;
+  color: var(--neon-green);
+  text-shadow: 0 0 16px rgba(57, 255, 20, 0.5);
+}
+.pause-card p {
+  opacity: 0.7;
+  font-size: 0.9rem;
+}
+
+/* Touch control hint zones (visual only on desktop) */
+.touch-hint {
+  position: absolute;
+  bottom: 18px;
+  font-size: 0.75rem;
+  opacity: 0.4;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+}
+.touch-hint.left {
+  left: 18px;
+}
+.touch-hint.right {
+  right: 18px;
+}
+/* On touch devices the on-screen controls replace the keyboard hints. */
+.is-touch .touch-hint {
+  display: none;
+}

@@ -1,0 +1,49 @@
+/* Base: palette variables, reset, canvas + UI root (split from the former src/style.css; rules unchanged). */
+
+:root {
+  --neon-green: #39ff14;
+  --neon-cyan: #00e5ff;
+  --neon-pink: #ff3df0;
+  --bg-dark: #0b0f1a;
+  --panel: rgba(14, 20, 36, 0.92);
+  --danger: #ff4d4d;
+  --gold: #ffd23f;
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg-dark);
+  color: #fff;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#game-canvas {
+  position: fixed;
+  inset: 0;
+  display: block;
+}
+
+#ui-root {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Anything the player can interact with re-enables pointer events. */
+#ui-root button,
+#ui-root .interactive {
+  pointer-events: auto;
+}
