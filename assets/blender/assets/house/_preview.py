@@ -82,11 +82,15 @@ def import_glb(name, x, y, rz):
     before = set(bpy.data.objects)
     bpy.ops.import_scene.gltf(filepath=path)
     new = [o for o in bpy.data.objects if o not in before]
+    root = bpy.data.objects.new(f'ctx_{name}', None)
+    bpy.context.scene.collection.objects.link(root)
+    root.location = (x, y, 0)
+    root.rotation_euler = (0, 0, math.radians(rz))
     for o in new:
         if o.parent is None:
-            o.location = (x, y, 0)
-            o.rotation_mode = 'XYZ'
-            o.rotation_euler = (0, 0, math.radians(rz))
+            mw = o.matrix_world.copy()
+            o.parent = root
+            o.matrix_world = root.matrix_world @ mw
         if o.name.startswith('lod1'):
             o.hide_render = True
 

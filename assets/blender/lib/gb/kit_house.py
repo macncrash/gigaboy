@@ -603,6 +603,9 @@ def porch(name, x0, x1, y_front, y_wall, deck_z=0.34, step_x=None, step_w=1.5, c
     risers down to the ground in front of y_front centred at step_x, and a
     roof: 'gable' (front-gabled, with brackets), 'shed', 'hip' or None.
 
+    With columns=3 the middle column sits at the porch centre: put the steps
+    between two columns (step_x), not under one.
+
     Returns (parts, info) where info has 'mat' (doormat top centre),
     'karen' (a free spot on the deck) and 'columns' (x list)."""
     step_x = (x0 + x1) / 2 if step_x is None else step_x
@@ -723,8 +726,9 @@ def stoop(name, at, face, w=1.4, d=1.0, h=0.34, rail=True, mc=TRIM, lod=0):
 def dormer(name, at, face, w=1.6, h=1.1, depth=1.6, pitch=0.6, roof_mc=ROOF, mc=TRIM, siding=SIDING,
            win=(1.0, 0.7), lod=0):
     """Front-gabled dormer. `at` = point at the centre of the dormer front
-    wall at the height where it leaves the main roof; `face` = the way it
-    looks. The body runs `depth` back into the roof (bury it)."""
+    wall at the height where it leaves the main roof (compute it from the
+    roof's eave/ridge); `face` = the way it looks. The body runs `depth` back
+    into the roof (bury it). Pass the main roof's material as roof_mc."""
     F = frame(at, face)
     ang = FACES[face] if isinstance(face, str) else face
     p = [box(f'{name}_body', (w, depth, h), (0, depth / 2, h / 2), F, siding, bevel=0 if lod else 0.015, open=('-z',))]
