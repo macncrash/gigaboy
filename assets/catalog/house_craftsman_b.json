@@ -2,9 +2,9 @@
   "name": "house_craftsman_b",
   "kind": "static",
   "size": [
-    10,
-    5.8,
-    10.5
+    10.7,
+    6.86,
+    11.43
   ],
   "tris": {
     "lod0": 6000,
@@ -22,7 +22,8 @@
     "window": null,
     "mailbox": null,
     "porchlight": null,
-    "karen": null
+    "karen": null,
+    "driveway": null
   },
   "paint": {
     "A": "siding.butter",

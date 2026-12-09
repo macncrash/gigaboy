@@ -2,9 +2,9 @@
   "name": "far_house_a",
   "kind": "static",
   "size": [
-    8,
-    6,
-    8
+    8.9,
+    5.8,
+    8.45
   ],
   "tris": {
     "lod0": 250
