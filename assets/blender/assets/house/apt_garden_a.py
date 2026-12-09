@@ -165,6 +165,9 @@ def building(lod, rng=None):
     for i, x in enumerate((-0.6, 15.6)):
         P += A.door(f'bdoor{i}', (x, YB, G), 'back', w=1.6, h=2.1, color='metal.aluminium', leaves=2, lod=lod)
         P.append(A.box(f'bpatio{i}', (3.2, 2.0, 0.1), (x, YB + 1.0, 0.05), mc=A.STONE_L, open=('-z', '-y')))
+    # chimney stacks on the ridge at the unit party walls
+    for i, x in enumerate((0.25, 14.75)):
+        P += A.flue(f'flue{i}', x, 6.4, RIDGE - 0.6, w=0.9, d=0.7, h=1.6, mc=BUFF, lod=lod)
     # roof vents
     for i, (x, y) in enumerate(((0.5, 5.0), (14.5, 5.2))):
         P += A.vent(f'vent{i}', (x, y, RIDGE - 0.3), r=0.14, h=0.5, lod=lod)
