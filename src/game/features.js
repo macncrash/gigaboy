@@ -2,6 +2,6 @@
 // defaults to off until it's reviewed. Debug/harness builds may flip them at
 // runtime (window.__game.features).
 export const features = {
-  particles: false, // dust puffs on hazard hits (engine/Particles)
-  chaseDefault: true, // default camera = chase instead of iso (R3: on; portrait phones always chase)
+  particles: true, // particle juice (engine/Particles via fx/FxDirector)
+  chaseDefault: true, // default camera = chase instead of iso (portrait phones always chase)
 };

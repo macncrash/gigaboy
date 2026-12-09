@@ -1,6 +1,7 @@
 // Session: the rules of a shift — money, stars, combo, ammo, energy,
 // power-ups and end conditions (with an endReason). Gameplay systems call in;
 // Session emits bus events that FX / audio / UI react to.
+import * as THREE from 'three';
 import { POWERUPS } from '../data/powerups.js';
 import { EV } from '../core/events.js';
 
@@ -8,6 +9,20 @@ export const KNOCKDOWN_TIME = 1.6; // seconds stunned after a wipeout
 export const MISS_PENALTY = 5; // cash docked for letting an order slip past
 export const WINDOW_PENALTY = 15;
 const DEFAULT_DAMAGE = { stars: 0.5, cost: 6 };
+
+// Risk rewards. They pay cash and energy, never stars, except the combo
+// milestone below, which gives back half a star — a clean streak can undo one
+// scrape, but nothing can be farmed past five.
+export const COMBO_STEP = 0.15; // tip multiplier added per consecutive flawless delivery
+export const COMBO_CAP = 2.5;
+export const COMBO_STAR_EVERY = 5; // every 5th in a streak restores half a star
+export const BULLSEYE_QUALITY = 0.85; // delivery.quality at or above this = bullseye
+export const BULLSEYE_TIP = 3;
+export const NEAR_MISS_CASH = 2; // × streak (≤ 4) × Double Tips
+export const NEAR_MISS_WINDOW = 4; // seconds: near misses closer together than this chain
+export const NEAR_MISS_ENERGY = 0.12;
+const TIMER_MARKS = [30, 10, 5, 4, 3, 2, 1];
+const _next = new THREE.Vector3();
 
 export class Session {
   constructor(bus) {
@@ -17,8 +32,13 @@ export class Session {
     this.s = null;
   }
 
-  begin({ vehicle, shift, boostDrain, rider }) {
+  begin({ vehicle, shift, boostDrain, rider, street = null }) {
     this.rider = rider;
+    this.street = street ?? this.street ?? null; // optional: the HUD's next-house indicator reads it
+    this.level = shift;
+    this.boosting = false;
+    this._timerMark = 0;
+    this._lastNear = -1e9;
     this.target = shift.target;
     this.timeLimit = shift.timeLimit ?? null;
     this.boostDrain = boostDrain;
@@ -40,8 +60,14 @@ export class Session {
       combo: 0, // consecutive flawless deliveries
       bestCombo: 0,
       powerups: {}, // id -> seconds remaining
+      clock: 0, // seconds of riding this shift (excludes knockdowns and pauses)
+      nearMisses: 0,
+      nearStreak: 0,
+      bullseyes: 0,
+      starsRegained: 0,
     };
     this.active = true;
+    this.bus.emit(EV.SESSION_BEGIN, { session: this, rider, street: this.street, level: shift });
   }
 
   get powerups() {
@@ -56,6 +82,7 @@ export class Session {
 
   // Tick down active power-ups; announce when one wears off.
   tickPowerups(dt) {
+    this.s.clock += dt;
     const pu = this.s.powerups;
     for (const id in pu) {
       pu[id] -= dt;
@@ -75,6 +102,10 @@ export class Session {
     s.stamina = boosting ? Math.max(0, s.stamina - dt * this.boostDrain) : Math.min(1, s.stamina + dt * 0.16);
     // Energy Drink: unlimited boost — keep the meter pinned full while active.
     if (energyActive) s.stamina = 1;
+    if (boosting !== this.boosting) {
+      this.boosting = boosting;
+      this.bus.emit(boosting ? EV.BOOST_START : EV.BOOST_END, {});
+    }
     return boosting;
   }
 
@@ -91,6 +122,11 @@ export class Session {
   tickTime(dt) {
     if (this.timeLimit == null) return false;
     this.s.time += dt;
+    const left = this.timeLimit - this.s.time;
+    while (this._timerMark < TIMER_MARKS.length && left <= TIMER_MARKS[this._timerMark]) {
+      const mark = TIMER_MARKS[this._timerMark++];
+      if (left > 0 && left > mark - 1) this.bus.emit(EV.TIMER_WARN, { left: mark, limit: this.timeLimit });
+    }
     if (this.s.time >= this.timeLimit) {
       this.end(false, 'time');
       return true;
@@ -108,7 +144,9 @@ export class Session {
     this.s.ammo--;
   }
 
-  delivery(result, at, lot) {
+  // `extra.quality` (0..1, optional, from Throws): how close to the centre of
+  // the mat it landed. A bullseye pays a small extra tip.
+  delivery(result, at, lot, extra = null) {
     const s = this.s;
     if (result === 'perfect' || result === 'bonus') {
       s.delivered++;
@@ -117,17 +155,37 @@ export class Session {
       s.bestCombo = Math.max(s.bestCombo, s.combo);
       const bonus = result === 'bonus';
       const cashMult = s.powerups.cash > 0 ? 2 : 1; // Double Tips power-up
-      // Combo bonus: +15% per consecutive flawless delivery, capped at 2.5x.
-      const comboMult = Math.min(1 + (s.combo - 1) * 0.15, 2.5);
-      const tip = (bonus ? 12 : 5) * cashMult * comboMult;
+      const comboMult = comboMultiplier(s.combo);
+      const quality = Number.isFinite(extra?.quality) ? extra.quality : null;
+      const bullseye = quality != null && quality >= BULLSEYE_QUALITY;
+      if (bullseye) s.bullseyes++;
+      const tip = ((bonus ? 12 : 5) + (bullseye ? BULLSEYE_TIP : 0)) * cashMult * comboMult;
       const base = 3 * cashMult;
       s.tips += tip;
       s.basePay += base;
       s.score += base + tip;
-      this.bus.emit(EV.DELIVERY, { result, at, lotId: lot?.id ?? null, base, tip, total: base + tip, combo: s.combo, cashMult });
-      if (s.combo >= 2) this.bus.emit(EV.COMBO, { combo: s.combo });
+      this.bus.emit(EV.DELIVERY, {
+        result,
+        at,
+        lotId: lot?.id ?? null,
+        base,
+        tip,
+        total: base + tip,
+        combo: s.combo,
+        comboMult,
+        cashMult,
+        quality,
+        bullseye,
+      });
+      if (s.combo >= 2) this.bus.emit(EV.COMBO, { combo: s.combo, mult: comboMult });
+      if (s.combo % COMBO_STAR_EVERY === 0 && s.stars < 5) {
+        const amount = Math.min(0.5, 5 - s.stars);
+        s.stars += amount;
+        s.starsRegained += amount;
+        this.bus.emit(EV.STAR_GAIN, { amount, stars: s.stars });
+      }
     } else if (result === 'window') {
-      s.combo = 0; // broke the streak
+      this._breakCombo(); // broke the streak
       s.penalties += WINDOW_PENALTY;
       s.score = Math.max(0, s.score - WINDOW_PENALTY);
       this.loseStar(1);
@@ -137,7 +195,7 @@ export class Session {
 
   orderMissed(lot) {
     const s = this.s;
-    s.combo = 0; // a slipped order breaks the streak
+    this._breakCombo(); // a slipped order breaks the streak
     s.missed++;
     s.penalties += MISS_PENALTY;
     s.score = Math.max(0, s.score - MISS_PENALTY);
@@ -167,13 +225,13 @@ export class Session {
       this.bus.emit(EV.HAZARD_HIT, { ...base, outcome: 'blocked' });
       return 'blocked';
     }
-    s.combo = 0; // taking a hit breaks the flawless streak
+    this._breakCombo(); // taking a hit breaks the flawless streak
     s.penalties += d.cost;
     s.score = Math.max(0, s.score - d.cost);
     s.stamina = Math.max(0, s.stamina - 0.3); // taking damage saps your energy
     if (d.fatal) {
       s.stars = 0;
-      this.bus.emit(EV.HAZARD_HIT, { ...base, outcome: 'fatal', cost: d.cost, text: `${d.label} -$${d.cost}` });
+      this.bus.emit(EV.HAZARD_HIT, { ...base, outcome: 'fatal', cost: d.cost, text: `${d.label || def.label || 'HIT'} -$${d.cost}` });
       this.end(false, 'fatal', d.label);
       return 'fatal';
     }
@@ -181,7 +239,7 @@ export class Session {
       // Knocked off the bike: lose a star + cash, energy wiped, then a brief
       // stun before remounting. A fatal star loss ends the shift instead.
       s.stamina = 0;
-      this.bus.emit(EV.HAZARD_HIT, { ...base, outcome: 'knockdown', cost: d.cost, text: `${d.label} -$${d.cost}` });
+      this.bus.emit(EV.HAZARD_HIT, { ...base, outcome: 'knockdown', cost: d.cost, text: `${d.label || def.label || 'HIT'} -$${d.cost}` });
       this.loseStar(d.stars);
       if (!this.active) return 'knockdown';
       this.rider?.knockdown(KNOCKDOWN_TIME);
@@ -196,6 +254,30 @@ export class Session {
     });
     this.loseStar(d.stars);
     return 'damage';
+  }
+
+  // A hazard slipped past within a small margin (R5 decides the margin and
+  // calls this once per hazard). Chained near misses pay more; the energy
+  // top-up makes threading traffic a way to earn boosts.
+  nearMiss(kind, at = null, gap = null) {
+    if (!this.active || this.rider?.down) return 0;
+    const s = this.s;
+    const id = typeof kind === 'string' ? kind : (kind?.id ?? 'hazard');
+    s.nearStreak = s.clock - this._lastNear < NEAR_MISS_WINDOW ? s.nearStreak + 1 : 1;
+    this._lastNear = s.clock;
+    s.nearMisses++;
+    const reward = NEAR_MISS_CASH * Math.min(s.nearStreak, 4) * (s.powerups.cash > 0 ? 2 : 1);
+    s.tips += reward;
+    s.score += reward;
+    s.stamina = Math.min(1, s.stamina + NEAR_MISS_ENERGY);
+    this.bus.emit(EV.HAZARD_NEAR_MISS, { kind: id, at, gap, reward, streak: s.nearStreak });
+    return reward;
+  }
+
+  _breakCombo() {
+    const s = this.s;
+    if (s.combo >= 2) this.bus.emit(EV.COMBO_BREAK, { combo: s.combo });
+    s.combo = 0;
   }
 
   crate(at) {
@@ -223,7 +305,11 @@ export class Session {
     this.active = false;
     this.endReason = reason;
     this.endLabel = label;
-    this.bus.emit(EV.SHIFT_END, { success, reason, result: this.result(success) });
+    if (this.boosting) {
+      this.boosting = false;
+      this.bus.emit(EV.BOOST_END, {});
+    }
+    this.bus.emit(EV.SHIFT_END, { success, reason, endReason: reason, endLabel: label, result: this.result(success) });
   }
 
   result(success) {
@@ -240,9 +326,39 @@ export class Session {
     };
   }
 
+  // The next deliverable lot ahead of the rider (not used, not missed), or null.
+  nextLot() {
+    const lots = this.street?.lots;
+    const p = this.rider?.position;
+    if (!lots || !p) return null;
+    let best = null;
+    for (const lot of lots) {
+      if (!lot.deliverable || lot.used || lot.missed || !lot.porch) continue;
+      if (lot.porch.z > p.z + 2) continue; // already level with or behind the rider
+      if (!best || lot.porch.z > best.porch.z) best = lot;
+    }
+    return best;
+  }
+
   hudState() {
     const s = this.s;
+    const lot = this.nextLot();
+    let next = null;
+    if (lot) {
+      _next.copy(lot.porch);
+      next = { pos: _next, side: lot.side, dist: Math.max(0, this.rider.position.z - lot.porch.z), id: lot.id };
+    }
     return {
+      next,
+      maxAmmo: s.maxAmmo,
+      boosting: !!this.boosting,
+      comboMult: comboMultiplier(Math.max(1, s.combo)),
+      timeLimit: this.timeLimit,
+      deliverSide: this.level?.deliverSide ?? null,
+      invertSteer: !!this.level?.invertSteer,
+      clock: s.clock,
+      nearStreak: s.nearStreak,
+      reload: Number.isFinite(s.reload) ? s.reload : null, // 0..1 if a reload mechanic lands (R4)
       ammo: s.ammo,
       stamina: s.stamina,
       score: s.score,
@@ -270,5 +386,11 @@ export class Session {
   dispose() {
     this.active = false;
     this.rider = null;
+    this.street = null;
   }
+}
+
+/** Tip multiplier for a streak of `combo` flawless deliveries (+15% each, capped at 2.5×). */
+export function comboMultiplier(combo) {
+  return Math.min(1 + (Math.max(1, combo) - 1) * COMBO_STEP, COMBO_CAP);
 }

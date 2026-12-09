@@ -37,7 +37,7 @@ export const LEVELS = [
   },
   {
     name: 'Level 4 — Karen Country Club',
-    preset: 'noon',
+    preset: 'overcast_rain',
     item: 'Kombucha Cases',
     target: 30,
     speedScale: 1.2,
@@ -59,7 +59,7 @@ export const LEVELS = [
   },
   {
     name: 'Level 6 — Bizarro Boulevard',
-    preset: 'sunset',
+    preset: 'bizarro_dusk',
     item: 'Mirror-World Meals',
     target: 30,
     speedScale: 1.1,

@@ -52,7 +52,7 @@ export class Game {
     this.hazards = new Hazards(this.ctx, this.session);
     this.pickups = new Pickups(deps, this.session);
     this.trains = new Trains(deps, this.session);
-    this.fx = new FxDirector(bus, { canvas, particles: new Particles(root, { quality: this.quality.particles }) });
+    this.fx = new FxDirector(bus, { canvas, particles: new Particles(root, { quality: this.quality.particles }), time: this.time, cameras: this.cameras });
 
     this.street.onMissed = (lot) => this.session.orderMissed(lot);
     bus.on(EV.THROW, (e) => this.rider.playThrow(e.side));
@@ -95,7 +95,7 @@ export class Game {
 
     this.reset();
     this.atmosphere.apply(shift.preset);
-    this.session.begin({ vehicle: this.vehicle, shift, boostDrain: 0.5 * bonus.drainMult, rider: this.rider });
+    this.session.begin({ vehicle: this.vehicle, shift, boostDrain: 0.5 * bonus.drainMult, rider: this.rider, street: this.street });
     this.street.build(shift);
     this.rider.build(this.vehicle, shift.speedScale ?? 1);
     this.rider.setHeadlight(this.atmosphere.emit > 0.5);

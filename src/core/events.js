@@ -30,6 +30,37 @@ export const EV = {
   COMBO: 'combo',
   /** { mode: 'iso'|'chase' } */
   CAMERA_MODE: 'camera:mode',
+
+  // ---- wave 1 (R6). Every listener tolerates missing optional fields. ----
+  /** { session, rider, street?, level } — Session.begin: live, read-only references for presentation
+   *  systems that need continuous state (rider speed, boost, the next lot). Never mutate them. */
+  SESSION_BEGIN: 'session:begin',
+  /** {} — Session.tickStamina: the rider started boosting. */
+  BOOST_START: 'boost:start',
+  /** {} — Session.tickStamina: boost released or out of energy. */
+  BOOST_END: 'boost:end',
+  /** { left, limit } — Session.tickTime: seconds left crossed 30, 10, 5, 4, 3, 2 or 1. */
+  TIMER_WARN: 'timer:warn',
+  /** { combo } — Session: a streak of 2 or more ended (miss, window, hit). */
+  COMBO_BREAK: 'combo:break',
+  /** { amount, stars } — Session: a combo milestone gave back part of a star. */
+  STAR_GAIN: 'star:gain',
+  /** { kind, at?, side?, lead? } — R5: a hazard announces itself (`lead` = seconds until it matters). */
+  HAZARD_TELEGRAPH: 'hazard:telegraph',
+  /** { kind, at?, gap?, reward?, streak? } — Session.nearMiss(kind, at, gap), called by R5 when the
+   *  rider slips past a hazard within a small margin; `reward` is the cash it paid. */
+  HAZARD_NEAR_MISS: 'hazard:nearMiss',
+  /** { railZ, down } — R5: crossing gates start to drop (down: true) / lift again (down: false). */
+  TRAIN_GATES: 'train:gates',
+  /** { railZ, at? } — R5: the train reaches the crossing. */
+  TRAIN_PASS: 'train:pass',
 };
+
+// Richer optional payload fields wave-1 emitters may add to the events above
+// (R6 listeners read them when present, never require them):
+//   delivery     quality?: 0..1 (1 = dead centre of the mat), bullseye?: bool (Session sets it)
+//   miss         reason?: 'short'|'long'|'wide', nearestLot?
+//   pickup       burst?: bool, color?
+//   shift:end    endReason, endLabel (top level as well as in `result`)
 
 export const EVENT_NAMES = Object.values(EV);
