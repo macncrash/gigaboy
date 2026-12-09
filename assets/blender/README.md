@@ -93,3 +93,16 @@ test character, apply the pose, render — see `gb.preview`.
 - Principled inputs: `'Emission Color'`, `'Specular IOR Level'`, `'Transmission Weight'`.
 - Avoid `bpy.ops`; where unavoidable wrap in `bpy.context.temp_override(...)`.
 - Python 3.13, numpy available. No `random` — use `ctx.rng`.
+
+## Pivot nodes must be empties
+
+The optimiser's quantisation step moves the mesh of any mesh node that has
+children into a new unnamed child node, which then fails the node-name check.
+So every moving pivot that has children (`steer_pivot`, `crank`, a `pedal_*`
+carrying an anchor, a `boom_pivot` with lamps) must be an **empty** with named
+mesh children — see `gb.kit_vehicle.pivot_node`. Leaf pivots (`wheel_*`, `flag`,
+`lid`) can be the mesh itself.
+
+`gb.anchor(..., parent=node)` and `gb.mesh.join(...)` both take world-space
+input and leave clean local axes: an anchor is placed through the parent's full
+transform, and a joined node has its rotation/scale baked into the mesh.

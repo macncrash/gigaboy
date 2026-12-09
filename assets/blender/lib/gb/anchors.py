@@ -1,6 +1,6 @@
 """Gameplay anchors and colliders, exported as empty nodes."""
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 import gb
 
 
@@ -10,8 +10,11 @@ def _empty(name, loc, parent=None):
     e.empty_display_size = 0.2
     bpy.context.scene.collection.objects.link(e)
     if parent is not None:
+        # `loc` is in world space: convert through the parent's full, current
+        # transform (rotation included; freshly made parents need an update).
+        bpy.context.view_layer.update()
         e.parent = parent
-        e.location = Vector(loc) - parent.matrix_world.translation
+        e.matrix_basis = parent.matrix_world.inverted() @ Matrix.Translation(Vector(loc))
     else:
         e.location = loc
     gb.ctx().add(e)

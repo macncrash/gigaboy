@@ -170,6 +170,13 @@ def join(objs, name, parent=None):
         bpy.data.meshes.remove(me)
     out.name = name
     out.data.name = name
+    # The joined node keeps the first part's transform; bake its rotation and
+    # scale into the mesh so pivots (wheels, cranks, lids) spin on clean axes.
+    loc, rot, scale = out.matrix_basis.decompose()
+    rs = rot.to_matrix().to_4x4() @ Matrix.Diagonal(scale).to_4x4()
+    if not rs.is_identity if hasattr(rs, 'is_identity') else rs != Matrix.Identity(4):
+        out.data.transform(rs)
+        out.matrix_basis = Matrix.Translation(loc)
     if parent is not None:
         out.parent = parent
     attr = out.data.color_attributes.get(COL)
