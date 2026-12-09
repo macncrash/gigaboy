@@ -48,13 +48,21 @@ npm run bundle     # -> gigaboy.html  (drag into any browser, or any static host
 
 Fully playable on the keyboard alone — no mouse required.
 
-| Action | Keyboard | Mobile |
+| Action | Keyboard | Touch (on-screen buttons) |
 | --- | --- | --- |
-| Steer | `A` / `D` or `←` / `→` | left-thumb drag |
-| Throw | `Space` | right-thumb tap/swipe |
-| Boost | `↑` / `W` | drag thumb up-left |
-| Brake | `↓` / `S` | — |
-| Music track / Volume / Pause / Mute | `Tab` / `+` `-` / `⌘P` / `M` | — |
+| Steer | `A` / `D` or `←` / `→` | `‹` `›` (bottom-left) |
+| Throw | `Space` | `THROW` (bottom-right) |
+| Boost | `↑` / `W` | `BOOST` (hold) |
+| Brake | `↓` / `S` | `BRAKE` (hold) |
+| Pause | `⌘P` / `Ctrl+P` | `❚❚` (top-centre) |
+| Music track / Volume / Mute | `Tab` / `+` `-` / `M` | — |
+
+On phones and tablets the game shows its own multi-touch buttons, so you can
+steer with one thumb and throw with the other:
+
+<p align="center">
+  <img src="docs/screenshots/mobile.png" width="70%" alt="Touch controls on a phone" />
+</p>
 
 Throwing is **Paperboy-style**: your delivery arcs out toward the houses on a
 fixed trajectory, and a **marker ring** shows exactly where it'll land. Steer to
@@ -101,9 +109,10 @@ src/
   game/
     Game.js            renderer, iso camera, session loop, scoring, damage
     World.js           street, houses, hazards, pickups, projectiles, physics
-    Input.js           keyboard + dual-thumb touch
+    Input.js           keyboard + mouse intents (reads TouchControls on mobile)
   ui/
     Hud.js             in-game HUD + floating combat text
+    TouchControls.js   on-screen multi-touch buttons for phones/tablets
     screens/           MainMenu, Loadout, Shop, Summary, Leaderboard
 docs/
   ROADMAP.md           where it's going + the engine-vs-content plan

@@ -6,6 +6,7 @@ import { Loadout } from './ui/screens/Loadout.js';
 import { Summary } from './ui/screens/Summary.js';
 import { Shop } from './ui/screens/Shop.js';
 import { Leaderboard } from './ui/screens/Leaderboard.js';
+import { TouchControls } from './ui/TouchControls.js';
 import { submitScore } from './data/leaderboard.js';
 import { loadProfile, saveProfile } from './data/profile.js';
 import { UPGRADES, upgradeCost } from './data/upgrades.js';
@@ -21,6 +22,18 @@ const audio = new AudioEngine();
 game.audio = audio;
 if (import.meta.env.DEV) window.__game = game; // dev-only debug handle
 let profile = loadProfile();
+
+// On-screen touch controls (mobile). Shown only on touch devices; the game
+// reads their state through Input. Keyboard/mouse still work everywhere.
+const isTouch =
+  (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) ||
+  navigator.maxTouchPoints > 0 ||
+  'ontouchstart' in window;
+const touch = new TouchControls(uiRoot);
+game.input.touch = touch;
+touch.onThrow = () => game.input.onThrow?.(null);
+touch.onPause = () => setPaused(!game.paused);
+document.getElementById('app').classList.toggle('is-touch', isTouch);
 
 // --- transient toast (top-center) ---
 let toastEl = null;
@@ -193,6 +206,7 @@ function toLoadout() {
 function startShift(vehicleId) {
   show(null); // clear menu; canvas + HUD take over
   hud.mount();
+  if (isTouch) touch.mount();
   audio.init(); // this call chain originates from a click (autoplay-safe)
   audio.startMusic();
   if (currentLevel().invertSteer) setTimeout(() => toast('⟲ CONTROLS MIRRORED!'), 400);
@@ -224,6 +238,7 @@ function startShift(vehicleId) {
       if (result.success && !isLast) levelIndex++;
       saveProfile(profile);
       hud.unmount();
+      touch.unmount();
       showSummary(result, rank, result.success && isLast);
     },
   });
