@@ -1,7 +1,7 @@
 {
   "name": "anim_rider_moped",
   "kind": "animlib",
-  "maxKb": 60,
+  "maxKb": 100,
   "clips": [
     "rest",
     "ride_idle",
