@@ -313,6 +313,52 @@ courier turned π. `rider.playThrow(side)` plays the throw one-shot (Game calls
 it on the `throw` event); `rider.setHeadlight(on)`; pedal cadence, crank, boost
 tuck, coast and the steer poses are driven in `Rider._animate`.
 
+## Added in wave 1, step 1 (cameras, atmosphere, feedback)
+
+**Cameras (R3).** Chase is the default (`features.chaseDefault`); the player's
+own choice is stored as `profile.cameraPick`. `CameraDirector` additions:
+`watch({ street, throws })`, `set(mode, { instant })`, `blending`,
+`static preferredMode()`. `fx.cameraOffset` (Vector3) and `fx.trauma` (0..1)
+shake the chase camera.
+
+**Occlusion cut-outs (R3, `render/camera/Occlusion.js`).** A global shader hook
+dithers away scenery standing between the camera and up to four kept-clear
+boxes (rider, aim marker, the next two deliverable porches). Only objects whose
+**origin is beyond the kerb (|x| ≥ 4.05)** can be cut; nothing below 1.35 m and
+no ground. It works per vertex shader, so batched and instanced scenery is cut
+too — but a batch whose origin is at x = 0 would never be cut, and one whose
+origin is beyond the kerb is cut as a whole candidate. Keep tall things out of
+the line between the chase camera and a deliverable porch rather than relying
+on the cut-out: a tree trunk cut in half looks broken.
+
+**Fog and sky (R1).** three's fog shader chunks are replaced globally
+(`render/atmosphere/fogChunks.js`: height fog, sun-tinted haze, cloud shadows)
+and then appended to by the occlusion hook — never assign `ShaderChunk.fog_*`
+yourself. Custom `ShaderMaterial`s must include the standard fog chunks and set
+`fog: true` to match the world. Presets: `PRESET_NAMES` = `golden_morning`,
+`noon`, `sunset`, `overcast_rain`, `night`, `bizarro_dusk`; levels use them in
+that order (L1 … L6). A backdrop ring at 176–205 m follows the camera, so the
+chase far plane is 220 m on every quality tier. `atmosphere.emit` (0..1) says
+how strongly lamps and windows should glow.
+
+**Quality (R3).** `quality.onChange(fn) -> off`; tiers can step down at
+runtime. Read `quality.tier` / `quality.particles` etc. when used, not once.
+
+**Feedback (R6).** Presentation is driven by bus events only:
+- `Session.delivery(..., { quality })` — pass 0..1 for how centred the landing
+  was; ≥ 0.85 is a bullseye. `MISS` may carry `reason: 'short'|'long'|'wide'`.
+- `session.nearMiss(kind, at, gap)` — call when the rider slips past a hazard;
+  it pays and emits `hazard:nearMiss`.
+- Emit `hazard:telegraph { kind, at?, side?, lead? }`, `train:gates
+  { railZ, down }`, `train:pass { railZ }`; sounds, HUD warnings and particles
+  already listen. See `src/core/events.js` for every payload.
+- The HUD draws a chip over the next deliverable porch (and an edge arrow when
+  it is off-screen), toasts under the top bar, cash pops at the porch. Don't
+  duplicate those in 3D; do add what only the world can show (arc, landing
+  ring, the item itself).
+- `Particles` (`engine/Particles.js`) is one pooled instanced system owned by
+  `FxDirector`; gameplay never spawns particles directly.
+
 ## Systems lifecycle
 
 Every system has `reset()` (return to a clean state, disposing per-instance
