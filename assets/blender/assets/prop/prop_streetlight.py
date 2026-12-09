@@ -7,8 +7,8 @@ refractor bowl (M_Emit) hangs under it so it reads from the side and from
 above at night. `anchor_glow_lamp` sits at the bottom of the bowl
 (`anchor_lamp` duplicates it for the old placeholder contract).
 
-Turn it so -Y points at the road centre: on the +X kerb rotate +90 deg about
-the vertical, on the -X kerb -90 deg (three.js rotation.y).
+In three.js the arm points along +Z; to reach over the road from a kerb at
+x = side * 4.6 use rotation.y = -side * PI / 2 (the +X kerb gets -PI/2).
 """
 import os
 import sys
