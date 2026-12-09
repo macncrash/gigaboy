@@ -1,0 +1,23 @@
+{
+  "ink": "#2B2233",
+  "asphalt": { "base": "#4A4A55", "patch": "#3E3E48", "gutter": "#43434D", "line_yellow": "#E8C15A", "line_white": "#EDE6D6" },
+  "concrete": { "sidewalk": "#C9C2B4", "curb": "#B8B0A2", "driveway": "#BDB5A6", "foundation": "#9C9488" },
+  "grass": { "lawn": "#6FA34A", "shade": "#5C8F3E", "strip": "#78A84E", "dry": "#A3B25A" },
+  "foliage": { "oak": "#4F8A3C", "maple": "#3F7A3A", "lime": "#6E9E3E", "hedge": "#3E6E34", "pine": "#2F5E3B", "autumn_a": "#D98C3A", "autumn_b": "#C2563A", "bark": "#6B4A35", "mulch": "#6A4632" },
+  "siding": { "sage": "#9DB38A", "butter": "#EBD58E", "sky": "#8FB8D4", "coral": "#E39A7E", "lavender": "#B7A6CF", "mint": "#A8D5BF", "cream": "#F0E4C8", "barn": "#B5574B", "teal": "#5E9C9A", "mustard": "#D9A84E" },
+  "trim": { "white": "#F4EFE6", "cream": "#EFE3C8", "forest": "#3F5B4A", "navy": "#34465E" },
+  "roof": { "charcoal": "#4B4A57", "slate": "#4E5A73", "terracotta": "#B9654A", "brown": "#6B4E44", "moss": "#556B5A" },
+  "door": { "red": "#C2453D", "teal": "#2F7F86", "yellow": "#E2B23E", "navy": "#2F3E66" },
+  "masonry": { "brick": "#A65A45", "chimney": "#8E4E3C" },
+  "wood": { "natural": "#B8875A", "deck": "#A87C55", "fence": "#F2EDE3" },
+  "glass": { "day": "#9CC7DA", "lit": "#FFC870", "dark": "#3A4A5E" },
+  "metal": { "aluminium": "#B9BEC6", "steel": "#3C4048", "chrome": "#D8DCE2" },
+  "rubber": "#2E2A30",
+  "skin": { "a": "#F2D3BD", "b": "#E6B898", "c": "#C99169", "d": "#9C6644", "e": "#6E4630", "f": "#4A3022" },
+  "hair": { "black": "#2E2520", "brown": "#5A3A26", "auburn": "#A8743F", "blond": "#E0C080", "red": "#B04A2E", "grey": "#9A9AA0" },
+  "paint": { "prius": "#A9CCDC", "sedan": "#C8433A", "minivan": "#BFC5CC", "van": "#EDEDED", "van_stripe": "#2F6FB0", "cyber": "#B5B9BE", "gig_orange": "#FF8A2B", "player_green": "#39FF14", "player_cyan": "#00E5FF", "player_pink": "#FF3DF0" },
+  "cloth": { "denim": "#4A6A94", "khaki": "#BFA77A", "white": "#F1EEE8", "black": "#33303A", "red": "#C8433A", "teal": "#3E8C8A", "yellow": "#E8C15A", "pink": "#E39AB0", "purple": "#7E5FA8" },
+  "hazard": { "yellow": "#F2C230", "red": "#E24A3B", "orange": "#F07A2A" },
+  "emit": { "headlight": "#FFF2CC", "taillight": "#FF3B30", "lamp": "#FFD9A0", "led_green": "#39FF14", "led_red": "#FF4D4D", "led_blue": "#4DA3FF" },
+  "white": "#FFFFFF"
+}

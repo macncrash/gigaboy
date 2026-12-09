@@ -1,0 +1,36 @@
+{
+  "name": "veh_ebike",
+  "kind": "static",
+  "size": [
+    0.62,
+    1.1,
+    1.75
+  ],
+  "tris": {
+    "lod0": 2500
+  },
+  "maxKb": 40,
+  "nodes": [
+    "wheel_front",
+    "wheel_rear",
+    "steer_pivot",
+    "crank",
+    "pedal_L",
+    "pedal_R"
+  ],
+  "anchors": {
+    "seat": null,
+    "grip_L": null,
+    "grip_R": null,
+    "pedal_L": null,
+    "pedal_R": null,
+    "bag": null,
+    "throw": null,
+    "headlight": null,
+    "taillight": null
+  },
+  "paint": {
+    "A": "paint.player_green"
+  },
+  "placeholder_color": "#39FF14"
+}

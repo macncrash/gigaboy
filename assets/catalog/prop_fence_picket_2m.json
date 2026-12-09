@@ -1,0 +1,14 @@
+{
+  "name": "prop_fence_picket_2m",
+  "kind": "static",
+  "size": [
+    2.0,
+    0.9,
+    0.08
+  ],
+  "tris": {
+    "lod0": 300
+  },
+  "maxKb": 6,
+  "placeholder_color": "#F2EDE3"
+}
