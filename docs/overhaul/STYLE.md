@@ -54,7 +54,7 @@ What makes an asset read as "designed" rather than "a box":
    `window_pane`.
 8. **Anchors** are empties `anchor_<name>` made with `gb.anchor()`; colliders
    are `col_box_<n>` made with `gb.collider()`.
-9. **Budgets** (triangles after bevel): hero house 4–6k (+ `lod1` ≤ 1.2k),
+9. **Budgets** (triangles after bevel): hero house 4–6k (+ `lod1` ≤ 1.2k), two-slot block ≤ 9k (+ `lod1` ≤ 1.8k),
    far-row house ≤ 250, rider ≤ 4k, NPC ≤ 2.5k, dog ≤ 2k, bike ≤ 2.5k, car ≤ 3k,
    van/truck ≤ 3.5k, train car ≤ 4k, bots ≤ 1.2k, tree ≤ 1.5k (+ `lod1` ≤ 300),
    small props 60–400, pickups ≤ 300.
@@ -73,7 +73,10 @@ What makes an asset read as "designed" rather than "a box":
 | Cyber-pickup / parcel van | 5.0×1.9×1.7 / 5.0×1.9×2.4 |
 | Train loco / car | 14×2.8×3.8 / 12×2.8×3.4 |
 | Craftsman bungalow | 7.0 wide, 8.5 deep + 1.5 porch, ridge 5.5 |
-| Victorian / ranch | 7.5×9 ridge 9.0 / 8.5×7.5 ridge 4.6 |
+| Cottage / ranch / split-level | 6×7 ridge 4.5 / 12×7.5 ridge 4.6 / 12×8 ridge 6.5 |
+| Victorian / foursquare / colonial | 7×10 ridge 9–10.5 / 8×8 ridge 8 / 10×7.5 ridge 8.5 |
+| Rowhouse unit / walk-up apartment | 6.5 wide × 3 storeys (10 m) / 26×12, 3 storeys (10.5 m) |
+| Storey height | 2.9 floor to floor; eave of a 1-storey house ≈ 2.9, 2-storey ≈ 5.8 |
 | Door / window | 0.95×2.1 / 0.9×1.5, sill at 0.8 |
 | Mailbox | box 0.50×0.22×0.25 on a 1.0 post; slot at 1.10 |
 | Picket fence / hedge | 0.9 tall, 2.0 m segments |
@@ -96,25 +99,41 @@ What makes an asset read as "designed" rather than "a box":
 | House body | 8 – 16.5 | |
 | Back fence | 22 | far-row houses 28–45, ground ends 60 |
 
-### House local frame (Blender coordinates)
+### Building local frame (Blender coordinates)
 
-Origin = centre of the front lot line on the ground. The house **faces −Y**
-(the street is at −Y; the house body extends toward +Y). +X runs along the
-street; the lot spans x ∈ [−5, 5]. Required anchors (Blender coords, ±0.2):
+Origin = centre of the front lot line on the ground. The building **faces −Y**
+(the street is at −Y; the body extends toward +Y). +X runs along the street.
+A lot slot is 15 m wide: a one-slot building (`"lots": 1` in its catalogue)
+must fit x ∈ [−7, 7]; a two-slot building (`"lots": 2` — apartments, rowhouse
+blocks) has its origin at the centre of its FIRST slot and spans x ∈ [−7, 22].
 
-| Anchor | Position | Meaning |
+The golden `house_craftsman_a` is ONE answer, not the template. **The street
+must not look like one footprint repeated.** Vary, between models: width
+(5.5 – 13 m), depth, storeys (1, 1½, 2, 3), roof form (front gable, side gable,
+cross gable, hip, pyramid, mansard, flat with parapet, shed), where the door
+sits (left, centre, right), porch type (full-width, corner, recessed, stoop,
+portico, none), whether there is a driveway/garage/carport and on which side,
+and how far the body sits behind its porch.
+
+Required anchors (the game reads their positions from the model):
+
+| Anchor | Where | Meaning |
 |---|---|---|
-| `anchor_porch` | (−1.6, 0.2, 0.34) | doormat on the top step — the delivery target |
-| `anchor_door` | (−1.6, 2.0, 0.34) | front door threshold |
-| `anchor_window` | (1.6, 1.3, 0.0) | ground point under the front/bay window (penalty zone) |
-| `anchor_mailbox` | (3.6, −1.4, 0.0) | where the separate mailbox prop is placed |
-| `anchor_driveway` | (3.7, 0.0, 0.0) | driveway centre at the lot line |
+| `anchor_porch` | x anywhere in the slot ≥ 1 m from its edges; **y ∈ [0.0, 0.6]**; z = the surface height | the doormat / top step — the delivery target. It must stay within 0.6 m of the lot line (the thrown order cannot reach further), so deep-set buildings need steps, a stoop or a front walk landing that comes forward to it. |
+| `anchor_door` | at the door threshold | |
+| `anchor_window` | ground point under the street-facing feature window, y ≤ 2.5, **≥ 2.6 m from `anchor_porch` along X** | penalty zone (breakable glass) |
+| `anchor_mailbox` | y = −1.4, any x in the slot, ≥ 1.5 m from the porch in X | where the separate mailbox prop goes (park strip) |
+| `anchor_driveway` | (x, 0, 0) — optional; omit if the building has none | driveway centre at the lot line; keep 1.4 m clear either side |
 | `anchor_porchlight` | beside the door, ≈ 2.2 high | glows at night |
-| `anchor_karen` | on the porch deck | where an NPC stands |
+| `anchor_karen` | on the porch / stoop | where an NPC stands |
 
-`anchor_porch` and `anchor_window` must be ≥ 2.6 m apart along X. The porch
-and steps must be clearly visible from the street — they are what the player
-aims at. The front window is a separate rigid node `window_pane` (breakable).
+Two-slot buildings add `anchor_porch_2`, `anchor_door_2`, `anchor_window_2`,
+`anchor_mailbox_2` for the second slot (x ∈ [8.5, 21.5]) — two separate
+entrances the player delivers to — and a second `window_pane_2` node.
+
+The porch/stoop and its steps must be clearly visible from the street and from
+behind-and-above (the chase camera) — they are what the player aims at. The
+feature window is a separate rigid node `window_pane` (breakable).
 
 ## Characters
 

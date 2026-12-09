@@ -19,6 +19,7 @@
       "owns": [
         "assets/**/house_craftsman_b.*",
         "assets/**/house_ranch_a.*",
+        "assets/**/house_cottage_a.*",
         "assets/**/far_house_a.*",
         "assets/blender/assets/*/_a2_*.py"
       ]
@@ -26,6 +27,7 @@
     "A3": {
       "owns": [
         "assets/**/house_victorian_a.*",
+        "assets/**/house_victorian_b.*",
         "assets/**/house_foursquare_a.*",
         "assets/**/far_house_b.*",
         "assets/blender/assets/*/_a3_*.py"
@@ -139,6 +141,25 @@
         "src/styles/hud.css",
         "src/audio/**",
         "src/data/levels.js"
+      ]
+    },
+    "A8": {
+      "owns": [
+        "assets/**/apt_walkup_a.*",
+        "assets/**/apt_garden_a.*",
+        "assets/**/house_rowhouse_a.*",
+        "assets/**/house_duplex_a.*",
+        "assets/**/far_apt_a.*",
+        "assets/blender/assets/*/_a8_*.py"
+      ]
+    },
+    "A9": {
+      "owns": [
+        "assets/**/house_colonial_a.*",
+        "assets/**/house_tudor_a.*",
+        "assets/**/house_modern_a.*",
+        "assets/**/house_splitlevel_a.*",
+        "assets/blender/assets/*/_a9_*.py"
       ]
     }
   }

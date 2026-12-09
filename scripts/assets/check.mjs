@@ -41,6 +41,21 @@ export async function checkAsset(name) {
         if (spec.some((v, i) => Math.abs(v - node.t[i]) > tol)) err(`anchor_${a} at [${node.t}] but contract says [${spec}] ±${tol}`);
       }
     }
+    if (cat.lots) {
+      // Building frame (STYLE.md): the delivery target stays within reach of a
+      // throw, clear of the penalty window, inside its 15 m slot.
+      const at = (n) => info.nodes.find((x) => x.name === `anchor_${n}`)?.t;
+      for (const [sfx, x0, x1] of cat.lots === 2 ? [['', -6, 6], ['_2', 8.5, 21.5]] : [['', -6, 6]]) {
+        const porch = at(`porch${sfx}`), win = at(`window${sfx}`), mb = at(`mailbox${sfx}`);
+        if (porch) {
+          if (porch[2] > 0.05 || porch[2] < -0.65) err(`anchor_porch${sfx} is ${(-porch[2]).toFixed(2)} m behind the lot line (must be 0 - 0.6)`);
+          if (porch[0] < x0 || porch[0] > x1) err(`anchor_porch${sfx} x=${porch[0].toFixed(2)} is outside its slot [${x0}, ${x1}]`);
+          if (win && Math.abs(win[0] - porch[0]) < 2.6) err(`anchor_window${sfx} is ${Math.abs(win[0] - porch[0]).toFixed(2)} m from the porch along X (min 2.6)`);
+          if (mb && Math.abs(mb[0] - porch[0]) < 1.5) err(`anchor_mailbox${sfx} is too close to the porch along X (min 1.5)`);
+        }
+        if (mb && Math.abs(mb[2] - 1.4) > 0.3) err(`anchor_mailbox${sfx} must be 1.4 m in front of the lot line (z=${mb[2].toFixed(2)})`);
+      }
+    }
     for (const c of cat.clips ?? []) if (!info.clips.includes(c)) err(`missing clip "${c}"`);
     if (cat.bones) for (const b of cat.bones) if (!info.bones.includes(b) && !names.has(b)) err(`missing bone "${b}"`);
     const budget = cat.tris ?? {};

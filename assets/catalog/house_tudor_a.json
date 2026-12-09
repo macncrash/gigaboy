@@ -1,0 +1,34 @@
+{
+  "name": "house_tudor_a",
+  "kind": "static",
+  "lots": 1,
+  "size": [
+    10.5,
+    8.0,
+    10.5
+  ],
+  "tris": {
+    "lod0": 6000,
+    "lod1": 1200
+  },
+  "maxKb": 115,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porchlight": null,
+    "karen": null
+  },
+  "paint": {
+    "A": "siding.cream",
+    "B": "trim.forest",
+    "C": "roof.brown"
+  },
+  "placeholder_color": "#9DB38A"
+}

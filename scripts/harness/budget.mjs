@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
-const MAX_HTML = 3.5 * 1024 * 1024;
+const MAX_HTML = 6 * 1024 * 1024; // raised from 3.5 MB when the owner asked for many more building types
 const file = path.resolve(process.argv[2] || path.join(ROOT, 'dist/index.html'));
 if (!fs.existsSync(file)) { console.error(`✗ ${file} not found — run a build first`); process.exit(1); }
 

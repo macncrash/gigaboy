@@ -17,31 +17,10 @@
     "window_pane"
   ],
   "anchors": {
-    "porch": [
-      -1.6,
-      0.34,
-      -0.2
-    ],
-    "door": [
-      -1.6,
-      0.34,
-      -2.0
-    ],
-    "window": [
-      1.6,
-      0,
-      -1.3
-    ],
-    "mailbox": [
-      3.6,
-      0,
-      1.4
-    ],
-    "driveway": [
-      3.7,
-      0,
-      0
-    ],
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
     "porchlight": null,
     "karen": null
   },
@@ -50,5 +29,6 @@
     "B": "trim.white",
     "C": "roof.moss"
   },
-  "placeholder_color": "#9DB38A"
+  "placeholder_color": "#9DB38A",
+  "lots": 1
 }

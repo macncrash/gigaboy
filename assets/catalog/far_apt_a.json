@@ -1,0 +1,19 @@
+{
+  "name": "far_apt_a",
+  "kind": "static",
+  "size": [
+    18,
+    10,
+    10
+  ],
+  "tris": {
+    "lod0": 300
+  },
+  "maxKb": 10,
+  "paint": {
+    "A": "siding.barn",
+    "B": "trim.white",
+    "C": "roof.charcoal"
+  },
+  "placeholder_color": "#B9654A"
+}

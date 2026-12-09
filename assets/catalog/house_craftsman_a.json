@@ -50,5 +50,6 @@
     "B": "trim.white",
     "C": "roof.brown"
   },
-  "placeholder_color": "#9DB38A"
+  "placeholder_color": "#9DB38A",
+  "lots": 1
 }

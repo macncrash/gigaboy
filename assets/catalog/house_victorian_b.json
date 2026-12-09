@@ -1,10 +1,11 @@
 {
   "name": "house_victorian_b",
   "kind": "static",
+  "lots": 1,
   "size": [
-    10,
+    7.5,
     10.5,
-    11
+    11.5
   ],
   "tris": {
     "lod0": 6000,
@@ -17,31 +18,10 @@
     "window_pane"
   ],
   "anchors": {
-    "porch": [
-      -1.6,
-      0.34,
-      -0.2
-    ],
-    "door": [
-      -1.6,
-      0.34,
-      -2.0
-    ],
-    "window": [
-      1.6,
-      0,
-      -1.3
-    ],
-    "mailbox": [
-      3.6,
-      0,
-      1.4
-    ],
-    "driveway": [
-      3.7,
-      0,
-      0
-    ],
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
     "porchlight": null,
     "karen": null
   },
