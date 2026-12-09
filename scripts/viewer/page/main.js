@@ -222,7 +222,14 @@ function buildStreet(house = 'house_craftsman_a', emit = 0) {
         const a = h.localToWorld(L(an.porch.x - 0.55, 0, 0)), b = h.localToWorld(L(an.porch.x + 0.55, 0, an.porch.z));
         slab(a.x, b.x, a.z, b.z, 0.004, 'concrete.sidewalk', 0.03);
       }
-      if (i % 3 !== 1) for (const fx of [-6, -4, 0, 6]) place('prop_fence_picket_2m', h, L(fx, 0, 0));
+      // fence segments, leaving the front walk and the driveway open (read from the model's anchors)
+      if (i % 3 !== 1) {
+        for (const fx of [-6, -4, -2, 0, 2, 4, 6]) {
+          const hits = (ax, half) => ax != null && Math.abs(fx - ax) < half + 1;
+          if (hits(an.porch?.x, 0.7) || hits(an.driveway?.x, 1.5) || hits(an.porch_2?.x, 0.7)) continue;
+          place('prop_fence_picket_2m', h, L(fx, 0, 0));
+        }
+      }
       if ((i + (s > 0 ? 0 : 1)) % 2 === 0) place('tree_oak_a', h, L(-7.5, 0, 1.4), { rotY: r() * 6.28, scale: 0.8 + r() * 0.3 });
       // back-yard trees and a far row of houses for depth
       for (let k = 0; k < 2; k++) place('tree_oak_a', h, L(-6 + r() * 12, 0, -16 - r() * 8), { rotY: r() * 6.28, scale: 0.9 + r() * 0.5, lod: 1 });
