@@ -1,6 +1,7 @@
 // Parked in a driveway, then pulls out and barrels the WRONG WAY down the
 // street straight at you. You don't survive a Cybertruck.
 import * as THREE from 'three';
+import { Z_SCALE } from '../../world/layout.js';
 
 export default {
   id: 'cybertruck',
@@ -22,13 +23,13 @@ export default {
       radius: this.radius,
       update(dt, c) {
         const dz = mesh.position.z - c.rider.position.z; // <0 = ahead
-        if (state === 'parked' && dz > -18) state = 'pulling';
+        if (state === 'parked' && dz > -18 * Z_SCALE) state = 'pulling';
         if (state === 'pulling') {
           mesh.position.x = THREE.MathUtils.lerp(mesh.position.x, side * 1.8, 3 * dt);
           mesh.rotation.y = THREE.MathUtils.lerp(mesh.rotation.y, 0, 4 * dt); // face down-street
           if (Math.abs(mesh.position.x - side * 1.8) < 0.25) state = 'driving';
         } else if (state === 'driving') {
-          vz = Math.min(vz + 7 * dt, 9); // accelerate toward the player (+z)
+          vz = Math.min(vz + 7 * Z_SCALE * dt, 9 * Z_SCALE); // accelerate toward the player (+z)
           mesh.position.z += vz * dt;
         }
       },

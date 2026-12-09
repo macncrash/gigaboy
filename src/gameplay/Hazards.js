@@ -2,12 +2,17 @@
 // ticks them, and resolves collisions into Session.hazardHit(). The hazard
 // kinds themselves live one-per-file in ./hazards/ (auto-registered).
 import { Spawner } from '../engine/Spawner.js';
-import { SEGMENT } from '../world/layout.js';
+import { SEGMENT, Z_SCALE } from '../world/layout.js';
 import { HAZARDS, HAZARD_KINDS_ALL } from './hazards/index.js';
 
-const SPAWN_AHEAD = 30; // hazards appear this far ahead of the rider
+const SPAWN_AHEAD = 30 * Z_SCALE; // hazards appear this far ahead of the rider
 const HIT_PAD = 0.7; // rider radius added to every hazard's radius
-const BAND_HALF = 0.7; // half-depth of full-width (band) hazards
+const BAND_HALF = 0.7; // half-depth of full-width (band) hazards (matches the model, not scaled)
+const CULL_BEHIND = 12 * Z_SCALE; // hazards are dropped this far behind the rider
+
+// The deterministic kind/side/cadence picks are keyed on the distance in the
+// original (toy-scale) units so the hazard sequence is unchanged by Z_SCALE.
+const toyDistance = (rider) => rider.distance / Z_SCALE;
 
 export class Hazards {
   // ctx = { root, assets, bus, time, rider, street, level, world }
@@ -31,8 +36,9 @@ export class Hazards {
     this.spawner = new Spawner({
       root: this.ctx.root,
       firstZ: -SEGMENT * 0.8, // first hazard appears early in the run
+      cullMargin: CULL_BEHIND,
       // Denser, constant threat: a hazard roughly every ~1 house row.
-      cadence: () => SEGMENT * (0.85 + Math.abs((rider.distance * 0.0007) % 0.7)),
+      cadence: () => SEGMENT * (0.85 + Math.abs((toyDistance(rider) * 0.0007) % 0.7)),
       spawn: () => (this.enabled ? this._spawnNext() : null),
     });
   }
@@ -40,14 +46,14 @@ export class Hazards {
   // Kind cycles deterministically with distance.
   _spawnNext() {
     const kinds = this.kinds;
-    const kind = kinds[(this.spawner.items.length + Math.round(this.ctx.rider.distance)) % kinds.length];
+    const kind = kinds[(this.spawner.items.length + Math.round(toyDistance(this.ctx.rider))) % kinds.length];
     return this._make(kind, this._defaultAt());
   }
 
   _defaultAt() {
     const r = this.ctx.rider;
     // Placed close enough ahead that they're actually reached within a level.
-    return { z: r.position.z - SPAWN_AHEAD, side: r.distance % 2 < 1 ? -1 : 1 };
+    return { z: r.position.z - SPAWN_AHEAD, side: toyDistance(r) % 2 < 1 ? -1 : 1 };
   }
 
   _make(kind, at) {
@@ -76,12 +82,15 @@ export class Hazards {
     return item;
   }
 
-  // Speed multiplier from slow-zone hazards (Karen) around `pos`.
+  // Speed multiplier from slow-zone hazards (Karen) around `pos`. The zone is
+  // stretched along Z by Z_SCALE so the time spent slowed in it is unchanged.
   slowFactor(pos) {
     let factor = 1;
     for (const hz of this.items) {
       if (hz.def.slow == null) continue;
-      if (hz.mesh.position.distanceTo(pos) < hz.radius) factor = Math.min(factor, hz.def.slow);
+      const c = hz.mesh.position;
+      const d = Math.hypot(c.x - pos.x, c.y - pos.y, (c.z - pos.z) / Z_SCALE);
+      if (d < hz.radius) factor = Math.min(factor, hz.def.slow);
     }
     return factor;
   }

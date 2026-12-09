@@ -14,6 +14,8 @@
 // game's landing test says porch/mailbox, veto lanes a short forward
 // simulation says will collide with a hazard, and brake for lowered crossings.
 
+import { Z_SCALE } from '../world/layout.js';
+
 const STEER_RATE = 7; // lateral units/s at full steer (matches the rider)
 const HIT_PAD = 0.7; // rider collision pad added to every hazard radius
 const HORIZON = 1.5; // seconds of look-ahead for collision checks
@@ -44,10 +46,10 @@ export function createAutopilot() {
       const phi = Math.atan2(clamp(h.x / A, -1, 1), vx / (A * w));
       x = A * Math.sin(phi + w * t);
     } else if (h.kind === 'cybertruck') {
-      // Pessimistic: once you're within ~22 units it pulls into the lane at
-      // ±1.8 and accelerates toward you.
-      if (p.z - h.z < 22) x = Math.sign(h.x || 1) * Math.min(Math.abs(h.x), 1.8);
-      z = h.z + Math.max(vz, 0) * t + 3.5 * t * t;
+      // Pessimistic: once you're within ~22 (toy) units it pulls into the lane
+      // at ±1.8 and accelerates toward you.
+      if (p.z - h.z < 22 * Z_SCALE) x = Math.sign(h.x || 1) * Math.min(Math.abs(h.x), 1.8);
+      z = h.z + Math.max(vz, 0) * t + 3.5 * Z_SCALE * t * t;
     } else if (h.kind === 'roomba') {
       x = h.x + vx * t;
       if (x > 3) x = 6 - x;
@@ -97,7 +99,7 @@ export function createAutopilot() {
       const vz = prev ? (h.z - prev.z) / dt : 0;
       last.set(h.ref, { x: h.x, z: h.z });
       seen.add(h.ref);
-      if (h.z > p.z + 3 || h.z < p.z - 30) continue;
+      if (h.z > p.z + 3 * Z_SCALE || h.z < p.z - 30 * Z_SCALE) continue;
       hz.push({ ...h, vx, vz });
     }
     for (const k of last.keys()) if (!seen.has(k)) last.delete(k);
@@ -106,7 +108,7 @@ export function createAutopilot() {
     // we reach the tracks.
     for (const c of v.trains) {
       const dz = p.z - c.railZ;
-      if (c.state === 'down' && dz > 0 && dz < 16) {
+      if (c.state === 'down' && dz > 0 && dz < 16 * Z_SCALE) {
         const travel = (dz - 2.2) / Math.max(v.speed, 0.1);
         if (travel < 3.8 - c.t + 0.4) out.brake = true;
       }
@@ -117,9 +119,9 @@ export function createAutopilot() {
     let desired = p.x;
     let goal = null;
     const crate = v.crates
-      .filter((c) => c.z < p.z - 0.5 && c.z > p.z - 30)
+      .filter((c) => c.z < p.z - 0.5 && c.z > p.z - 30 * Z_SCALE)
       .sort((a, b) => b.z - a.z)[0];
-    if (crate && (v.ammo === 0 || (v.ammo <= 1 && crate.z > p.z - 18))) {
+    if (crate && (v.ammo === 0 || (v.ammo <= 1 && crate.z > p.z - 18 * Z_SCALE))) {
       desired = crate.x;
       goal = 'crate';
     } else if (v.ammo > 0) {
@@ -129,12 +131,12 @@ export function createAutopilot() {
         const side = v.deliverSide || h.side;
         const landZ = p.z - v.lead;
         const ahead = landZ - h.porch.z; // >0: porch still ahead of the landing point
-        if (ahead < -v.catchRadius * 0.6 || ahead > 30) continue;
+        if (ahead < -v.catchRadius * 0.6 * Z_SCALE || ahead > 30 * Z_SCALE) continue;
         const x = clamp(h.porch.x - side * v.reach, -v.laneHalf + 0.05, v.laneHalf - 0.05);
         const tArrive = Math.max(0, ahead) / Math.max(fwd, 0.1);
         const tLat = Math.abs(x - p.x) / (STEER_RATE * 0.8);
         if (tLat > tArrive + 0.25) continue; // can't get there in time
-        const score = ahead + Math.abs(x - p.x) * 0.3;
+        const score = ahead / Z_SCALE + Math.abs(x - p.x) * 0.3;
         if (!best || score < best.score) best = { score, x };
       }
       if (best) {
@@ -189,7 +191,7 @@ export function createAutopilot() {
     }
 
     // Light boost when the road ahead is clear and we're not lining up a shot.
-    const clear = hz.every((h) => (WEIGHT[h.kind] ?? 1) === 0 || h.z < p.z - 22);
+    const clear = hz.every((h) => (WEIGHT[h.kind] ?? 1) === 0 || h.z < p.z - 22 * Z_SCALE);
     out.boost = !out.brake && clear && goal !== 'porch' && v.stamina > 0.5;
 
     // Mirrored-controls levels flip the input; feed the inverse.

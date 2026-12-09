@@ -1,4 +1,6 @@
 // Rival sidewalk delivery bot trundling slowly across the road.
+import { Z_SCALE } from '../../world/layout.js';
+
 export default {
   id: 'servebot',
   label: 'SERVE BOT!',
@@ -16,7 +18,8 @@ export default {
     // Cross at a rate tied to the ride speed so the bot is reliably mid-road
     // when the player arrives — on slow levels a fixed rate let it finish
     // crossing and leave the lane before the (slow) player ever reached it.
-    const cross = 0.2 * ctx.rider.baseSpeed;
+    // (baseSpeed includes Z_SCALE; the crossing is lateral, so divide it out.)
+    const cross = (0.2 * ctx.rider.baseSpeed) / Z_SCALE;
     let t = 0;
     return {
       mesh,

@@ -1,6 +1,7 @@
 // Rival delivery drone: swoops in from ahead, descends, and drops a competing
 // package onto the road as a static obstacle in your path.
 import * as THREE from 'three';
+import { Z_SCALE } from '../../world/layout.js';
 
 export default {
   id: 'drone',
@@ -23,7 +24,7 @@ export default {
     // Flies IN from well ahead at altitude (visible + in the way), descends
     // slowly to hover height, drops the package, then climbs and zooms off.
     const droplaneX = THREE.MathUtils.clamp(ctx.rider.position.x, -2.6, 2.6);
-    g.position.set(droplaneX, 3.2, at.z + 4);
+    g.position.set(droplaneX, 3.2, at.z + 4 * Z_SCALE);
     ctx.root.add(g);
     let dropped = false;
     let blink = 0;
@@ -36,17 +37,17 @@ export default {
         if (navLight) navLight.visible = Math.sin(blink * 10) > 0;
         const dz = g.position.z - c.rider.position.z;
         if (!dropped) {
-          g.position.z += 1.3 * dt; // drift toward the rider
+          g.position.z += 1.3 * Z_SCALE * dt; // drift toward the rider
           g.position.y = Math.max(1.3, g.position.y - 0.7 * dt); // settle slowly
           g.position.x = THREE.MathUtils.lerp(g.position.x, c.rider.position.x, 0.6 * dt);
-          if (g.position.y <= 1.34 && dz > -3) {
+          if (g.position.y <= 1.34 && dz > -3 * Z_SCALE) {
             dropped = true;
             if (carried) carried.visible = false;
             c.world.hazards.spawn('package', { x: g.position.x, y: 1.1, z: g.position.z });
           }
         } else {
           g.position.y += 3.5 * dt; // climb away
-          g.position.z += 7 * dt; // zoom off behind
+          g.position.z += 7 * Z_SCALE * dt; // zoom off behind
         }
       },
     };

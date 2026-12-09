@@ -1,4 +1,6 @@
 // Smug Prius reversing out of a driveway, nosing into your lane.
+import { Z_SCALE } from '../../world/layout.js';
+
 export default {
   id: 'prius',
   label: 'PRIUS!',
@@ -18,7 +20,7 @@ export default {
       radius: this.radius,
       update(dt, c) {
         const dz = mesh.position.z - c.rider.position.z;
-        if (dz > -15) backing = true;
+        if (dz > -15 * Z_SCALE) backing = true;
         if (backing && Math.abs(mesh.position.x) > 1.3) {
           mesh.position.x -= side * 2.2 * dt; // reverse into the street, then sit
         }

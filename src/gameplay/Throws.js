@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { EV } from '../core/events.js';
 import { disposeObject3D, uniqueMaterial } from '../engine/dispose.js';
+import { Z_SCALE } from '../world/layout.js';
 
 // Ballistic constants shared by the throw solver. A fixed launch height and
 // gravity give a constant flight time, so a throw's landing point is fully
@@ -16,7 +17,12 @@ export const FLIGHT_T = (THROW_VY + Math.sqrt(THROW_VY * THROW_VY + 2 * GRAVITY 
 
 const MAILBOX_R = 0.6;
 const WINDOW_HALF_X = 0.9;
-const WINDOW_HALF_Z = 1.1;
+const WINDOW_HALF_Z = 1.1 * Z_SCALE;
+
+// Landing zones are stretched along Z by Z_SCALE: the rider sweeps past a
+// target Z_SCALE times faster in m/s, so this keeps the release window (in
+// seconds) unchanged. Elliptical distance from a target, in X units.
+const zoneDist = (pos, c) => Math.hypot(pos.x - c.x, (pos.z - c.z) / Z_SCALE);
 
 export class Throws {
   constructor({ scene, root, assets, bus, session, rider, street }) {
@@ -54,7 +60,7 @@ export class Throws {
     this.deliverSide = deliverSide;
     this.invertSteer = !!invertSteer;
     this.reach = 3.3 + vehicle.power * 0.15;
-    this.lead = 1.6; // how far ahead of the rider it lands
+    this.lead = 1.6 * Z_SCALE; // how far ahead of the rider it lands
     // How forgiving a landing is. The arm upgrade widens this (easier to hit).
     this.catchRadius = 1.3 + (vehicle.catchBonus || 0);
   }
@@ -106,8 +112,8 @@ export class Throws {
     r.visible = true;
     r.position.set(land.x, 0.06, land.z);
     // Reticle grows with the catch radius so a bigger landing zone is visible.
-    const s = this.catchRadius * (1 + Math.sin(this.rider.distance * 2) * 0.06);
-    r.scale.set(s, s, s);
+    const s = this.catchRadius * (1 + Math.sin((this.rider.distance / Z_SCALE) * 2) * 0.06);
+    r.scale.set(s, s * Z_SCALE, s); // local y is world Z: show the stretched zone
     const { result } = this.landingTarget(land);
     const onTarget = result === 'perfect' || result === 'bonus'; // never over a window
     const mat = uniqueMaterial(r);
@@ -141,8 +147,8 @@ export class Throws {
   landingTarget(pos) {
     for (const lot of this.street.lots) {
       if (lot.used || !lot.deliverable) continue;
-      if (lot.mailbox && Math.hypot(pos.x - lot.mailbox.x, pos.z - lot.mailbox.z) < MAILBOX_R) return { result: 'bonus', lot };
-      if (Math.hypot(pos.x - lot.porch.x, pos.z - lot.porch.z) < this.catchRadius) return { result: 'perfect', lot };
+      if (lot.mailbox && zoneDist(pos, lot.mailbox) < MAILBOX_R) return { result: 'bonus', lot };
+      if (zoneDist(pos, lot.porch) < this.catchRadius) return { result: 'perfect', lot };
       const win = lot.window;
       if (Math.abs(pos.x - win.x) < WINDOW_HALF_X && Math.abs(pos.z - win.z) < WINDOW_HALF_Z) return { result: 'window', lot };
     }
