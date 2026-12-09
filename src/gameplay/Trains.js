@@ -101,7 +101,8 @@ export class Trains {
     const gates = [];
     const lights = [];
     for (const side of [-1, 1]) {
-      const sig = this.assets.instance('prop_crossing_signal', { side });
+      // placeholder until R5 moves the crossing onto the real signal + train models (different nodes, scale and pivots)
+      const sig = this.assets.instance('prop_crossing_signal', { side, placeholder: true });
       sig.position.set(side * 5.4, 0, 0);
       g.add(sig);
       const { light, boom_pivot: boom } = sig.userData.gb.nodes;
@@ -112,7 +113,7 @@ export class Trains {
     // The train (a few cars), parked off to the +X side, ready to sweep across.
     const train = new THREE.Group();
     for (let i = 0; i < CARS; i++) {
-      const car = this.assets.instance('veh_train_car');
+      const car = this.assets.instance('veh_train_car', { placeholder: true });
       car.position.set(i * 3.2, 0, 0);
       train.add(car);
     }
