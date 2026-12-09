@@ -2,9 +2,9 @@
   "name": "house_foursquare_a",
   "kind": "static",
   "size": [
-    10,
-    8.0,
-    10.5
+    9.63,
+    9.46,
+    11.44
   ],
   "tris": {
     "lod0": 6000,
@@ -17,12 +17,41 @@
     "window_pane"
   ],
   "anchors": {
-    "porch": null,
-    "door": null,
-    "window": null,
-    "mailbox": null,
-    "porchlight": null,
-    "karen": null
+    "porch": [
+      0.7,
+      0.6,
+      -0.55
+    ],
+    "door": [
+      0.7,
+      0.6,
+      -2.7
+    ],
+    "window": [
+      3.4,
+      0,
+      -2.5
+    ],
+    "mailbox": [
+      2.6,
+      0,
+      1.4
+    ],
+    "porchlight": [
+      1.95,
+      2.5,
+      -2.54
+    ],
+    "karen": [
+      3.3,
+      0.6,
+      -1.7
+    ],
+    "driveway": [
+      -5.6,
+      0,
+      0
+    ]
   },
   "paint": {
     "A": "siding.coral",

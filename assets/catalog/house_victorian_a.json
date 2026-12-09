@@ -2,27 +2,51 @@
   "name": "house_victorian_a",
   "kind": "static",
   "size": [
-    10,
-    9.0,
-    11
+    10.11,
+    12.33,
+    12.31
   ],
   "tris": {
-    "lod0": 6000,
+    "lod0": 7200,
     "lod1": 1200
   },
-  "maxKb": 115,
+  "maxKb": 138,
   "nodes": [
     "lod0",
     "lod1",
     "window_pane"
   ],
   "anchors": {
-    "porch": null,
-    "door": null,
-    "window": null,
-    "mailbox": null,
-    "porchlight": null,
-    "karen": null
+    "porch": [
+      0.45,
+      0.34,
+      -0.55
+    ],
+    "door": [
+      0.45,
+      0.51,
+      -3
+    ],
+    "window": [
+      -2.5,
+      0,
+      -1.28
+    ],
+    "mailbox": [
+      3.4,
+      0,
+      1.4
+    ],
+    "porchlight": [
+      1.25,
+      2.51,
+      -2.83
+    ],
+    "karen": [
+      3.5,
+      0.51,
+      -1.35
+    ]
   },
   "paint": {
     "A": "siding.lavender",
