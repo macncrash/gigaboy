@@ -2,9 +2,9 @@
   "name": "prop_bush_a",
   "kind": "static",
   "size": [
-    1.0,
-    0.7,
-    1.0
+    1.06,
+    0.67,
+    0.87
   ],
   "tris": {
     "lod0": 300

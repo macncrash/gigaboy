@@ -2,16 +2,17 @@
   "name": "prop_streetlight",
   "kind": "static",
   "size": [
-    1.4,
-    5.0,
-    0.3
+    0.41,
+    4.82,
+    1.78
   ],
   "tris": {
-    "lod0": 400
+    "lod0": 440
   },
   "maxKb": 10,
   "placeholder_color": "#3C4048",
   "anchors": {
-    "glow_lamp": null
+    "glow_lamp": null,
+    "lamp": null
   }
 }

@@ -2,9 +2,9 @@
   "name": "prop_bin_trash",
   "kind": "static",
   "size": [
-    0.6,
-    1.05,
-    0.7
+    0.63,
+    1.04,
+    0.81
   ],
   "tris": {
     "lod0": 400
