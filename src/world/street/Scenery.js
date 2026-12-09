@@ -29,6 +29,16 @@ function drivewaySlab() {
   return m;
 }
 
+// Warm lit window glass for evening and night moods (shared).
+let lit = null;
+export function litGlass() {
+  if (!lit) {
+    lit = new THREE.MeshStandardMaterial({ color: '#2a2418', emissive: paletteColor('glass.lit'), emissiveIntensity: 1.6, roughness: 0.4 });
+    lit.userData.gbShared = true;
+  }
+  return lit;
+}
+
 export class Scenery {
   constructor(root, assets) {
     this.root = root;

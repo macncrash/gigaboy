@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { lotRand } from '../../placeholders/house.js';
 import { disposeObject3D } from '../../engine/dispose.js';
 import { CULL_BEHIND, FIRST_ROW_Z, HOUSE_SETBACK, KERB_H, LOD_NEAR, LOT_LINE, MISSED_BEHIND, SEGMENT } from '../layout.js';
-import { ROOFS, SCHEMES, pick } from './Scenery.js';
+import { ROOFS, SCHEMES, litGlass, pick } from './Scenery.js';
 
 export class Lots {
   constructor(root, assets, scenery) {
@@ -21,8 +21,10 @@ export class Lots {
     this.deliverSide = null;
   }
 
-  begin(deliverSide) {
+  // emit: 0..1 from the mood preset — above 0.5 some windows are lit.
+  begin(deliverSide, emit = 0) {
     this.reset();
+    this.emit = emit;
     this.deliverSide = deliverSide ?? null;
     this.index = 0;
     this.nextZ = FIRST_ROW_Z;
@@ -53,6 +55,11 @@ export class Lots {
     const group = this.assets.instance(pick(this.houses, r(41)), { paint: { A, B, C: pick(ROOFS, r(42)) } });
     const { anchors: a, nodes } = group.userData.gb;
     const { near } = this.scenery.dressHouse(group, r, { trim: B, index: seed });
+    if (this.emit > 0.5 && r(43) < 0.65) {
+      nodes.window_pane?.traverse((o) => {
+        if (o.isMesh) o.material = litGlass();
+      });
+    }
     let porchMesh = null;
     if (deliverable) {
       porchMesh = this._pad(a.porch);

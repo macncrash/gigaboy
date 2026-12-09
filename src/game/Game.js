@@ -97,6 +97,7 @@ export class Game {
     this.session.begin({ vehicle: this.vehicle, shift, boostDrain: 0.5 * bonus.drainMult, rider: this.rider });
     this.street.build(shift);
     this.rider.build(this.vehicle, shift.speedScale ?? 1);
+    this.rider.setHeadlight(this.atmosphere.emit > 0.5);
     this.throws.begin(this.vehicle, { deliverSide: shift.deliverSide ?? null, invertSteer: shift.invertSteer });
     this.hazards.begin(shift.hazards ?? null);
     this.pickups.begin();

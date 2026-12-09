@@ -54,6 +54,28 @@ export const SCENARIOS = {
     },
   },
 
+  // The art-direction reference: the same street in three moods, mid-ride,
+  // with traffic and a throw in the air.
+  golden: {
+    async run(page, ctx) {
+      const out = [];
+      for (const [level, name] of [[1, 'morning'], [3, 'sunset'], [5, 'night']]) {
+        await startAndStep(page, { level, seed: 7, hazards: false, camera: ctx.camera }, 0);
+        await dbg(page, () => window.__game.debug.teleport(120));
+        await dbg(page, () => {
+          const d = window.__game.debug;
+          d.step(40, 1 / 60, { steer: 0.35 });
+          d.spawn('sedan', { dz: 26, x: -1.8 });
+          d.step(50, 1 / 60, { steer: 0 });
+          d.step(1, 1 / 60, { throw: true });
+          d.step(14, 1 / 60, { steer: 0 });
+        });
+        out.push(await ctx.snap(name));
+      }
+      return out;
+    },
+  },
+
   menus: {
     async run(page, ctx) {
       const out = [];

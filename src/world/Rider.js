@@ -149,6 +149,16 @@ export class Rider {
     }
   }
 
+  // Headlight for evening and night moods (no shadow; one extra light).
+  setHeadlight(on) {
+    if (!on || !this.object || this.headlight) return;
+    const l = new THREE.SpotLight('#fff1cf', 260, 42, 0.5, 0.6, 1.6);
+    l.position.set(0, 0.9, -0.8);
+    l.target.position.set(0, -0.4, -16);
+    this.object.add(l, l.target);
+    this.headlight = l;
+  }
+
   // One-shot throw toward world side (+1 = +X, the rider's right).
   playThrow(side) {
     this.anim?.oneShot(side > 0 ? 'throw_R' : 'throw_L', { fade: 0.06 });
@@ -202,6 +212,7 @@ export class Rider {
   reset() {
     this.anim?.dispose();
     this.anim = null;
+    this.headlight = null;
     this.bike = null;
     this.crank = null;
     this._steer = 0;

@@ -4,6 +4,7 @@ import { Ground } from './street/Ground.js';
 import { Lots } from './street/Lots.js';
 import { Scenery } from './street/Scenery.js';
 import { INITIAL_ROWS, SEGMENT, STREAM_AHEAD } from './layout.js';
+import { preset } from '../render/presets.js';
 
 export class Street {
   constructor(root, assets) {
@@ -20,7 +21,7 @@ export class Street {
 
   build(level = {}) {
     this.ground.build();
-    this._lots.begin(level.deliverSide ?? null);
+    this._lots.begin(level.deliverSide ?? null, preset(level.preset).emit ?? 0);
     for (let i = 0; i < INITIAL_ROWS; i++) this._lots.spawnRow();
     this._lots.updateLod(0);
   }
