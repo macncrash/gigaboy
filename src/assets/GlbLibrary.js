@@ -81,3 +81,73 @@ export const glbs = {
     return obj;
   },
 };
+
+// Static parts for batching: one dequantised Float32 geometry per material,
+// with every node transform baked in (asset-local space). Cached and shared.
+const partsCache = new Map();
+function toFloat(attr) {
+  if (attr.array instanceof Float32Array && !attr.isInterleavedBufferAttribute) return attr.clone();
+  const out = new Float32Array(attr.count * attr.itemSize);
+  const v = new THREE.Vector4();
+  for (let i = 0; i < attr.count; i++) {
+    v.fromBufferAttribute(attr, i); // applies normalisation
+    out[i * attr.itemSize] = v.x;
+    if (attr.itemSize > 1) out[i * attr.itemSize + 1] = v.y;
+    if (attr.itemSize > 2) out[i * attr.itemSize + 2] = v.z;
+    if (attr.itemSize > 3) out[i * attr.itemSize + 3] = v.w;
+  }
+  return new THREE.BufferAttribute(out, attr.itemSize);
+}
+
+glbs.parts = function parts(name, lod = 0) {
+  const key = `${name}|${lod}`;
+  if (partsCache.has(key)) return partsCache.get(key);
+  const rec = records.get(name);
+  if (!rec) return [];
+  const skip = rec.scene.getObjectByName(lod === 0 ? 'lod1' : 'lod0');
+  const byMat = new Map();
+  rec.scene.updateMatrixWorld(true);
+  rec.scene.traverse((o) => {
+    if (!o.isMesh || o.isSkinnedMesh) return;
+    for (let p = o; p; p = p.parent) if (p === skip) return;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', toFloat(o.geometry.attributes.position));
+    g.setAttribute('normal', toFloat(o.geometry.attributes.normal));
+    const c = o.geometry.attributes.color;
+    const col = toFloat(c);
+    g.setAttribute('color', col.itemSize === 3 ? col : new THREE.BufferAttribute(Float32Array.from({ length: c.count * 3 }, (_, i) => col.array[Math.floor(i / 3) * col.itemSize + (i % 3)]), 3));
+    g.setIndex(o.geometry.index ? Array.from(o.geometry.index.array) : [...Array(c.count).keys()]);
+    g.applyMatrix4(o.matrixWorld);
+    (byMat.get(o.userData.gbMat) ?? byMat.set(o.userData.gbMat, []).get(o.userData.gbMat)).push(g);
+  });
+  const out = [];
+  for (const [materialKey, list] of byMat) {
+    const merged = list.length === 1 ? list[0] : mergeGeometries(list);
+    merged.userData.gbShared = true;
+    out.push({ materialKey, geometry: merged });
+  }
+  partsCache.set(key, out);
+  return out;
+};
+
+function mergeGeometries(list) {
+  let vCount = 0, iCount = 0;
+  for (const g of list) { vCount += g.attributes.position.count; iCount += g.index.count; }
+  const pos = new Float32Array(vCount * 3), nor = new Float32Array(vCount * 3), col = new Float32Array(vCount * 3);
+  const idx = new Uint32Array(iCount);
+  let vo = 0, io = 0;
+  for (const g of list) {
+    pos.set(g.attributes.position.array, vo * 3);
+    nor.set(g.attributes.normal.array, vo * 3);
+    col.set(g.attributes.color.array, vo * 3);
+    const src = g.index.array;
+    for (let i = 0; i < src.length; i++) idx[io + i] = src[i] + vo;
+    vo += g.attributes.position.count; io += src.length;
+  }
+  const m = new THREE.BufferGeometry();
+  m.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  m.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  m.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  m.setIndex(new THREE.BufferAttribute(idx, 1));
+  return m;
+}
