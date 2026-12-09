@@ -1,5 +1,7 @@
 // Reckless driver: oncoming car that WEAVES across lanes. The weave is wide and
 // steady so it's telegraphed and dodgeable.
+import { Z_SCALE } from '../../world/layout.js';
+
 export default {
   id: 'sedan',
   label: 'SWERVING CAR!',
@@ -9,9 +11,9 @@ export default {
   damage: { stars: 1.0, cost: 22, label: 'SWERVING CAR' },
   spawn(ctx, at) {
     const mesh = ctx.assets.instance(this.model);
-    mesh.position.set(0, 0, at.z - 8);
+    mesh.position.set(0, 0, at.z - 8 * Z_SCALE);
     ctx.root.add(mesh);
-    const vz = 5;
+    const vz = 5 * Z_SCALE;
     let t = 0;
     return {
       mesh,

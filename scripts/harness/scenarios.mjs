@@ -4,6 +4,11 @@
 //
 // scenario: { viewport?, async run(page, ctx) -> [{ name }] }  where ctx.snap(name)
 // renders the current frame and captures it.
+//
+// Along-street distances (teleport, spawn dz) are written in the original
+// toy-scale units and multiplied by Z_SCALE, so each shot lands at the same
+// moment of the ride as before the street was stretched.
+import { Z_SCALE } from '../../src/world/layout.js';
 
 const dbg = (page, fn, ...args) => page.evaluate(fn, ...args);
 
@@ -25,7 +30,7 @@ export const SCENARIOS = {
   'l3-mid': {
     async run(page, ctx) {
       await startAndStep(page, { level: 3, seed: 3, camera: ctx.camera }, 0);
-      await dbg(page, () => window.__game.debug.teleport(300));
+      await dbg(page, (z) => window.__game.debug.teleport(300 * z), Z_SCALE);
       await dbg(page, () => window.__game.debug.step(120, 1 / 60, { steer: 0 }));
       return [await ctx.snap()];
     },
@@ -34,7 +39,7 @@ export const SCENARIOS = {
   train: {
     async run(page, ctx) {
       await startAndStep(page, { level: 4, seed: 4, hazards: false, camera: ctx.camera }, 0);
-      await dbg(page, () => window.__game.debug.teleport(40));
+      await dbg(page, (z) => window.__game.debug.teleport(40 * z), Z_SCALE);
       // Ride until the gates drop, then brake and watch the train cross.
       await dbg(page, () => {
         const d = window.__game.debug;
@@ -48,7 +53,7 @@ export const SCENARIOS = {
   knockdown: {
     async run(page, ctx) {
       await startAndStep(page, { level: 1, seed: 1, hazards: false, camera: ctx.camera }, 30);
-      await dbg(page, () => window.__game.debug.spawn('amazon', { dz: 3, x: 0 }));
+      await dbg(page, (z) => window.__game.debug.spawn('amazon', { dz: 3 * z, x: 0 }), Z_SCALE);
       await dbg(page, () => window.__game.debug.step(45));
       return [await ctx.snap()];
     },
@@ -106,7 +111,7 @@ for (const kind of HAZARDS) {
   SCENARIOS[`hazard:${kind}`] = {
     async run(page, ctx) {
       await startAndStep(page, { level: 1, seed: 1, hazards: false, camera: ctx.camera }, 30);
-      await dbg(page, (k) => window.__game.debug.spawn(k, { dz: 9 }), kind);
+      await dbg(page, (k, z) => window.__game.debug.spawn(k, { dz: 9 * z }), kind, Z_SCALE);
       await dbg(page, () => window.__game.debug.step(20));
       return [await ctx.snap()];
     },

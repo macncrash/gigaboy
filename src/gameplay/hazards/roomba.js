@@ -1,3 +1,5 @@
+import { Z_SCALE } from '../../world/layout.js';
+
 export default {
   id: 'roomba',
   label: 'ROOMBA!',
@@ -7,7 +9,8 @@ export default {
   damage: { stars: 0.5, cost: 6 },
   spawn(ctx, at) {
     const mesh = ctx.assets.instance(this.model);
-    mesh.position.set(((ctx.rider.distance * 13) % 6) - 3, 0.2, at.z);
+    // Lane keyed on the toy-scale distance so the pattern is unchanged by Z_SCALE.
+    mesh.position.set((((ctx.rider.distance / Z_SCALE) * 13) % 6) - 3, 0.2, at.z);
     ctx.root.add(mesh);
     let dir = 1;
     return {

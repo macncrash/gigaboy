@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { createAutopilot } from './Autopilot.js';
 import { EV } from './events.js';
 import { rng } from './Rng.js';
-import { LANE_HALF } from '../world/layout.js';
+import { LANE_HALF, Z_SCALE } from '../world/layout.js';
 import { features } from '../game/features.js';
 
 export const DEBUG_MARKER = '__GB_DEBUG_HARNESS__';
@@ -117,7 +117,8 @@ export function installDebug({ game, audio, flow }) {
         let bd = Infinity;
         for (const l of street.lots) {
           if (!l.deliverable || l.used) continue;
-          const d = Math.hypot(l.porch.x - land.x, l.porch.z - land.z);
+          // Same Z-stretched distance as the game's landing test (Throws).
+          const d = Math.hypot(l.porch.x - land.x, (l.porch.z - land.z) / Z_SCALE);
           if (d < bd) {
             bd = d;
             ref = l;
@@ -210,7 +211,7 @@ export function installDebug({ game, audio, flow }) {
       return debug.state();
     },
 
-    spawn(kind, { dz = 12, x } = {}) {
+    spawn(kind, { dz = 12 * Z_SCALE, x } = {}) {
       const item = game.hazards.spawn(kind);
       const shiftZ = game.rider.position.z - dz - item.mesh.position.z;
       const objs = [item.mesh, ...(item.extra || [])];

@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { EV } from '../core/events.js';
 import { disposeObject3D, uniqueMaterial } from '../engine/dispose.js';
-import { SEGMENT } from '../world/layout.js';
+import { SEGMENT, Z_SCALE } from '../world/layout.js';
 
 // Same shape as a hazard definition so Session.hazardHit() can resolve it.
 export const TRAIN_HIT = {
@@ -13,9 +13,10 @@ export const TRAIN_HIT = {
   damage: { fatal: true, cost: 0, label: 'FLATTENED BY A TRAIN 🚆' },
 };
 
-const SPAWN_AHEAD = 34;
-const WARN_DZ = 13; // gates drop when the rider is this close
-const BAND_HALF = 1.4; // lethal half-depth around the tracks
+const SPAWN_AHEAD = 34 * Z_SCALE;
+const WARN_DZ = 13 * Z_SCALE; // gates drop when the rider is this close
+const BAND_HALF = 1.4; // lethal half-depth around the tracks (matches the tracks, not scaled)
+const CULL_BEHIND = 14 * Z_SCALE; // crossings are dropped this far behind
 const DOWN_TIME = 3.8;
 const CARS = 4;
 
@@ -41,7 +42,7 @@ export class Trains {
     const pz = this.rider.position.z;
     if (pz < this.nextZ) {
       this._spawn();
-      this.nextZ -= SEGMENT * (6 + Math.abs((this.rider.distance * 0.001) % 3));
+      this.nextZ -= SEGMENT * (6 + Math.abs(((this.rider.distance / Z_SCALE) * 0.001) % 3));
     }
     for (let i = this.crossings.length - 1; i >= 0; i--) {
       const c = this.crossings[i];
@@ -82,7 +83,7 @@ export class Trains {
         }
       }
 
-      if (c.group.position.z > pz + 14) {
+      if (c.group.position.z > pz + CULL_BEHIND) {
         this._release(c);
         this.crossings.splice(i, 1);
       }
