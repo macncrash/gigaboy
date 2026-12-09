@@ -2,14 +2,14 @@
   "name": "veh_moped",
   "kind": "static",
   "size": [
-    0.7,
-    1.15,
-    1.75
+    0.74,
+    1.26,
+    1.82
   ],
   "tris": {
-    "lod0": 3000
+    "lod0": 3200
   },
-  "maxKb": 45,
+  "maxKb": 54,
   "nodes": [
     "wheel_front",
     "wheel_rear",
