@@ -36,7 +36,7 @@ const hashes = fs.existsSync(hashFile) ? JSON.parse(fs.readFileSync(hashFile, 'u
 async function buildOne({ name, file }) {
   const dir = path.dirname(file);
   const h = createHash('sha1').update(LIB);
-  for (const f of fs.readdirSync(dir).filter((f) => f === `${name}.py` || f.startsWith('_')).sort()) h.update(fs.readFileSync(path.join(dir, f)));
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.py') && (f === `${name}.py` || f.startsWith('_'))).sort()) h.update(fs.readFileSync(path.join(dir, f)));
   const cat = A('catalog', `${name}.json`);
   if (fs.existsSync(cat)) h.update(fs.readFileSync(cat));
   const hash = h.digest('hex');

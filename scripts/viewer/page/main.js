@@ -14,7 +14,9 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.autoClear = false;
 
 const LOOKS = {
-  morning: { sky: ['#5fa3e0', '#cfe6f5'], hemi: ['#d6e8ff', '#8f8466', 1.0], sun: ['#FFE2B8', 2.8, [0.55, 0.62, 0.56]], exposure: 1.05, ground: '#78A84E' },
+  // Calibrated so a sunlit surface shows roughly its palette colour:
+  // sun*cos/PI + hemi/PI ~= 1.1, shade ~= 0.5.
+  morning: { sky: ['#5fa3e0', '#cfe6f5'], hemi: ['#dcebff', '#b3a98a', 1.7], sun: ['#FFE9CC', 3.3, [0.55, 0.62, 0.56]], exposure: 1.0, ground: '#78A84E' },
   night: { sky: ['#0b1230', '#2a3560'], hemi: ['#5a6aa8', '#1c1a2a', 0.55], sun: ['#9db4ff', 0.5, [-0.4, 0.75, 0.5]], exposure: 1.0, ground: '#2f4a2c' },
 };
 const scene = new THREE.Scene();
@@ -89,7 +91,7 @@ function view(camera, box, az, el, dist = 1) {
   const size = box.getSize(new THREE.Vector3());
   const r = Math.max(size.length() / 2, 0.4);
   const a = THREE.MathUtils.degToRad(az), e = THREE.MathUtils.degToRad(el);
-  const d = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 1.05 * dist;
+  const d = (r / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2))) * 0.72 * dist;
   // az 0 = looking at the model's FRONT (+Z)
   camera.position.set(c.x + Math.sin(a) * Math.cos(e) * d, c.y + Math.sin(e) * d, c.z + Math.cos(a) * Math.cos(e) * d);
   camera.near = 0.05; camera.far = d * 4 + 50;

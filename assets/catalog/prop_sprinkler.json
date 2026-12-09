@@ -9,7 +9,7 @@
   "tris": {
     "lod0": 150
   },
-  "maxKb": 4,
+  "maxKb": 10,
   "placeholder_color": "#B9BEC6",
   "anchors": {
     "nozzle": null

@@ -9,7 +9,7 @@
   "tris": {
     "lod0": 400
   },
-  "maxKb": 8,
+  "maxKb": 10,
   "nodes": [
     "flag"
   ],

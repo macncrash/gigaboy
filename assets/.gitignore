@@ -1,2 +1,4 @@
 .cache/
 previews/
+__pycache__/
+*.pyc

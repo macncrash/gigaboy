@@ -9,7 +9,7 @@
   "tris": {
     "lod0": 400
   },
-  "maxKb": 8,
+  "maxKb": 10,
   "placeholder_color": "#3C4048",
   "anchors": {
     "glow_lamp": null

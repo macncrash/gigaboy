@@ -31,7 +31,11 @@ def render(ctx, out_dir, size=512, engine=None, views=('front', 'three_quarter',
     engine = engine or os.environ.get('GB_PREVIEW', 'EEVEE').upper()
     scene = bpy.context.scene
     os.makedirs(out_dir, exist_ok=True)
-    lo, hi = _bounds(ctx.objects)
+    # lod1 overlaps lod0: never show both
+    for o in bpy.context.scene.objects:
+        if o.name == 'lod1' or (o.parent and o.parent.name == 'lod1'):
+            o.hide_render = True
+    lo, hi = _bounds([o for o in ctx.objects if not o.hide_render])
     centre = (lo + hi) / 2
     radius = max((hi - lo).length / 2, 0.3)
 

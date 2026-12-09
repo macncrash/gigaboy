@@ -1,6 +1,6 @@
 // Raw Blender GLB -> small runtime GLB (quantized + meshopt). Anchors are
 // empty leaf nodes, so prune must keep leaves.
-import { NodeIO } from '@gltf-transform/core';
+import { NodeIO, PropertyType } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, prune, weld, quantize, reorder, resample, meshopt } from '@gltf-transform/functions';
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
@@ -38,7 +38,9 @@ export async function optimize(src, dst, { kind = 'static' } = {}) {
   const doc = await io.read(src);
   if (kind === 'skinned' || kind === 'animlib') stripTracks(doc);
   await doc.transform(
-    dedup(),
+    // Library materials share identical values and are told apart by NAME, so
+    // materials must never be deduplicated.
+    dedup({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.MESH, PropertyType.SKIN] }),
     prune({ keepLeaves: true, keepAttributes: true, keepExtras: true }),
     weld(),
     resample(),

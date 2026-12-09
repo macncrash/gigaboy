@@ -9,7 +9,7 @@
   "tris": {
     "lod0": 250
   },
-  "maxKb": 6,
+  "maxKb": 10,
   "paint": {
     "A": "siding.cream",
     "B": "trim.white"

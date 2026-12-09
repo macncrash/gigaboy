@@ -19,5 +19,6 @@
   "cloth": { "denim": "#4A6A94", "khaki": "#BFA77A", "white": "#F1EEE8", "black": "#33303A", "red": "#C8433A", "teal": "#3E8C8A", "yellow": "#E8C15A", "pink": "#E39AB0", "purple": "#7E5FA8" },
   "hazard": { "yellow": "#F2C230", "red": "#E24A3B", "orange": "#F07A2A" },
   "emit": { "headlight": "#FFF2CC", "taillight": "#FF3B30", "lamp": "#FFD9A0", "led_green": "#39FF14", "led_red": "#FF4D4D", "led_blue": "#4DA3FF" },
+  "flower": { "pink": "#E87FA4", "yellow": "#F4CE4A", "white": "#F7F2EA", "red": "#D9483B", "purple": "#9B6BC9", "pot": "#B9654A" },
   "white": "#FFFFFF"
 }
