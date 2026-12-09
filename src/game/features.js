@@ -3,5 +3,5 @@
 // runtime (window.__game.features).
 export const features = {
   particles: false, // dust puffs on hazard hits (engine/Particles)
-  chaseDefault: false, // default camera = chase instead of iso
+  chaseDefault: true, // default camera = chase instead of iso (R3: on; portrait phones always chase)
 };

@@ -78,3 +78,21 @@
   left: 50%;
   transform: translateX(-50%);
 }
+/* Camera toggle, top centre under pause (clear of the HUD corners). */
+.tc-cam {
+  width: 46px;
+  height: 46px;
+  font-size: 0.62rem;
+  letter-spacing: 0.04em;
+  bottom: auto;
+  top: calc(env(safe-area-inset-top, 0px) + 108px);
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--neon-cyan);
+}
+.tc-cam.active {
+  transform: translateX(-50%) scale(0.94);
+}
+.tc-pause.active {
+  transform: translateX(-50%) scale(0.94);
+}
