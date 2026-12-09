@@ -161,6 +161,19 @@ export class Throws {
     this._updateFlags(dt);
   }
 
+  /**
+   * Presentation only, for frames where the world is frozen around a downed
+   * rider (Game skips update() then): items already in the air keep flying
+   * and land, rings and pins keep animating. Contract request: Game calls
+   * this from its rider.down branch.
+   */
+  present(dt) {
+    this.time += dt;
+    this.targets.update(dt, this.street.lots, this.rider.position.z);
+    this.flight.update(dt, this.rider.position.z);
+    this._updateFlags(dt);
+  }
+
   // The arc + landing marker for a throw released now.
   _updateAim(dt) {
     const r = this.rider;

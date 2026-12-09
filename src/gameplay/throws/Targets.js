@@ -327,8 +327,8 @@ export class Targets {
       } else if (e.state === 'done' && e.t < 0.7) {
         // Stamp: a white flash that shrinks into the deck.
         const k = e.t / 0.7;
-        ringScale = 1 + 0.25 * Math.sin(k * Math.PI) - k * 0.9;
-        ringBright = 1 - k * 0.5;
+        ringScale = 1 - k * k;
+        ringBright = 0.8 - k * 0.4;
         _c.copy(this._colors.done);
       }
       if (ringScale > 0.02 && ahead > -12) {

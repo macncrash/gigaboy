@@ -1,6 +1,6 @@
 // R4 — the rider and the throw. Throw sequence frames (aim, release,
-// mid-flight, landing), each outcome (perfect, mailbox, window, short, long,
-// wide), the order pins and done states, the three rides, and knockdown.
+// mid-flight, landing), each outcome (perfect, mailbox, window, short, early,
+// late), the order pins and done states, the three rides, and knockdown.
 // Run with --camera chase,iso; prefix mobile: for the phone.
 //
 // The helpers line the rider up with real physics: they steer until the
@@ -109,9 +109,8 @@ export default ({ dbg, startAndStep }) => {
     ...outcome('mailbox', { what: 'mailbox', after: 66 }),
     ...outcome('window', { what: 'window' }),
     ...outcome('short', { dx: -2.4 }),
-    ...outcome('long', { dx: 1.9 }),
     ...outcome('early', { dz: -4.5 }),
-    ...outcome('wide', { dz: 4.5 }),
+    ...outcome('late', { dz: 4.5 }),
     // A stretch of street with pins: next house emphasised, a delivered one behind.
     'r4:pins': {
       async run(page, ctx) {
