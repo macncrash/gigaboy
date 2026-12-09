@@ -2,12 +2,12 @@
   "name": "bot_drone",
   "kind": "static",
   "size": [
-    1.2,
-    0.45,
-    1.2
+    1.27,
+    0.39,
+    1.27
   ],
   "tris": {
-    "lod0": 900
+    "lod0": 1000
   },
   "maxKb": 18,
   "placeholder_color": "#3C4048",
