@@ -1,23 +1,156 @@
-// Quality tiers. 'high' reproduces today's settings exactly; lower tiers are
-// for later tuning (mobile, weak GPUs).
+// Quality tiers: 'high' / 'medium' / 'low'.
+//
+//   const q = new Quality('high')   // the tier passed is the CEILING; the device
+//                                   // may start lower (detectTier) unless forced
+//   q.tier                          // current tier name
+//   q.pixelRatio()                  // min(devicePixelRatio, pixelRatioCap)
+//   q.onChange(fn) -> off()         // fn(q, prevTier) after every tier change
+//   q.sample(frameMs)               // the Renderer feeds wall frame times; a slow
+//                                   // run of frames steps the tier DOWN (never up)
+//   q.set(tier)                     // manual change (fires onChange)
+//
+// Forcing: `?quality=high|medium|low` in the URL fixes the tier and turns the
+// automatic step-down off; `?quality=auto` keeps detection + step-down even
+// under automation (puppeteer runs are otherwise fixed at their detected tier
+// so screenshots stay deterministic).
+//
+// Settings per tier:
+//   pixelRatioCap  render resolution cap (fill rate; the biggest lever)
+//   shadows        sun shadow map on/off (startup only: three cannot drop the
+//                  shadow branch of already-compiled programs at runtime)
+//   shadowMapSize  sun shadow map resolution (Atmosphere follows via onChange)
+//   antialias      MSAA (startup only: fixed when the WebGL context is created)
+//   drawDistance   chase camera far plane, metres (the sky dome is drawn at the
+//                  far plane, so it is never clipped)
+//   particles      particle budget multiplier
 export const TIERS = {
-  high: { pixelRatioCap: 2, shadows: true, shadowMapSize: 2048, antialias: true, drawDistance: 80, particles: 1 },
-  medium: { pixelRatioCap: 1.5, shadows: true, shadowMapSize: 1024, antialias: true, drawDistance: 70, particles: 0.6 },
-  low: { pixelRatioCap: 1, shadows: false, shadowMapSize: 512, antialias: false, drawDistance: 60, particles: 0.3 },
+  high: { pixelRatioCap: 2, shadows: true, shadowMapSize: 2048, antialias: true, drawDistance: 220, particles: 1 },
+  medium: { pixelRatioCap: 1.5, shadows: true, shadowMapSize: 1024, antialias: true, drawDistance: 180, particles: 0.6 },
+  low: { pixelRatioCap: 1, shadows: false, shadowMapSize: 512, antialias: false, drawDistance: 140, particles: 0.3 },
 };
+export const TIER_ORDER = ['low', 'medium', 'high'];
+
+// Automatic step-down: if the mean frame time over a WINDOW of wall time stays
+// above BUDGET_MS, drop one tier. Frames right after a change (shader
+// compiles, resize) are ignored for GRACE seconds, and the tier never steps
+// back up by itself, so it cannot oscillate.
+const BUDGET_MS = 1000 / 45;
+const WINDOW_S = 3;
+const GRACE_S = 2.5;
+const MIN_FRAMES = 60;
+const HITCH_MS = 250; // a tab switch / breakpoint, not a slow GPU
+
+const rank = (t) => TIER_ORDER.indexOf(t);
+
+/** The starting tier for this device (mobile, DPR, cores, memory). */
+export function detectTier(env = globalThis) {
+  const nav = env.navigator || {};
+  const ua = nav.userAgent || '';
+  const cores = nav.hardwareConcurrency || 4;
+  const mem = nav.deviceMemory || 8; // Chrome only; others report nothing
+  const dpr = env.devicePixelRatio || 1;
+  const coarse = typeof env.matchMedia === 'function' && env.matchMedia('(pointer: coarse)').matches;
+  // iPadOS reports a desktop UA; touch points + a coarse pointer give it away.
+  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (coarse && (nav.maxTouchPoints || 0) > 1);
+  if (mobile) return cores >= 6 && mem >= 4 ? 'medium' : 'low';
+  if (cores <= 2 || mem <= 2) return 'low';
+  // Small laptops with very dense screens pay heavily for pixel ratio 2.
+  if (cores <= 4 || (dpr > 2 && cores <= 6)) return 'medium';
+  return 'high';
+}
+
+function urlOverride(env = globalThis) {
+  try {
+    const v = new URLSearchParams(env.location?.search || '').get('quality');
+    return v && (TIERS[v] || v === 'auto') ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 export class Quality {
-  constructor(tier = 'high') {
-    this.set(tier);
+  /**
+   * @param {string} tier  the highest tier allowed ('high' = today's look)
+   * @param {{ detect?: boolean, auto?: boolean }} opts
+   *   detect: start at min(tier, detectTier()) (default true)
+   *   auto:   step down on sustained slow frames (default true; off under automation)
+   */
+  constructor(tier = 'high', { detect = true, auto = true } = {}) {
+    this._subs = new Set();
+    this.ceiling = TIERS[tier] ? tier : 'high';
+    const forced = urlOverride();
+    const automated = !!globalThis.navigator?.webdriver;
+    let start = this.ceiling;
+    if (forced && forced !== 'auto') start = forced;
+    else if (detect) {
+      const d = detectTier();
+      if (rank(d) < rank(start)) start = d;
+    }
+    this.auto = auto && (forced === 'auto' || (!forced && !automated));
+    this.detected = start;
+    this._apply(start);
+    this._resetMonitor();
+  }
+
+  _apply(tier) {
+    this.tier = TIERS[tier] ? tier : 'high';
+    Object.assign(this, TIERS[this.tier]);
   }
 
   set(tier) {
-    this.tier = TIERS[tier] ? tier : 'high';
-    Object.assign(this, TIERS[this.tier]);
+    const prev = this.tier;
+    this._apply(tier);
+    this._resetMonitor();
+    if (this.tier !== prev) for (const fn of [...this._subs]) fn(this, prev);
     return this;
   }
 
+  /** Subscribe to tier changes: fn(quality, prevTier). Returns off(). */
+  onChange(fn) {
+    this._subs.add(fn);
+    return () => this._subs.delete(fn);
+  }
+
   pixelRatio() {
-    return Math.min(window.devicePixelRatio || 1, this.pixelRatioCap);
+    return Math.min(globalThis.devicePixelRatio || 1, this.pixelRatioCap);
+  }
+
+  /** Step one tier down; returns false at the bottom. */
+  stepDown() {
+    const r = rank(this.tier);
+    if (r <= 0) return false;
+    this.set(TIER_ORDER[r - 1]);
+    return true;
+  }
+
+  _resetMonitor() {
+    this._grace = GRACE_S;
+    this._sum = 0;
+    this._wall = 0;
+    this._n = 0;
+  }
+
+  /** Feed one wall-clock frame time (ms). Returns true when the tier dropped. */
+  sample(ms) {
+    if (!this.auto || !(ms > 0) || ms > HITCH_MS) return false;
+    const s = ms / 1000;
+    if (this._grace > 0) {
+      this._grace -= s;
+      return false;
+    }
+    this._sum += ms;
+    this._wall += s;
+    this._n++;
+    if (this._wall < WINDOW_S) return false;
+    const mean = this._sum / this._n;
+    const slow = this._n >= MIN_FRAMES ? mean > BUDGET_MS : mean > BUDGET_MS * 1.5;
+    this._sum = 0;
+    this._wall = 0;
+    this._n = 0;
+    return slow ? this.stepDown() : false;
+  }
+
+  dispose() {
+    this._subs.clear();
   }
 }
