@@ -94,6 +94,12 @@ the art rules are `docs/overhaul/STYLE.md`):
 - Materials come from `render/MaterialLibrary.js` by name. Paint slots:
   `M_Siding` / `M_CarPaint` / `M_Cloth` = `paint.A`, `M_Trim` = `paint.B`,
   `M_Roof` = `paint.C`, `M_Skin` = `paint.skin`. Defaults come from the catalogue.
+- `assets.info(name)` returns the catalogue facts packed with the build:
+  `{ kind, size: [w, h, d], paint, lots? }`. Buildings carry `lots: 1 | 2`
+  (how many 15 m slots they span); a two-slot building has its origin at the
+  centre of its first slot and a second set of anchors (`porch_2`, `door_2`,
+  `window_2`, `mailbox_2`) and a `window_pane_2` node. Building anchor rules
+  are in STYLE.md, "Building local frame".
 - `M_Emit` faces glow in their vertex colour (lamps, tail lights).
 - Skinned characters are cloned with their own skeleton; drive them with
   `new Animator(obj, assets.clips('anim_…'))` — `play(name, { fade, loop, timeScale })`,

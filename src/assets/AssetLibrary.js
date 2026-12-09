@@ -70,6 +70,11 @@ export const assets = {
     return glbs.has(name) ? glbs.parts(name, lod) : [];
   },
 
+  /** Catalogue facts for `name`: { kind, size: [w, h, d], paint, lots? } (lots = 15 m slots a building spans). */
+  info(name) {
+    return glbs.catalog[name] ?? null;
+  },
+
   /** Loaded GLB names matching a prefix, sorted (e.g. every 'house_' model). */
   list(prefix = '') {
     return glbs.list().map((a) => a.name).filter((n) => n.startsWith(prefix)).sort();
