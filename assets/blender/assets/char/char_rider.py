@@ -51,8 +51,6 @@ def build(ctx, arm=None):
     add('spine', T.rbox('pocket', (0.22, 0.04, 0.10), (0, -0.108, 1.13), 0.02, *HOODIE, segs=1))
     add('chest', T.rbox('chest', (0.385, 0.245, 0.27), (0, 0.0, 1.36), 0.09, *HOODIE))
     add('chest', T.capsule('hood', (-0.11, 0.075, 1.48), (0.11, 0.075, 1.48), 0.055, 0.055, *HOODIE, segs=8))
-    add('chest', T.capsule('collar_L', (0.11, 0.075, 1.48), (0.06, -0.075, 1.47), 0.04, 0.032, *HOODIE, segs=6))
-    add('chest', T.capsule('collar_R', (-0.11, 0.075, 1.48), (-0.06, -0.075, 1.47), 0.04, 0.032, *HOODIE, segs=6))
     for sx in (1, -1):
         add('chest', kv.tube(f'string_{sx}', [(sx * 0.035, -0.115, 1.45), (sx * 0.04, -0.13, 1.33)], 0.007, *WHITE, segs=4, bevel=0))
     add('neck', T.capsule('neck', (0, 0.005, 1.45), (0, 0.0, 1.56), 0.048, 0.046, *SKIN, segs=8, cap_rings=1))
