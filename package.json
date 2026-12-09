@@ -12,7 +12,10 @@
     "bundle": "vite build && cp dist/index.html gigaboy.html && echo '\\n\u2705 gigaboy.html ready \u2014 open it or send it to anyone.'",
     "assets": "node scripts/assets/build.mjs",
     "assets:one": "node scripts/assets/build.mjs --only",
-    "assets:check": "node scripts/assets/check.mjs"
+    "assets:check": "node scripts/assets/check.mjs",
+    "shot": "node scripts/shot.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "check": "vite build && node scripts/smoke.mjs --quick"
   },
   "dependencies": {
     "fflate": "^0.8.4",

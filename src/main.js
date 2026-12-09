@@ -20,7 +20,6 @@ const game = new Game(canvas);
 const hud = new Hud(uiRoot);
 const audio = new AudioEngine();
 game.audio = audio;
-if (import.meta.env.DEV) window.__game = game; // dev-only debug handle
 let profile = loadProfile();
 
 // On-screen touch controls (mobile). Shown only on touch devices; the game
@@ -245,3 +244,25 @@ function startShift(vehicleId) {
 }
 
 toMenu();
+
+// Debug/harness handle (window.__game.debug). Dead-code-eliminated from the
+// production bundle: neither condition can be true in a normal `vite build`.
+if (import.meta.env.DEV || import.meta.env.MODE === 'harness') {
+  import('./core/Debug.js').then(({ installDebug }) =>
+    installDebug({
+      game,
+      audio,
+      flow: {
+        startLevel(index, vehicleId) {
+          levelIndex = index;
+          startShift(vehicleId);
+        },
+        toMenu,
+        toLoadout,
+        toShop,
+        toLeaderboard,
+        setPaused,
+      },
+    })
+  );
+}
