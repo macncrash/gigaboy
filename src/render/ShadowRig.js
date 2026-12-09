@@ -1,20 +1,35 @@
-// Keeps one directional shadow map centred on a moving focus point. The focus
-// is snapped to whole shadow texels in light space, so shadow edges do not
-// shimmer as the camera travels.
+// Keeps one directional shadow map over a moving region.
+//
+// Stability: the shadow camera's size and orientation only change when the
+// sun or the covered region's SIZE changes (a preset, a camera mode, a
+// resize) — never while riding. Each frame the region only translates, and
+// its centre is snapped to whole shadow texels in light space, so shadow
+// edges do not crawl or shimmer as the camera travels or steers.
+//
+// Two ways to place it:
+//   update(focus)            a square of `radius` around a point (viewer, legacy)
+//   fitBox(center, half)     the light-space bounds of a world box — the
+//                            street slice the camera can see — so no texels
+//                            are spent on lawn nobody looks at
 import * as THREE from 'three';
 
 const UP = new THREE.Vector3(0, 1, 0);
+const _p = new THREE.Vector3();
 
 export class ShadowRig {
   constructor(light, { size = 2048, radius = 40, depth = 160 } = {}) {
     this.light = light;
-    this.right = new THREE.Vector3();
-    this.up = new THREE.Vector3();
+    this.right = new THREE.Vector3(1, 0, 0);
+    this.up = new THREE.Vector3(0, 0, -1);
     this.dir = new THREE.Vector3(0, 1, 0);
     this.focus = new THREE.Vector3();
+    this.half = new THREE.Vector3(); // fitted box half-extents (0 = square mode)
+    this.ext = { w: 0, h: 0, d0: 0, d1: 0 }; // light-space extents of the box
     light.castShadow = true;
-    light.shadow.bias = -0.0005;
-    light.shadow.normalBias = 0.03;
+    // Bias in light-depth units; normalBias in metres, ~1 texel (set below).
+    // Small values: the porches, fences and the rider stay attached to their
+    // shadows (no peter-panning); slope acne on siding is handled by normalBias.
+    light.shadow.bias = -0.00025;
     this.configure({ size, radius, depth });
   }
 
@@ -22,25 +37,76 @@ export class ShadowRig {
     this.size = size; this.radius = radius; this.depth = depth;
     const s = this.light.shadow;
     if (s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null; }
-    Object.assign(s.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: 1, far: depth });
-    s.camera.updateProjectionMatrix();
+    this.half.set(0, 0, 0);
+    this._frame(-radius, radius, radius, -radius, 1, depth);
+  }
+
+  _frame(left, right, top, bottom, near, far) {
+    const c = this.light.shadow.camera;
+    if (c.left === left && c.right === right && c.top === top && c.bottom === bottom && c.near === near && c.far === far) return;
+    Object.assign(c, { left, right, top, bottom, near, far });
+    c.updateProjectionMatrix();
+    // ~1 texel along the normal: no acne on siding, no visible offset
+    const texel = Math.max(right - left, top - bottom) / this.size;
+    this.light.shadow.normalBias = texel * 0.9;
   }
 
   // dir: unit vector from the scene toward the sun
   setDirection(dir) {
     this.dir.copy(dir).normalize();
-    this.right.crossVectors(UP, this.dir).normalize();
+    if (Math.abs(this.dir.y) > 0.999) this.right.set(1, 0, 0);
+    else this.right.crossVectors(UP, this.dir).normalize();
     this.up.crossVectors(this.dir, this.right).normalize();
+    if (this.half.lengthSq() > 0) {
+      const h = this.half.clone();
+      this.half.set(0, 0, 0);
+      this._fitExtents(h);
+    }
+  }
+
+  _snap(focus, tx, ty) {
+    const x = focus.dot(this.right), y = focus.dot(this.up);
+    this.focus.copy(focus)
+      .addScaledVector(this.right, Math.round(x / tx) * tx - x)
+      .addScaledVector(this.up, Math.round(y / ty) * ty - y);
   }
 
   update(focus) {
+    if (this.half.lengthSq() > 0) { this.half.set(0, 0, 0); this.configure({}); }
     const texel = (this.radius * 2) / this.size;
-    const x = focus.dot(this.right), y = focus.dot(this.up);
-    this.focus.copy(focus)
-      .addScaledVector(this.right, Math.round(x / texel) * texel - x)
-      .addScaledVector(this.up, Math.round(y / texel) * texel - y);
+    this._snap(focus, texel, texel);
     this.light.target.position.copy(this.focus);
     this.light.position.copy(this.focus).addScaledVector(this.dir, this.depth / 2);
+    this.light.target.updateMatrixWorld();
+  }
+
+  _fitExtents(half) {
+    if (this.half.equals(half)) return;
+    this.half.copy(half);
+    let r0 = Infinity, r1 = -Infinity, u0 = Infinity, u1 = -Infinity, d0 = Infinity, d1 = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      _p.set(i & 1 ? half.x : -half.x, i & 2 ? half.y : -half.y, i & 4 ? half.z : -half.z);
+      const r = _p.dot(this.right), u = _p.dot(this.up), d = _p.dot(this.dir);
+      r0 = Math.min(r0, r); r1 = Math.max(r1, r);
+      u0 = Math.min(u0, u); u1 = Math.max(u1, u);
+      d0 = Math.min(d0, d); d1 = Math.max(d1, d);
+    }
+    // round up to whole metres so tiny float differences never resize the map
+    const w = Math.ceil((r1 - r0) / 2), h = Math.ceil((u1 - u0) / 2);
+    this.ext = { w, h, d0, d1 };
+    // light sits beyond the box (+ room for tall casters just outside it)
+    const lift = 30;
+    this._frame(-w, w, h, -h, 0.5, d1 - d0 + lift + 1);
+    this._lift = d1 + lift;
+  }
+
+  /** Cover the world box centred at `center` with half-extents `half`. */
+  fitBox(center, half) {
+    this._fitExtents(half);
+    const { w, h } = this.ext;
+    this._snap(center, (2 * w) / this.size, (2 * h) / this.size);
+    this.light.target.position.copy(this.focus);
+    this.light.position.copy(this.focus).addScaledVector(this.dir, this._lift);
     this.light.target.updateMatrixWorld();
   }
 }
