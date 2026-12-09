@@ -1,0 +1,145 @@
+{
+  "//": "Who may write what. Checked by scripts/harness/ownership-check.mjs --package <id>. Everything not listed belongs to the lead: ask via contractRequests.",
+  "shared": [
+    "scripts/harness/scenarios/*.mjs",
+    "src/core/events.js",
+    "src/game/features.js"
+  ],
+  "packages": {
+    "A1": {
+      "owns": [
+        "assets/**/veh_moped.*",
+        "assets/**/anim_rider_moped.*",
+        "assets/**/char_rider_zoomer.*",
+        "assets/**/char_rider_multiapper.*",
+        "assets/blender/assets/*/_a1_*.py"
+      ]
+    },
+    "A2": {
+      "owns": [
+        "assets/**/house_craftsman_b.*",
+        "assets/**/house_ranch_a.*",
+        "assets/**/far_house_a.*",
+        "assets/blender/assets/*/_a2_*.py"
+      ]
+    },
+    "A3": {
+      "owns": [
+        "assets/**/house_victorian_a.*",
+        "assets/**/house_foursquare_a.*",
+        "assets/**/far_house_b.*",
+        "assets/blender/assets/*/_a3_*.py"
+      ]
+    },
+    "A4": {
+      "owns": [
+        "assets/**/veh_prius.*",
+        "assets/**/veh_minivan.*",
+        "assets/**/veh_van_parcel.*",
+        "assets/**/veh_cyber.*",
+        "assets/blender/assets/*/_a4_*.py"
+      ]
+    },
+    "A5": {
+      "owns": [
+        "assets/**/veh_train_loco.*",
+        "assets/**/veh_train_car.*",
+        "assets/**/prop_crossing_signal.*",
+        "assets/**/prop_rail_segment.*",
+        "assets/**/bot_roomba.*",
+        "assets/**/bot_servebot.*",
+        "assets/**/bot_drone.*",
+        "assets/**/prop_ringcam_post.*",
+        "assets/blender/assets/*/_a5_*.py"
+      ]
+    },
+    "A6": {
+      "owns": [
+        "assets/**/prop_streetlight.*",
+        "assets/**/prop_hydrant.*",
+        "assets/**/prop_bin_trash.*",
+        "assets/**/prop_bin_recycle.*",
+        "assets/**/prop_fence_post.*",
+        "assets/**/prop_hedge_2m.*",
+        "assets/**/prop_bush_a.*",
+        "assets/**/prop_bush_b.*",
+        "assets/**/tree_maple_a.*",
+        "assets/**/tree_pine_a.*",
+        "assets/**/far_tree_clump.*",
+        "assets/**/prop_speedbump.*",
+        "assets/**/prop_pothole.*",
+        "assets/blender/assets/*/_a6_*.py"
+      ]
+    },
+    "A7": {
+      "owns": [
+        "assets/**/prop_package_s.*",
+        "assets/**/prop_package_m.*",
+        "assets/**/pickup_crate.*",
+        "assets/**/pickup_energy.*",
+        "assets/**/pickup_star.*",
+        "assets/**/pickup_cash.*",
+        "assets/**/pickup_shield.*",
+        "assets/**/pickup_magnet.*",
+        "assets/**/proj_boba.*",
+        "assets/**/proj_burrito.*",
+        "assets/**/proj_pizza.*",
+        "assets/**/proj_kombucha.*",
+        "assets/**/proj_bag.*",
+        "assets/blender/assets/*/_a7_*.py"
+      ]
+    },
+    "R1": {
+      "owns": [
+        "src/render/Atmosphere.js",
+        "src/render/presets.js",
+        "src/render/Sky.js",
+        "src/render/ShadowRig.js",
+        "src/render/atmosphere/**"
+      ]
+    },
+    "R2": {
+      "owns": [
+        "src/world/Street.js",
+        "src/world/street/**"
+      ]
+    },
+    "R3": {
+      "owns": [
+        "src/render/camera/**",
+        "src/render/Renderer.js",
+        "src/core/Quality.js",
+        "src/ui/TouchControls.js",
+        "src/styles/touch.css"
+      ]
+    },
+    "R4": {
+      "owns": [
+        "src/world/Rider.js",
+        "src/world/rider/**",
+        "src/gameplay/Throws.js",
+        "src/gameplay/throws/**"
+      ]
+    },
+    "R5": {
+      "owns": [
+        "src/gameplay/Hazards.js",
+        "src/gameplay/hazards/**",
+        "src/gameplay/Pickups.js",
+        "src/gameplay/Trains.js"
+      ]
+    },
+    "R6": {
+      "owns": [
+        "src/gameplay/Session.js",
+        "src/fx/**",
+        "src/engine/Particles.js",
+        "src/ui/Hud.js",
+        "src/ui/bindings.js",
+        "src/styles/hud.css",
+        "src/audio/**",
+        "src/data/levels.js"
+      ]
+    }
+  }
+}

@@ -37,7 +37,7 @@ look-fix rounds per hero asset.
 
 - **Ownership.** Write only: your asset scripts, your `assets/glb/<name>.glb`,
   your `assets/catalog/<name>.json`, and private helper modules named
-  `_<something>.py` inside your asset folder. Do **not** edit `assets/blender/lib/gb/*`,
+  `_<package id>_<something>.py` (e.g. `_a3_turret.py`) inside your asset folders. Do **not** edit `assets/blender/lib/gb/*`,
   other agents' assets, shared `_*.py` helpers that already exist, anything in
   `src/`, `scripts/`, or `docs/`. Need a library change? Work around it locally
   and list it under `contractRequests` in your report.

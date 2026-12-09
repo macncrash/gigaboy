@@ -113,6 +113,20 @@ for (const kind of HAZARDS) {
   };
 }
 
+// Package scenarios: every scripts/harness/scenarios/<package>.mjs default-exports
+//   ({ dbg, startAndStep }) => ({ 'name': { viewport?, async run(page, ctx) } })
+// so packages add scenarios without editing this file.
+{
+  const { existsSync, readdirSync } = await import('node:fs');
+  const dir = new URL('./scenarios/', import.meta.url);
+  if (existsSync(dir)) {
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.mjs')).sort()) {
+      const make = (await import(new URL(f, dir))).default;
+      Object.assign(SCENARIOS, make({ dbg, startAndStep }));
+    }
+  }
+}
+
 // mobile:<scenario> — same scenario on a 390x844 touch phone at DPR 2.
 export function resolveScenario(name) {
   if (name.startsWith('mobile:')) {
