@@ -24,9 +24,11 @@
 //                  far plane, so it is never clipped)
 //   particles      particle budget multiplier
 export const TIERS = {
+  // drawDistance stays 220 on every tier: the backdrop ring sits at 176-205 m
+  // and must stay inside the far plane. Lower tiers save on scenery instead.
   high: { pixelRatioCap: 2, shadows: true, shadowMapSize: 2048, antialias: true, drawDistance: 220, particles: 1 },
-  medium: { pixelRatioCap: 1.5, shadows: true, shadowMapSize: 1024, antialias: true, drawDistance: 180, particles: 0.6 },
-  low: { pixelRatioCap: 1, shadows: false, shadowMapSize: 512, antialias: false, drawDistance: 140, particles: 0.3 },
+  medium: { pixelRatioCap: 1.5, shadows: true, shadowMapSize: 1024, antialias: true, drawDistance: 220, particles: 0.6 },
+  low: { pixelRatioCap: 1, shadows: false, shadowMapSize: 512, antialias: false, drawDistance: 220, particles: 0.3 },
 };
 export const TIER_ORDER = ['low', 'medium', 'high'];
 
