@@ -1,7 +1,7 @@
 {
   "name": "gigaboy",
   "version": "0.1.0",
-  "description": "GIGaBOY: The Delivery Dash — an arcade delivery game",
+  "description": "GIGaBOY: The Delivery Dash \u2014 an arcade delivery game",
   "type": "module",
   "author": "macncrash",
   "license": "MIT",
@@ -9,10 +9,11 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "bundle": "vite build && cp dist/index.html gigaboy.html && echo '\\n✅ gigaboy.html ready — open it or send it to anyone.'",
+    "bundle": "vite build && cp dist/index.html gigaboy.html && echo '\\n\u2705 gigaboy.html ready \u2014 open it or send it to anyone.'",
     "assets": "node scripts/assets/build.mjs",
     "assets:one": "node scripts/assets/build.mjs --only",
-    "assets:check": "node scripts/assets/check.mjs"
+    "assets:check": "node scripts/assets/check.mjs",
+    "assets:lineup": "node scripts/assets/lineup.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.4",
