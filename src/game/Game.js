@@ -48,6 +48,7 @@ export class Game {
     this.ctx = { root, assets, bus, time, rider: this.rider, street: this.street, level: null, world: this };
     const deps = { scene, root, assets, bus, session: this.session, rider: this.rider, street: this.street };
     this.throws = new Throws(deps);
+    this.cameras.watch({ street: this.street, throws: this.throws }); // keeps porches and the aim marker clear of occluders
     this.hazards = new Hazards(this.ctx, this.session);
     this.pickups = new Pickups(deps, this.session);
     this.trains = new Trains(deps, this.session);

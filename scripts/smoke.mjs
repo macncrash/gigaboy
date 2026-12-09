@@ -20,7 +20,7 @@ import { badRequests, build, launch, openGame, parseArgs, scratchDir, sleep } fr
 
 const args = parseArgs();
 const scratch = scratchDir(args);
-const cameras = String(args.camera || 'iso').split(',');
+const cameras = String(args.camera || 'chase').split(',');
 const seed = +(args.seed || 1);
 const warnLevels = new Set(String(args['warn-levels'] || '').split(',').filter(Boolean).map(Number));
 

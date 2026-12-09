@@ -3,6 +3,7 @@
 // easter egg. Owns the campaign position (persisted in profile.levelIndex).
 import { Hud } from './Hud.js';
 import { TouchControls } from './TouchControls.js';
+import { CameraDirector } from '../render/camera/CameraDirector.js';
 import { bindUi } from './bindings.js';
 import { MainMenu } from './screens/MainMenu.js';
 import { Loadout } from './screens/Loadout.js';
@@ -13,7 +14,6 @@ import { submitScore } from '../data/leaderboard.js';
 import { loadProfile, saveProfile } from '../data/profile.js';
 import { UPGRADES, upgradeCost } from '../data/upgrades.js';
 import { LEVELS } from '../data/levels.js';
-import { EV } from '../core/events.js';
 import { isTyping } from '../game/Input.js';
 import { features } from '../game/features.js';
 
@@ -28,12 +28,10 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     aim: () => game.porchScreenPos,
   });
 
-  // Camera choice is remembered in the profile ('iso' stays the default).
-  game.cameras.set(profile.camera || (features.chaseDefault ? 'chase' : 'iso'));
-  game.bus.on(EV.CAMERA_MODE, ({ mode }) => {
-    profile.camera = mode;
-    saveProfile(profile);
-  });
+  // The chase camera is the default; a player's own choice (C or the touch
+  // CAM button) is remembered. `cameraPick` replaces the old `camera` field,
+  // which every existing profile had saved as 'iso' without anyone choosing it.
+  game.cameras.set(profile.cameraPick || CameraDirector.preferredMode(), { instant: true });
 
   // On-screen touch controls (mobile). Shown only on touch devices; the game
   // reads their state through Input. Keyboard/mouse still work everywhere.
@@ -115,7 +113,11 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
       toast(audio.toggleMute() ? '🔇 Muted' : '🔊 Unmuted');
       return;
     }
-    if (k.toLowerCase() === 'c' && !(e.metaKey || e.ctrlKey || e.altKey)) toast(`🎥 ${game.cameras.toggle() === 'chase' ? 'Chase' : 'Isometric'} camera`);
+    if (k.toLowerCase() === 'c' && !(e.metaKey || e.ctrlKey || e.altKey)) {
+      profile.cameraPick = game.cameras.toggle();
+      saveProfile(profile);
+      toast(`🎥 ${profile.cameraPick === 'chase' ? 'Chase' : 'Isometric'} camera`);
+    }
   });
 
   // Easter egg: the Konami code toggles a retro CRT "1985 Mode".

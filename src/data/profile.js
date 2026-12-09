@@ -9,7 +9,7 @@ const DEFAULT_PROFILE = {
   name: 'YOU', // leaderboard handle
   upgrades: { bags: 0, arm: 0, battery: 0 }, // owned upgrade levels
   levelIndex: 0, // campaign position (0-based), advanced on a completed shift
-  camera: 'iso', // 'iso' | 'chase' (C toggles)
+  cameraPick: null, // 'iso' | 'chase' once the player toggles (C / CAM); null = the default view
 };
 
 export function loadProfile() {

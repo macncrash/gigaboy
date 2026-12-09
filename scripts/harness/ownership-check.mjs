@@ -22,6 +22,7 @@ const changed = new Set([
   ...git('ls-files', '--others', '--exclude-standard'),
 ]);
 const globs = [...pkg.owns, ...(own.shared ?? [])];
+changed.delete('node_modules'); // the symlink a package worktree is set up with
 const bad = [...changed].filter((f) => !globs.some((g) => path.matchesGlob(f, g)));
 console.log(`${id}: ${changed.size} changed file(s), ${bad.length} outside ownership`);
 for (const f of bad) console.log(`✗ ${f}`);
