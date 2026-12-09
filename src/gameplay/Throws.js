@@ -1,28 +1,40 @@
-// Throws: ballistics, projectiles in flight, the aim reticle / landing
-// prediction, and landing resolution against the street's lots.
+// Throws: the lob, the aim cues, the items in flight and landing resolution
+// against the street's lots.
+//
+// The rules (unchanged in spirit since the original): one fixed lob toward
+// the throw side with a constant lateral reach and forward lead, so where an
+// order lands depends only on where you ride and when you press. No aim
+// assist. What changed is that the lob is now solved against real surfaces
+// (throws/ballistics.js): porch decks at their own heights, kerb-level ground,
+// the road; the arc and landing marker show exactly that solution.
+//
+// Throw side on two-sided levels — one rule the HUD can say in a line:
+//   "Throws go the way you're steering. Riding straight, they go to the side
+//    of the street you're on."  (Dead centre and straight: the last side.)
+// `throws.aimSide` is the side a throw would go right now.
 import * as THREE from 'three';
 import { EV } from '../core/events.js';
-import { disposeObject3D, uniqueMaterial } from '../engine/dispose.js';
 import { Z_SCALE } from '../world/layout.js';
+import { AimGuide } from './throws/AimGuide.js';
+import { Flight } from './throws/Flight.js';
+import { Targets } from './throws/Targets.js';
+import { itemFor } from './throws/items.js';
+import { ITEM_R, RELEASE_T, Trajectory, newHit, solveLanding, zoneDist } from './throws/ballistics.js';
 
-// Ballistic constants shared by the throw solver. A fixed launch height and
-// gravity give a constant flight time, so a throw's landing point is fully
-// determined by where the rider is when they release.
-export const GRAVITY = 22;
-export const THROW_VY = 7.5;
-export const THROW_Y0 = 1.4;
-export const LAND_Y = 0.24;
-// Solve THROW_Y0 + THROW_VY t - ½g t² = LAND_Y for the positive root.
-export const FLIGHT_T = (THROW_VY + Math.sqrt(THROW_VY * THROW_VY + 2 * GRAVITY * (THROW_Y0 - LAND_Y))) / GRAVITY;
+export { GRAVITY, THROW_VY, THROW_Y0, LAND_Y, FLIGHT_T } from './throws/ballistics.js';
 
 const MAILBOX_R = 0.6;
 const WINDOW_HALF_X = 0.9;
 const WINDOW_HALF_Z = 1.1 * Z_SCALE;
+const SIDE_DEADBAND = 0.3; // |x| under this counts as the centre line
+const STEER_DEADBAND = 0.05;
+const AIM_AHEAD = 34; // the arc is at full strength while an open porch is this close
 
-// Landing zones are stretched along Z by Z_SCALE: the rider sweeps past a
-// target Z_SCALE times faster in m/s, so this keeps the release window (in
-// seconds) unchanged. Elliptical distance from a target, in X units.
-const zoneDist = (pos, c) => Math.hypot(pos.x - c.x, (pos.z - c.z) / Z_SCALE);
+const _hit = newHit();
+const _hit2 = newHit();
+const _v = new THREE.Vector3();
+const _off = new THREE.Vector3();
+const _cls = { result: 'miss', lot: null, quality: null };
 
 export class Throws {
   constructor({ scene, root, assets, bus, session, rider, street }) {
@@ -33,165 +45,292 @@ export class Throws {
     this.session = session;
     this.rider = rider;
     this.street = street;
-    this.projectiles = [];
-    this.lastTargetPorch = null; // predicted-landing world pos for HUD text
-    this._buildReticle();
+    this.lastTargetPorch = null; // predicted landing (world) for HUD floating text
+    this.aimSide = 1;
+    this.time = 0;
+    this._traj = new Trajectory();
+    this._decks = [];
+    this._flags = [];
+    this._level = null;
+    this.aim = new AimGuide(scene);
+    this.reticle = this.aim; // CameraDirector keeps `reticle.position` clear of occluders
+    this.targets = new Targets(scene);
+    this.flight = new Flight(root, scene, assets);
+    this.item = itemFor(null);
+    // The level (for its item) arrives with session:begin, before begin().
+    this._offs = [
+      bus.on(EV.SESSION_BEGIN, (e) => (this._level = e.level || null)),
+      // Game stops updating throws while the rider is down: drop the aim cue now.
+      bus.on(EV.RIDER_KNOCKDOWN, () => this.aim.hide()),
+    ];
+    rider.listen?.(bus);
   }
 
-  _buildReticle() {
-    // A pulsing ring that hovers where the next throw will land, so the
-    // keyboard player can see their aim without a mouse cursor.
-    this.reticle = new THREE.Mesh(
-      new THREE.RingGeometry(0.7, 1.0, 28),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-    );
-    this.reticle.rotation.x = -Math.PI / 2;
-    this.reticle.visible = false;
-    this.scene.add(this.reticle);
-  }
-
-  // Per-shift throw geometry. The item always arcs out toward the delivery
-  // side with a constant lateral reach + slight forward lead, so aiming is
-  // about lane position and timing (Paperboy-style), not auto-snapping.
-  // Reach is matched to where porches sit (a touch more for stronger arms);
-  // it is NOT inflated by the arm upgrade — that made aiming harder.
+  // Per-shift throw geometry. Reach is matched to where porches sit (a touch
+  // more for stronger arms); it is NOT inflated by the arm upgrade — that made
+  // aiming harder. The arm upgrade widens the catch zone instead.
   begin(vehicle, { deliverSide = null, invertSteer = false } = {}) {
     this.reset();
     this.deliverSide = deliverSide;
     this.invertSteer = !!invertSteer;
-    // +0.4 over the original: model-house porches sit at |x| 6.2, the old
-    // placeholder porches averaged 5.8, and the lane position you throw from
-    // (and so the steering between two-sided deliveries) should not change.
-    this.reach = 3.7 + vehicle.power * 0.15;
+    // What is tuned is the lane you throw from — and so how far you steer
+    // between deliveries on two-sided streets. The original placeholder porches
+    // averaged |x| 5.8 against a reach of 3.75 (e-bike): a lane ~2.05 m off
+    // centre. Model porches average |x| 6.45 (6.3–6.6, plus up to 0.8 m of
+    // setback), so the reach grows by the same 0.65 m to keep that lane.
+    this.reach = 3.95 + vehicle.power * 0.15;
     this.lead = 1.6 * Z_SCALE; // how far ahead of the rider it lands
-    // How forgiving a landing is. The arm upgrade widens this (easier to hit).
     this.catchRadius = 1.3 + (vehicle.catchBonus || 0);
+    this.aimSide = deliverSide || 1;
+    this.item = itemFor(this._level?.item);
+    this.flight.model = this.assets.has?.(this.item.model) ? this.item.model : 'proj_bag';
+    this.targets.begin({ icon: this.item.icon, radius: this.catchRadius });
   }
 
-  // The side a throw flies toward: the level's delivery side, or (on two-sided
-  // levels) whichever way the rider is currently steering.
+  // The side a throw flies toward (see the rule at the top).
   throwSide(steerSign = 0) {
     if (this.deliverSide) return this.deliverSide;
-    return steerSign < 0 ? -1 : 1;
+    if (steerSign > STEER_DEADBAND) return 1;
+    if (steerSign < -STEER_DEADBAND) return -1;
+    const x = this.rider.position?.x ?? 0;
+    if (x > SIDE_DEADBAND) return 1;
+    if (x < -SIDE_DEADBAND) return -1;
+    return this.aimSide;
   }
 
-  // Where a throw launched right now would land (used for the aim marker).
+  // Porch decks near the landing area (any lot with a porch: a delivered
+  // porch is still a deck an item can sit on).
+  _nearDecks(z) {
+    const d = this._decks;
+    const pool = this._deckPool || (this._deckPool = []);
+    d.length = 0;
+    for (const lot of this.street.lots) {
+      if (!lot.porch || Math.abs(lot.porch.z - z) >= 10) continue;
+      const e = pool[d.length] || (pool[d.length] = { lot: null, c: null });
+      e.lot = lot;
+      e.c = lot.porch;
+      d.push(e);
+    }
+    return d;
+  }
+
+  // Solve a lob launched from (px, pz) toward `side` into `hit`.
+  _solve(side, px, pz, hit) {
+    this._traj.set(px, pz, side, this.reach, this.lead);
+    return solveLanding(this._traj, this._nearDecks(pz - this.lead), this.catchRadius, hit);
+  }
+
+  /** Where a throw launched right now would land (item centre, world). */
   predictedLanding(steerSign = 0) {
     const p = this.rider.position;
-    return new THREE.Vector3(p.x + this.throwSide(steerSign) * this.reach, 0.06, p.z - this.lead);
+    this._solve(this.throwSide(steerSign), p.x, p.z, _hit2);
+    return _hit2.point.clone();
   }
 
   // Throw request from input (keyboard Space / click / touch). `rawSteerSign`
   // is the input's steer sign; it is mirrored on inverted-controls levels.
-  // Fixed trajectory toward the delivery side — it lands wherever the rider's
-  // lane + timing put it; the landing marker shows exactly where.
+  // The landing is committed now; the item leaves the hand at the throw
+  // clip's release frame and eases onto the committed path.
   tryThrow(rawSteerSign = 0) {
     if (!this.session.canThrow() || this.rider.down) return false;
     this.session.useAmmo();
     const steerSign = this.invertSteer ? -rawSteerSign : rawSteerSign;
-    const p = this.rider.position;
-    const start = new THREE.Vector3(p.x, THROW_Y0, p.z);
     const side = this.throwSide(steerSign);
-    const vel = new THREE.Vector3((side * this.reach) / FLIGHT_T, THROW_VY, -this.lead / FLIGHT_T);
-    const mesh = this.assets.instance('proj_bag');
-    mesh.position.copy(start);
-    this.root.add(mesh);
-    this.projectiles.push({ mesh, vel, life: 2.4 });
-    this.bus.emit(EV.THROW, { side, at: start.clone() });
+    this.aimSide = side;
+    const p = this.rider.position;
+    this._solve(side, p.x, p.z, _hit);
+    this.flight.launch({
+      traj: this._traj,
+      hit: _hit,
+      side,
+      hand: (out) => this.rider.handWorld?.(side, out) ?? null,
+      onLand: (it) => this._onLand(it),
+    });
+    this.bus.emit(EV.THROW, { side, at: new THREE.Vector3(p.x, this._traj.s.y, p.z) });
     return true;
   }
 
   // steer: world-space steer this frame (drives the two-sided throw side).
   update(dt, steer) {
-    this._updateAim(steer);
-    this._updateProjectiles(dt);
+    this.time += dt;
+    if (!this.deliverSide) this.aimSide = this.throwSide(steer);
+    this.targets.update(dt, this.street.lots, this.rider.position.z);
+    this.rider.lookToward?.(this.targets.next?.porch ?? null);
+    this._updateAim(dt);
+    this.flight.update(dt, this.rider.position.z);
+    this._updateFlags(dt);
   }
 
-  // Park the aim marker where a throw launched now would land, and tint it
-  // green when it's over a deliverable mat/mailbox so the player can line up.
-  _updateAim(steer) {
-    const land = this.predictedLanding(steer);
-    const r = this.reticle;
-    r.visible = true;
-    r.position.set(land.x, 0.06, land.z);
-    // Reticle grows with the catch radius so a bigger landing zone is visible.
-    const s = this.catchRadius * (1 + Math.sin((this.rider.distance / Z_SCALE) * 2) * 0.06);
-    r.scale.set(s, s * Z_SCALE, s); // local y is world Z: show the stretched zone
-    const { result } = this.landingTarget(land);
-    const onTarget = result === 'perfect' || result === 'bonus'; // never over a window
-    const mat = uniqueMaterial(r);
-    mat.color.set(onTarget ? 0x39ff14 : 0xffffff);
-    mat.opacity = onTarget ? 1 : 0.55;
-    this.lastTargetPorch = land.clone().setY(0.3);
-  }
-
-  _updateProjectiles(dt) {
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const d = this.projectiles[i];
-      d.vel.y -= GRAVITY * dt;
-      d.mesh.position.addScaledVector(d.vel, dt);
-      d.life -= dt;
-
-      const landed = d.mesh.position.y <= 0.22;
-      if (landed || d.life <= 0) {
-        const at = d.mesh.position.clone();
-        const { result, lot } = landed ? this.resolveLanding(at) : { result: 'miss', lot: null };
-        if (result === 'miss') this.bus.emit(EV.MISS, { at });
-        else this.session.delivery(result, at, lot);
-        this.root.remove(d.mesh);
-        disposeObject3D(d.mesh);
-        this.projectiles.splice(i, 1);
-      }
+  // The arc + landing marker for a throw released now.
+  _updateAim(dt) {
+    const r = this.rider;
+    if (!r.object || r.down || !this.session.canThrow()) {
+      this.aim.hide();
+      return;
     }
+    const side = this.aimSide;
+    const p = r.position;
+    this._solve(side, p.x, p.z, _hit);
+    const result = _hit.riser ? 'miss' : this._classify(_hit.point, _cls).result;
+    // Where the item would really leave the hand: a little out to the throw
+    // side, shoulder high, and as far ahead as the rider rides before release.
+    this._traj.at(RELEASE_T, _v);
+    _off.set(p.x + side * 0.42 - _v.x, p.y + 1.55 - _v.y, p.z - (r.speed || 0) * RELEASE_T - _v.z);
+    const next = this.targets.next;
+    const ahead = next ? p.z - next.porch.z : Infinity;
+    const strength = ahead < AIM_AHEAD && ahead > -2 ? 1 : 0.35;
+    this.aim.show(dt, this._traj, true, _off, _hit, result, strength, this.time);
+    this.lastTargetPorch = (this.lastTargetPorch || new THREE.Vector3()).copy(_hit.point).setY(_hit.point.y + 0.3);
   }
 
-  // Classify a ground point against nearby deliverable lots (shared by the aim
-  // marker and actual landing resolution). Returns { result, lot }.
+  /**
+   * Classify a landing point (item centre, world) against the open lots:
+   * { result: 'bonus'|'perfect'|'window'|'miss', lot, quality? }. Shared by
+   * the aim marker, the harness and real landings.
+   */
   landingTarget(pos) {
+    const { result, lot, quality } = this._classify(pos, _cls);
+    return result === 'miss' ? { result, lot: null } : quality == null ? { result, lot } : { result, lot, quality };
+  }
+
+  _classify(pos, out) {
+    out.lot = null;
+    out.quality = null;
     for (const lot of this.street.lots) {
       if (lot.used || !lot.deliverable) continue;
-      if (lot.mailbox && zoneDist(pos, lot.mailbox) < MAILBOX_R) return { result: 'bonus', lot };
-      if (zoneDist(pos, lot.porch) < this.catchRadius) return { result: 'perfect', lot };
+      out.lot = lot;
+      if (lot.mailbox && zoneDist(pos.x, pos.z, lot.mailbox) < MAILBOX_R) {
+        out.result = 'bonus';
+        out.quality = 1;
+        return out;
+      }
+      const d = zoneDist(pos.x, pos.z, lot.porch);
+      // On the deck (or a porch flush with the ground) — not at the foot of it.
+      if (d < this.catchRadius && pos.y >= lot.porch.y + ITEM_R - 0.2) {
+        out.result = 'perfect';
+        out.quality = 1 - d / this.catchRadius;
+        return out;
+      }
       const win = lot.window;
-      if (Math.abs(pos.x - win.x) < WINDOW_HALF_X && Math.abs(pos.z - win.z) < WINDOW_HALF_Z) return { result: 'window', lot };
+      if (win && Math.abs(pos.x - win.x) < WINDOW_HALF_X && Math.abs(pos.z - win.z) < WINDOW_HALF_Z) {
+        out.result = 'window';
+        return out;
+      }
     }
-    return { result: 'miss', lot: null };
+    out.result = 'miss';
+    out.lot = null;
+    return out;
   }
 
-  resolveLanding(pos) {
-    const hit = this.landingTarget(pos);
-    if (hit.lot) {
-      hit.lot.used = true;
-      if (hit.result !== 'window') this.markDelivered(hit.lot);
+  // Why a throw missed, against the nearest open porch on that side.
+  _missReason(pos, side) {
+    let best = null;
+    let bd = Infinity;
+    for (const lot of this.street.lots) {
+      if (lot.used || !lot.deliverable || !lot.porch) continue;
+      if (side && Math.sign(lot.porch.x) !== side) continue;
+      const d = zoneDist(pos.x, pos.z, lot.porch);
+      if (d < bd) {
+        bd = d;
+        best = lot;
+      }
     }
-    return hit;
+    if (!best) return { reason: 'wide', lot: null };
+    const r = this.catchRadius;
+    const dx = (Math.abs(pos.x) - Math.abs(best.porch.x)) / r;
+    const dz = (pos.z - best.porch.z) / (r * Z_SCALE);
+    return { reason: Math.abs(dz) > Math.abs(dx) ? 'wide' : dx < 0 ? 'short' : 'long', lot: best };
+  }
+
+  // A thrown item came down: resolve it (once) and tell Flight how to finish.
+  _onLand(it) {
+    const at = it.hit.point.clone();
+    const facade = (lot) => (lot?.porch ? Math.abs(lot.porch.x) + 0.8 : 7.4);
+    const hit = it.hit.riser ? { result: 'miss', lot: null } : this.landingTarget(at);
+    if (hit.result === 'miss') {
+      const why = it.hit.riser ? { reason: 'short', lot: it.hit.deck?.lot ?? null } : this._missReason(at, it.side);
+      this.bus.emit(EV.MISS, { at, reason: why.reason, nearestLot: why.lot?.id ?? null });
+      this.rider.react?.('miss', it.side);
+      return { kind: it.hit.deck ? 'deck' : 'bounce', facadeX: facade(why.lot) };
+    }
+    const lot = hit.lot;
+    lot.used = true;
+    if (hit.result === 'window') {
+      this.session.delivery('window', at, lot);
+      this.rider.react?.('window', it.side);
+      return { kind: 'bounce', facadeX: facade(lot) };
+    }
+    this.markDelivered(lot);
+    this.session.delivery(hit.result, at, lot, { quality: hit.quality });
+    this.rider.react?.(hit.result === 'bonus' || hit.quality >= 0.85 ? 'perfect' : 'good', it.side);
+    if (hit.result === 'bonus') return { kind: 'mailbox', mailbox: this._popFlag(lot) || lot.mailbox };
+    return { kind: 'deck' };
   }
 
   markDelivered(lot) {
-    if (!lot.porchMesh) return;
-    const mat = uniqueMaterial(lot.porchMesh);
-    mat.color.set(0x888888);
-    mat.emissive.set(0x222222);
+    this.targets.delivered(lot);
   }
 
-  // Debug/harness: drop anything in flight.
-  clearProjectiles() {
-    for (const d of this.projectiles) {
-      this.root.remove(d.mesh);
-      disposeObject3D(d.mesh);
+  // Mailbox bullseye: raise the flag on that lot's mailbox; returns the slot.
+  _popFlag(lot) {
+    let box = null;
+    let bd = Infinity;
+    lot.group?.traverse((o) => {
+      const gb = o.userData?.gb;
+      if (gb?.name !== 'prop_mailbox_a') return;
+      const d = o.getWorldPosition(_v).distanceToSquared(lot.mailbox);
+      if (d < bd) {
+        bd = d;
+        box = o;
+      }
+    });
+    if (!box) return null;
+    const flag = box.userData.gb.nodes?.flag;
+    if (flag && !flag.userData.r4Raised) {
+      flag.userData.r4Raised = true;
+      this._flags.push({ node: flag, t: 0, from: flag.rotation.x });
     }
-    this.projectiles = [];
+    const slot = box.userData.gb.anchors?.slot;
+    return slot ? box.localToWorld(slot.clone()) : box.getWorldPosition(new THREE.Vector3()).setY(lot.mailbox.y + 1.0);
+  }
+
+  _updateFlags(dt) {
+    for (let i = this._flags.length - 1; i >= 0; i--) {
+      const f = this._flags[i];
+      f.t += dt;
+      // Up with an overshoot: the arm lies along +Z at rest and swings a
+      // quarter turn about its pivot's X axis to stand up.
+      const k = Math.min(1, f.t / 0.35);
+      const e = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
+      f.node.rotation.x = f.from - (Math.PI / 2) * e;
+      if (k >= 1 || !f.node.parent) this._flags.splice(i, 1);
+    }
+  }
+
+  // Debug/harness: drop anything in flight (and settled items).
+  clearProjectiles() {
+    this.flight.clear();
+  }
+
+  /** In flight + settled items (harness inspection). */
+  get projectiles() {
+    return this.flight.items;
   }
 
   reset() {
-    this.clearProjectiles();
+    this.flight.clear();
+    this.targets.reset();
+    this.aim.hide();
+    this._flags.length = 0;
     this.lastTargetPorch = null;
-    if (this.reticle) this.reticle.visible = false;
+    this.time = 0;
   }
 
   dispose() {
     this.reset();
-    this.scene.remove(this.reticle);
-    disposeObject3D(this.reticle);
+    for (const off of this._offs) off();
+    this.aim.dispose();
+    this.targets.dispose();
+    this.flight.dispose();
   }
 }
