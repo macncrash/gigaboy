@@ -2,12 +2,12 @@
   "name": "prop_bush_b",
   "kind": "static",
   "size": [
-    1.4,
-    1.0,
-    1.2
+    1.53,
+    1.04,
+    1.28
   ],
   "tris": {
-    "lod0": 400
+    "lod0": 440
   },
   "maxKb": 10,
   "placeholder_color": "#6E9E3E"

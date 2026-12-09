@@ -2,9 +2,9 @@
   "name": "prop_hydrant",
   "kind": "static",
   "size": [
-    0.4,
+    0.33,
     0.75,
-    0.4
+    0.34
   ],
   "tris": {
     "lod0": 300

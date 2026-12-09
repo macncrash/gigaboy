@@ -2,9 +2,9 @@
   "name": "far_tree_clump",
   "kind": "static",
   "size": [
-    9,
-    7,
-    5
+    9.33,
+    6.9,
+    5.64
   ],
   "tris": {
     "lod0": 300
