@@ -2,9 +2,9 @@
   "name": "house_craftsman_a",
   "kind": "static",
   "size": [
-    10,
-    5.5,
-    10.5
+    8.4,
+    5.7,
+    11.8
   ],
   "tris": {
     "lod0": 6000,
