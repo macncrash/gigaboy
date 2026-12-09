@@ -23,7 +23,8 @@
 //   clouds   { cover, thick, lit, shade, under, underAmount, cirrus, haze, speed, shadow }
 //            cover 0..1; thick: slab depth (domed tops); under: base colour lit from below
 //            at a low sun; cirrus 0..1; shadow: drifting cloud shadows on the ground 0..1
-//   backdrop { light, sat }                            hills/town brightness and saturation
+//   backdrop { light, sat, turn, mirror }              hills/town brightness and saturation;
+//                                                      turn (rad) / mirror vary the skyline per mood
 //   stars, exposure, emit                              emit 0..1: lamps / windows / headlight
 export const PRESETS = {
   // Level 1. Low warm sun behind the right shoulder, peach horizon, a few
@@ -38,7 +39,7 @@ export const PRESETS = {
       cover: 0.38, thick: 0.55, lit: '#fffaf0', shade: '#c3c4d4', under: '#ffe2c4', underAmount: 0.35,
       cirrus: 0.45, haze: 0.6, speed: 0.004, shadow: 0.3,
     },
-    backdrop: { light: 1.0, sat: 0.9 },
+    backdrop: { light: 1.0, sat: 0.9, turn: 0 },
     stars: 0, exposure: 1.0, emit: 0.0,
   },
   // Level 2. High sun, deep saturated blue, towering bright cumulus with crisp
@@ -53,7 +54,7 @@ export const PRESETS = {
       cover: 0.37, thick: 0.8, lit: '#ffffff', shade: '#b4c0d4', under: '#dfe8f2', underAmount: 0.15,
       cirrus: 0.2, haze: 0.5, speed: 0.005, shadow: 0.42,
     },
-    backdrop: { light: 1.05, sat: 1.0 },
+    backdrop: { light: 1.05, sat: 1.0, turn: 0.16 },
     stars: 0, exposure: 1.0, emit: 0.0,
   },
   // Level 3. The sun sits low over the far end of the street (in view of the
@@ -68,7 +69,7 @@ export const PRESETS = {
       cover: 0.48, thick: 0.4, lit: '#ffc8a0', shade: '#6f5a92', under: '#ff8a5c', underAmount: 0.85,
       cirrus: 0.65, haze: 0.5, speed: 0.004, shadow: 0.2,
     },
-    backdrop: { light: 0.8, sat: 0.8 },
+    backdrop: { light: 0.8, sat: 0.8, turn: -0.12 },
     stars: 0, exposure: 1.0, emit: 0.6,
   },
   // Level 5. Moon over the far end of the street, stars, deep blue ambient
@@ -84,7 +85,7 @@ export const PRESETS = {
       cover: 0.32, thick: 0.35, lit: '#46528a', shade: '#121836', under: '#2b3566', underAmount: 0.3,
       cirrus: 0.3, haze: 0.7, speed: 0.003, shadow: 0.0,
     },
-    backdrop: { light: 0.5, sat: 0.6 },
+    backdrop: { light: 0.5, sat: 0.6, turn: 0.06 },
     stars: 1, exposure: 1.0, emit: 1.0,
   },
   // Rainy day (rain itself is wave 2). A low, dark cloud deck, flat cool light,
@@ -99,7 +100,7 @@ export const PRESETS = {
       cover: 0.97, thick: 0.3, lit: '#9aa2ad', shade: '#545c68', under: '#6b737f', underAmount: 0.3,
       cirrus: 0.0, haze: 0.8, speed: 0.007, shadow: 0.0,
     },
-    backdrop: { light: 0.72, sat: 0.55 },
+    backdrop: { light: 0.72, sat: 0.55, turn: -0.2 },
     stars: 0, exposure: 1.0, emit: 0.55,
   },
   // Level 6, the mirror world: teal sky, magenta horizon, a mint-green sun on
@@ -114,7 +115,7 @@ export const PRESETS = {
       cover: 0.44, thick: 0.45, lit: '#ffb3e6', shade: '#5a4f9a', under: '#7affc0', underAmount: 0.35,
       cirrus: 0.55, haze: 0.5, speed: 0.006, shadow: 0.2,
     },
-    backdrop: { light: 0.8, sat: 0.8 },
+    backdrop: { light: 0.8, sat: 0.8, turn: 0.05, mirror: true },
     stars: 0.35, exposure: 1.0, emit: 0.7,
   },
 };

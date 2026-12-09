@@ -409,6 +409,11 @@ export class Backdrop {
     u.uEmit.value = p.emit ?? 0;
     u.uNear.value = p.fog.near;
     u.uFar.value = p.fog.far;
+    // a different skyline per mood: the ring turns a little (the town stays
+    // around the street's end); the mirror world gets it mirrored
+    this.ring.rotation.y = bd.turn ?? 0;
+    this.ring.scale.x = bd.mirror ? -1 : 1;
+    this.strips.scale.x = bd.mirror ? -1 : 1;
   }
 
   update(dt, camera) {
