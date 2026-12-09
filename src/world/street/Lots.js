@@ -28,7 +28,9 @@ export class Lots {
     this.deliverSide = deliverSide ?? null;
     this.index = 0;
     this.nextZ = FIRST_ROW_Z;
-    this.houses = this.assets.list('house_'); // model houses; none loaded -> placeholders
+    // model houses; none loaded -> placeholders. Two-slot buildings (apartments,
+    // rowhouse blocks: assets.info(n).lots === 2) wait for the street generator that can place them.
+    this.houses = this.assets.list('house_').filter((n) => (this.assets.info(n)?.lots ?? 1) === 1);
   }
 
   // The porch pad: the glowing delivery target in front of the door.

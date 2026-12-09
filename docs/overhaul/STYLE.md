@@ -43,7 +43,7 @@ What makes an asset read as "designed" rather than "a box":
    uses a non-paint material. Material count: houses ≤ 6, vehicles ≤ 5,
    characters ≤ 4, props ≤ 3.
 5. **No transparency.** Glass is opaque glossy `M_Glass`.
-6. **Names**: assets `^[a-z][a-z0-9_]*$` with a category prefix (`house_`,
+6. **Names**: assets `^[a-z][a-z0-9_]*$` with a category prefix (`house_`, `apt_`,
    `far_`, `veh_`, `char_`, `anim_`, `bot_`, `prop_`, `tree_`, `pickup_`,
    `proj_`, `fx_`). Nodes use `[A-Za-z0-9_]` only — **`_L` / `_R`, never
    `.L`** (three.js strips dots).
