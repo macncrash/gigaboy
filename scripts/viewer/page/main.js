@@ -178,7 +178,9 @@ function place(name, parent, local, opts = {}) {
   return o;
 }
 
-function buildStreet(house = 'house_craftsman_a') {
+const litPane = new THREE.MeshStandardMaterial({ color: '#2a2418', emissive: paletteColor('glass.lit'), emissiveIntensity: 1.6, roughness: 0.4 });
+
+function buildStreet(house = 'house_craftsman_a', emit = 0) {
   const r = rand(7);
   const zA = Z0 + 30, zB = Z0 - PITCH * LOTS - 40;
   ground.visible = false;
@@ -200,6 +202,14 @@ function buildStreet(house = 'house_craftsman_a') {
       content.add(h);
       h.updateMatrixWorld(true);
       const an = h.userData.gb.anchors;
+      if (emit > 0.5) { // night look-dev: some lit bay windows, porch lights on the nearest lots
+        if (r() < 0.65) h.userData.gb.nodes.window_pane?.traverse((o) => { if (o.isMesh) o.material = litPane; });
+        if (an.porchlight && i < 4) {
+          const pl = new THREE.PointLight('#ffc98a', 14, 9, 1.8);
+          pl.position.copy(h.localToWorld(an.porchlight.clone()));
+          content.add(pl);
+        }
+      }
       const L = (x, y, zz) => new THREE.Vector3(x, y, zz);
       if (an.mailbox) place('prop_mailbox_a', h, an.mailbox, { paint: { B } });
       if (an.driveway) { // driveway + apron, in house-local X/Z
@@ -235,8 +245,8 @@ const STREET_CAMS = {
 
 function street({ look = 'golden_morning', cam = 'chase', house, actors = true }) {
   clear();
-  setLook(look, { fog: true });
-  buildStreet(house);
+  const p = setLook(look, { fog: true });
+  buildStreet(house, p.emit);
   const riderZ = 6;
   if (actors) {
     const bike = glbs.has('veh_ebike') ? add('veh_ebike', 1.6, { rotY: Math.PI }) : null;
@@ -244,8 +254,11 @@ function street({ look = 'golden_morning', cam = 'chase', house, actors = true }
     if (glbs.has('char_rider')) {
       const rider = add('char_rider', 1.6, { rotY: Math.PI, clip: 'pedal', t: 0.2 });
       rider.position.set(1.6, ROAD_Y, riderZ);
-      const seat = bike?.userData.gb.anchors.seat;
-      if (seat) rider.position.y += 0; // clips are authored against the bike origin
+    }
+    if (bike && p.emit > 0.5) {
+      const hl = new THREE.SpotLight('#fff1cf', 260, 42, 0.5, 0.6, 1.6);
+      hl.position.set(1.6, 0.9, riderZ - 0.8); hl.target.position.set(1.6, -0.4, riderZ - 16);
+      content.add(hl, hl.target);
     }
     if (glbs.has('veh_sedan')) {
       const car = add('veh_sedan', 0, {}); car.position.set(-1.9, ROAD_Y, -16);

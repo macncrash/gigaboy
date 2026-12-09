@@ -13,7 +13,7 @@ void main() {
 
 const FRAG = /* glsl */ `
 varying vec3 vDir;
-uniform vec3 uTop, uHorizon, uGround, uSunDir, uSunColor, uCloudLit, uCloudShade;
+uniform vec3 uTop, uMid, uHorizon, uGround, uSunDir, uSunColor, uCloudLit, uCloudShade;
 uniform float uCover, uTime, uStars, uDisc;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -31,10 +31,10 @@ float fbm(vec2 p) {
 void main() {
   vec3 d = normalize(vDir);
   float h = d.y;
-  // zenith -> pale sky -> a thin warm band at the horizon (mixing the warm
+  // zenith -> mid sky -> a thin warm band at the horizon (mixing the warm
   // horizon straight into the blue would pass through grey)
   float up = clamp(h, 0.0, 1.0);
-  vec3 col = mix(mix(uTop, vec3(1.0), 0.5), uTop, pow(up, 0.45));
+  vec3 col = mix(uMid, uTop, pow(up, 0.45));
   col = mix(col, uHorizon, exp(-up * 7.0));
   col = mix(col, uGround, smoothstep(0.0, -0.12, h));
 
@@ -42,10 +42,10 @@ void main() {
   col += uSunColor * (pow(s, 24.0) * 0.16 + pow(s, 5.0) * 0.07) * uDisc;
 
   if (uStars > 0.0 && h > 0.0) {
-    vec2 g = d.xz / (h + 0.35) * 90.0;
+    vec2 g = d.xz / (h + 0.35) * 60.0;
     float st = hash(floor(g));
     float tw = 0.7 + 0.3 * sin(uTime * 2.0 + st * 60.0);
-    col += vec3(0.9, 0.95, 1.0) * step(0.985, st) * smoothstep(0.5, 0.1, length(fract(g) - 0.5)) * tw * uStars * smoothstep(0.02, 0.25, h);
+    col += vec3(0.9, 0.95, 1.0) * step(0.992, st) * smoothstep(0.32, 0.05, length(fract(g) - 0.5)) * tw * uStars * smoothstep(0.02, 0.25, h);
   }
 
   // Cumulus: fbm on a plane above the camera, lit from the sun side, with a
@@ -71,7 +71,7 @@ void main() {
 export class Sky {
   constructor() {
     this.uniforms = {
-      uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
+      uTop: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
       uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() },
       uCloudLit: { value: new THREE.Color() }, uCloudShade: { value: new THREE.Color() },
       uCover: { value: 0.45 }, uTime: { value: 0 }, uStars: { value: 0 }, uDisc: { value: 1 },
@@ -88,7 +88,7 @@ export class Sky {
 
   apply(p) {
     const u = this.uniforms;
-    u.uTop.value.set(p.sky.top); u.uHorizon.value.set(p.sky.horizon); u.uGround.value.set(p.sky.ground);
+    u.uTop.value.set(p.sky.top); u.uMid.value.set(p.sky.mid ?? p.sky.top); u.uHorizon.value.set(p.sky.horizon); u.uGround.value.set(p.sky.ground);
     u.uSunDir.value.set(...p.sun.dir).normalize();
     u.uSunColor.value.set(p.sun.color); u.uDisc.value = p.sun.disc ?? 1;
     u.uCloudLit.value.set(p.clouds.lit); u.uCloudShade.value.set(p.clouds.shade);

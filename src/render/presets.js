@@ -9,7 +9,7 @@
 // palette washes out / goes muddy.
 export const PRESETS = {
   golden_morning: {
-    sky: { top: '#3d8fde', horizon: '#f3dfbf', ground: '#cdbf9e' },
+    sky: { top: '#3d8fde', mid: '#9fc9f2', horizon: '#f3dfbf', ground: '#cdbf9e' },
     sun: { dir: [0.5, 0.58, 0.64], color: '#ffe6c2', intensity: 3.3, disc: 1 },
     hemi: { sky: '#d6e8ff', ground: '#b3a98a', intensity: 1.7 },
     fog: { color: '#e6dcc8', near: 70, far: 300 },
@@ -17,7 +17,7 @@ export const PRESETS = {
     stars: 0, exposure: 1.0, emit: 0.0,
   },
   noon: {
-    sky: { top: '#2b7ad6', horizon: '#c4e3f8', ground: '#b9c9c4' },
+    sky: { top: '#2b7ad6', mid: '#93c6f3', horizon: '#c4e3f8', ground: '#b9c9c4' },
     sun: { dir: [0.28, 0.86, 0.42], color: '#fff7ea', intensity: 3.5, disc: 1 },
     hemi: { sky: '#dcecff', ground: '#a9b08f', intensity: 1.8 },
     fog: { color: '#cfe4f2', near: 90, far: 340 },
@@ -25,7 +25,7 @@ export const PRESETS = {
     stars: 0, exposure: 1.0, emit: 0.0,
   },
   sunset: {
-    sky: { top: '#3f55ad', horizon: '#ffb27a', ground: '#b98f7c' },
+    sky: { top: '#3f55ad', mid: '#9a86c9', horizon: '#ffb27a', ground: '#b98f7c' },
     sun: { dir: [-0.62, 0.27, -0.6], color: '#ff9c5c', intensity: 3.4, disc: 1.4 },
     hemi: { sky: '#c2b1e4', ground: '#8a6a58', intensity: 1.5 },
     fog: { color: '#eeb194', near: 55, far: 260 },
@@ -33,7 +33,7 @@ export const PRESETS = {
     stars: 0, exposure: 1.0, emit: 0.6,
   },
   night: {
-    sky: { top: '#060a20', horizon: '#232e5c', ground: '#141a33' },
+    sky: { top: '#060a20', mid: '#111b47', horizon: '#232e5c', ground: '#141a33' },
     sun: { dir: [-0.42, 0.7, 0.5], color: '#a9bcff', intensity: 0.9, disc: 0.6 },
     hemi: { sky: '#5a6cb4', ground: '#1d1b2c', intensity: 0.95 },
     fog: { color: '#18203f', near: 45, far: 220 },
