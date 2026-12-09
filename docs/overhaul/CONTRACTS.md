@@ -100,6 +100,10 @@ the art rules are `docs/overhaul/STYLE.md`):
   centre of its first slot and a second set of anchors (`porch_2`, `door_2`,
   `window_2`, `mailbox_2`) and a `window_pane_2` node. Building anchor rules
   are in STYLE.md, "Building local frame".
+- Moving parts (`userData.gb.nodes.wheel_FL`, `flag`, `lid`, `rotor_*`,
+  `boom_pivot`, `beacon`, `door_*` …) are **Groups at the authored pivot**;
+  rotate the node itself. Their geometry is a child mesh `<name>_mesh` — reach
+  for that (or traverse) if you need the Mesh, e.g. to swap a material.
 - `M_Emit` faces glow in their vertex colour (lamps, tail lights).
 - Skinned characters are cloned with their own skeleton; drive them with
   `new Animator(obj, assets.clips('anim_…'))` — `play(name, { fade, loop, timeScale })`,

@@ -94,14 +94,16 @@ test character, apply the pose, render — see `gb.preview`.
 - Avoid `bpy.ops`; where unavoidable wrap in `bpy.context.temp_override(...)`.
 - Python 3.13, numpy available. No `random` — use `ctx.rng`.
 
-## Pivot nodes must be empties
+## Pivots survive optimisation
 
-The optimiser's quantisation step moves the mesh of any mesh node that has
-children into a new unnamed child node, which then fails the node-name check.
-So every moving pivot that has children (`steer_pivot`, `crank`, a `pedal_*`
-carrying an anchor, a `boom_pivot` with lamps) must be an **empty** with named
-mesh children — see `gb.kit_vehicle.pivot_node`. Leaf pivots (`wheel_*`, `flag`,
-`lid`) can be the mesh itself.
+Build every moving part with its object origin at the axle or hinge. The
+optimiser turns each reserved moving node (`wheel_*`, `rotor_*`, `pedal_*`,
+`door_*`, `flag`, `lid`, `crank`, `boom`, `beacon`, `steer_pivot`,
+`boom_pivot`) and every mesh node that has children into an **empty at that
+origin** with the mesh in a child called `<name>_mesh`, so the game can rotate
+the named node about the right point. (Without this, quantisation re-centres a
+mesh node on its bounding box.) Making the pivot an empty yourself — see
+`gb.kit_vehicle.pivot_node` — is equally fine.
 
 `gb.anchor(..., parent=node)` and `gb.mesh.join(...)` both take world-space
 input and leave clean local axes: an anchor is placed through the parent's full

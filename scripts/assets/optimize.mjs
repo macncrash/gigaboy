@@ -33,10 +33,28 @@ function stripTracks(doc) {
   }
 }
 
+// Quantisation re-centres every mesh node on its bounding box, which moves the
+// origin a moving part is rotated about (a flag swings about its middle
+// instead of its hinge). So every moving part — and every mesh node that has
+// children — becomes an empty at the authored pivot with its mesh in a child
+// named `<name>_mesh`. Runtime code rotates the pivot node and never has to
+// know.
+const MOVING = /^(wheel_|rotor_|pedal_|door_|flag$|lid$|crank$|boom$|beacon$|steer_pivot$|boom_pivot$)/;
+function keepPivots(doc) {
+  for (const node of doc.getRoot().listNodes()) {
+    if (!node.getMesh() || node.getSkin()) continue;
+    const name = node.getName();
+    if (!MOVING.test(name) && node.listChildren().length === 0) continue;
+    const child = doc.createNode(`${name}_mesh`).setMesh(node.getMesh());
+    node.setMesh(null).addChild(child);
+  }
+}
+
 export async function optimize(src, dst, { kind = 'static' } = {}) {
   const io = await getIO();
   const doc = await io.read(src);
   if (kind === 'skinned' || kind === 'animlib') stripTracks(doc);
+  keepPivots(doc);
   await doc.transform(
     // Library materials share identical values and are told apart by NAME, so
     // materials must never be deduplicated.
