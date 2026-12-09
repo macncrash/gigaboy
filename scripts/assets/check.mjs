@@ -7,7 +7,7 @@ import { inspect } from './optimize.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const A = (...p) => path.join(ROOT, 'assets', ...p);
 export const MATERIALS = ['M_Base', 'M_Wood', 'M_Brick', 'M_Roof', 'M_Siding', 'M_Trim', 'M_CarPaint', 'M_Cloth', 'M_Skin', 'M_Metal', 'M_Glass', 'M_Emit'];
-const MAT_LIMIT = { house: 6, far: 3, veh: 5, char: 4, bot: 4, prop: 3, tree: 3, pickup: 3, proj: 3, fx: 2, train: 5 };
+const MAT_LIMIT = { house: 7, apt: 7, far: 3, veh: 5, char: 4, bot: 4, prop: 3, tree: 3, pickup: 3, proj: 3, fx: 2, train: 5 };
 const NAME = /^[a-z][a-z0-9_]*$/;
 const NODE = /^[A-Za-z0-9_]+$/;
 
