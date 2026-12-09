@@ -1,0 +1,14 @@
+{
+  "name": "prop_bush_a",
+  "kind": "static",
+  "size": [
+    1.0,
+    0.7,
+    1.0
+  ],
+  "tris": {
+    "lod0": 300
+  },
+  "maxKb": 6,
+  "placeholder_color": "#3E6E34"
+}

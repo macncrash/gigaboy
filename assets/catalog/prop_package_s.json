@@ -1,0 +1,14 @@
+{
+  "name": "prop_package_s",
+  "kind": "static",
+  "size": [
+    0.4,
+    0.3,
+    0.4
+  ],
+  "tris": {
+    "lod0": 100
+  },
+  "maxKb": 3,
+  "placeholder_color": "#B8875A"
+}

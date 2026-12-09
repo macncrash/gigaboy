@@ -1,0 +1,17 @@
+{
+  "name": "veh_train_car",
+  "kind": "static",
+  "size": [
+    12,
+    3.4,
+    2.8
+  ],
+  "tris": {
+    "lod0": 2500
+  },
+  "maxKb": 45,
+  "paint": {
+    "A": "roof.slate"
+  },
+  "placeholder_color": "#4E5A73"
+}

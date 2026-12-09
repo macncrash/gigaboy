@@ -1,0 +1,14 @@
+{
+  "name": "pickup_shield",
+  "kind": "static",
+  "size": [
+    0.6,
+    0.7,
+    0.2
+  ],
+  "tris": {
+    "lod0": 300
+  },
+  "maxKb": 6,
+  "placeholder_color": "#4DA3FF"
+}

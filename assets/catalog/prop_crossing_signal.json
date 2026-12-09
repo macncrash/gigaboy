@@ -1,0 +1,19 @@
+{
+  "name": "prop_crossing_signal",
+  "kind": "static",
+  "size": [
+    1.2,
+    3.4,
+    4.6
+  ],
+  "tris": {
+    "lod0": 700
+  },
+  "maxKb": 14,
+  "placeholder_color": "#E24A3B",
+  "nodes": [
+    "boom_pivot",
+    "lamp_L",
+    "lamp_R"
+  ]
+}

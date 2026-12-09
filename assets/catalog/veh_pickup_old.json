@@ -1,0 +1,29 @@
+{
+  "name": "veh_pickup_old",
+  "kind": "static",
+  "size": [
+    1.8,
+    1.7,
+    4.8
+  ],
+  "tris": {
+    "lod0": 3000
+  },
+  "maxKb": 50,
+  "nodes": [
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR"
+  ],
+  "anchors": {
+    "headlight_L": null,
+    "headlight_R": null,
+    "taillight_L": null,
+    "taillight_R": null
+  },
+  "paint": {
+    "A": "door.teal"
+  },
+  "placeholder_color": "#C8433A"
+}

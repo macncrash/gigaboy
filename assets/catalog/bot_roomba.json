@@ -1,0 +1,14 @@
+{
+  "name": "bot_roomba",
+  "kind": "static",
+  "size": [
+    0.8,
+    0.2,
+    0.8
+  ],
+  "tris": {
+    "lod0": 400
+  },
+  "maxKb": 8,
+  "placeholder_color": "#3C4048"
+}

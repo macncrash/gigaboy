@@ -1,0 +1,19 @@
+{
+  "name": "tree_maple_a",
+  "kind": "static",
+  "size": [
+    4.0,
+    5.5,
+    4.0
+  ],
+  "tris": {
+    "lod0": 1500,
+    "lod1": 300
+  },
+  "maxKb": 30,
+  "nodes": [
+    "lod0",
+    "lod1"
+  ],
+  "placeholder_color": "#3F7A3A"
+}

@@ -1,0 +1,21 @@
+{
+  "name": "anim_rider_euni",
+  "kind": "animlib",
+  "maxKb": 60,
+  "clips": [
+    "rest",
+    "ride_idle",
+    "pedal",
+    "coast",
+    "throw_L",
+    "throw_R",
+    "steer_L_pose",
+    "steer_R_pose",
+    "brace",
+    "bump_hop",
+    "boost_tuck",
+    "wipeout",
+    "getup",
+    "celebrate"
+  ]
+}

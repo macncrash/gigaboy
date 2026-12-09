@@ -1,0 +1,24 @@
+{
+  "name": "bot_servebot",
+  "kind": "static",
+  "size": [
+    0.65,
+    1.6,
+    0.9
+  ],
+  "tris": {
+    "lod0": 1200
+  },
+  "maxKb": 22,
+  "placeholder_color": "#FF8A2B",
+  "nodes": [
+    "flag",
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR"
+  ],
+  "paint": {
+    "A": "paint.gig_orange"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "prop_yard_sign",
+  "kind": "static",
+  "size": [
+    0.6,
+    0.7,
+    0.05
+  ],
+  "tris": {
+    "lod0": 80
+  },
+  "maxKb": 3,
+  "placeholder_color": "#E24A3B"
+}

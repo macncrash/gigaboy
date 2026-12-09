@@ -1,0 +1,20 @@
+{
+  "name": "veh_train_loco",
+  "kind": "static",
+  "size": [
+    14,
+    3.8,
+    2.8
+  ],
+  "tris": {
+    "lod0": 4000
+  },
+  "maxKb": 70,
+  "anchors": {
+    "headlight": null
+  },
+  "paint": {
+    "A": "hazard.orange"
+  },
+  "placeholder_color": "#F07A2A"
+}

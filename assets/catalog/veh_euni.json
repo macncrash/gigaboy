@@ -1,0 +1,27 @@
+{
+  "name": "veh_euni",
+  "kind": "static",
+  "size": [
+    0.4,
+    0.62,
+    0.45
+  ],
+  "tris": {
+    "lod0": 1200
+  },
+  "maxKb": 20,
+  "nodes": [
+    "wheel_front"
+  ],
+  "anchors": {
+    "pedal_L": null,
+    "pedal_R": null,
+    "throw": null,
+    "headlight": null,
+    "taillight": null
+  },
+  "paint": {
+    "A": "paint.player_cyan"
+  },
+  "placeholder_color": "#00E5FF"
+}

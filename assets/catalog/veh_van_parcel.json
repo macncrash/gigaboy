@@ -1,0 +1,30 @@
+{
+  "name": "veh_van_parcel",
+  "kind": "static",
+  "size": [
+    1.9,
+    2.4,
+    5.0
+  ],
+  "tris": {
+    "lod0": 3500
+  },
+  "maxKb": 60,
+  "nodes": [
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR",
+    "beacon"
+  ],
+  "anchors": {
+    "headlight_L": null,
+    "headlight_R": null,
+    "taillight_L": null,
+    "taillight_R": null
+  },
+  "paint": {
+    "A": "paint.van"
+  },
+  "placeholder_color": "#C8433A"
+}

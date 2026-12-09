@@ -1,0 +1,33 @@
+{
+  "name": "veh_moped",
+  "kind": "static",
+  "size": [
+    0.7,
+    1.15,
+    1.75
+  ],
+  "tris": {
+    "lod0": 3000
+  },
+  "maxKb": 45,
+  "nodes": [
+    "wheel_front",
+    "wheel_rear",
+    "steer_pivot"
+  ],
+  "anchors": {
+    "seat": null,
+    "grip_L": null,
+    "grip_R": null,
+    "pedal_L": null,
+    "pedal_R": null,
+    "bag": null,
+    "throw": null,
+    "headlight": null,
+    "taillight": null
+  },
+  "paint": {
+    "A": "paint.player_pink"
+  },
+  "placeholder_color": "#FF3DF0"
+}

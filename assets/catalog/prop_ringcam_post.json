@@ -1,0 +1,17 @@
+{
+  "name": "prop_ringcam_post",
+  "kind": "static",
+  "size": [
+    0.3,
+    1.4,
+    0.3
+  ],
+  "tris": {
+    "lod0": 300
+  },
+  "maxKb": 6,
+  "placeholder_color": "#3C4048",
+  "anchors": {
+    "emitter": null
+  }
+}

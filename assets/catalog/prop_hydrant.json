@@ -1,0 +1,14 @@
+{
+  "name": "prop_hydrant",
+  "kind": "static",
+  "size": [
+    0.4,
+    0.75,
+    0.4
+  ],
+  "tris": {
+    "lod0": 300
+  },
+  "maxKb": 6,
+  "placeholder_color": "#E24A3B"
+}

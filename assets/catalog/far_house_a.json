@@ -1,0 +1,18 @@
+{
+  "name": "far_house_a",
+  "kind": "static",
+  "size": [
+    8,
+    6,
+    8
+  ],
+  "tris": {
+    "lod0": 250
+  },
+  "maxKb": 6,
+  "paint": {
+    "A": "siding.cream",
+    "B": "trim.white"
+  },
+  "placeholder_color": "#F0E4C8"
+}

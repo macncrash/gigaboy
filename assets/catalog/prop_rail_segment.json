@@ -1,0 +1,14 @@
+{
+  "name": "prop_rail_segment",
+  "kind": "static",
+  "size": [
+    4.0,
+    0.18,
+    2.2
+  ],
+  "tris": {
+    "lod0": 300
+  },
+  "maxKb": 6,
+  "placeholder_color": "#3C4048"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "pickup_star",
+  "kind": "static",
+  "size": [
+    0.7,
+    0.7,
+    0.25
+  ],
+  "tris": {
+    "lod0": 200
+  },
+  "maxKb": 5,
+  "placeholder_color": "#E8C15A"
+}

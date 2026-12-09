@@ -1,0 +1,17 @@
+{
+  "name": "prop_sprinkler",
+  "kind": "static",
+  "size": [
+    0.3,
+    0.25,
+    0.3
+  ],
+  "tris": {
+    "lod0": 150
+  },
+  "maxKb": 4,
+  "placeholder_color": "#B9BEC6",
+  "anchors": {
+    "nozzle": null
+  }
+}

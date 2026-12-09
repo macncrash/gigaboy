@@ -1,0 +1,14 @@
+{
+  "name": "prop_gnome",
+  "kind": "static",
+  "size": [
+    0.25,
+    0.5,
+    0.25
+  ],
+  "tris": {
+    "lod0": 250
+  },
+  "maxKb": 6,
+  "placeholder_color": "#C2453D"
+}

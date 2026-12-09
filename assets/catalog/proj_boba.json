@@ -1,0 +1,14 @@
+{
+  "name": "proj_boba",
+  "kind": "static",
+  "size": [
+    0.16,
+    0.34,
+    0.16
+  ],
+  "tris": {
+    "lod0": 150
+  },
+  "maxKb": 4,
+  "placeholder_color": "#E39AB0"
+}

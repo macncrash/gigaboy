@@ -1,0 +1,23 @@
+{
+  "name": "bot_drone",
+  "kind": "static",
+  "size": [
+    1.2,
+    0.45,
+    1.2
+  ],
+  "tris": {
+    "lod0": 900
+  },
+  "maxKb": 18,
+  "placeholder_color": "#3C4048",
+  "nodes": [
+    "rotor_FL",
+    "rotor_FR",
+    "rotor_RL",
+    "rotor_RR"
+  ],
+  "anchors": {
+    "payload": null
+  }
+}

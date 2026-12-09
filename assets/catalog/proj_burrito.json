@@ -1,0 +1,14 @@
+{
+  "name": "proj_burrito",
+  "kind": "static",
+  "size": [
+    0.34,
+    0.16,
+    0.16
+  ],
+  "tris": {
+    "lod0": 150
+  },
+  "maxKb": 4,
+  "placeholder_color": "#EFE3C8"
+}

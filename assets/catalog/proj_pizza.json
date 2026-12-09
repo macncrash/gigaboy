@@ -1,0 +1,14 @@
+{
+  "name": "proj_pizza",
+  "kind": "static",
+  "size": [
+    0.42,
+    0.07,
+    0.42
+  ],
+  "tris": {
+    "lod0": 100
+  },
+  "maxKb": 3,
+  "placeholder_color": "#EFE3C8"
+}

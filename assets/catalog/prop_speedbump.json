@@ -1,0 +1,14 @@
+{
+  "name": "prop_speedbump",
+  "kind": "static",
+  "size": [
+    8.0,
+    0.12,
+    0.6
+  ],
+  "tris": {
+    "lod0": 200
+  },
+  "maxKb": 5,
+  "placeholder_color": "#F2C230"
+}

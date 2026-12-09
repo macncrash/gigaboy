@@ -1,0 +1,19 @@
+{
+  "name": "tree_pine_a",
+  "kind": "static",
+  "size": [
+    3.2,
+    8.0,
+    3.2
+  ],
+  "tris": {
+    "lod0": 1500,
+    "lod1": 300
+  },
+  "maxKb": 30,
+  "nodes": [
+    "lod0",
+    "lod1"
+  ],
+  "placeholder_color": "#2F5E3B"
+}

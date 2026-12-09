@@ -1,0 +1,26 @@
+{
+  "name": "char_dog",
+  "kind": "skinned",
+  "size": [
+    0.35,
+    0.75,
+    1.0
+  ],
+  "tris": {
+    "lod0": 2000
+  },
+  "maxKb": 40,
+  "clips": [
+    "rest",
+    "idle",
+    "trot",
+    "run",
+    "bark",
+    "sit",
+    "jump"
+  ],
+  "paint": {
+    "A": "wood.natural"
+  },
+  "placeholder_color": "#B8875A"
+}

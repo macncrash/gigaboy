@@ -1,0 +1,37 @@
+{
+  "name": "char_rider_zoomer",
+  "kind": "skinned",
+  "size": [
+    0.6,
+    1.75,
+    0.4
+  ],
+  "tris": {
+    "lod0": 4000
+  },
+  "maxKb": 60,
+  "bones": [
+    "hips",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upper_arm_L",
+    "forearm_L",
+    "hand_L",
+    "thigh_L",
+    "shin_L",
+    "foot_L",
+    "upper_arm_R",
+    "forearm_R",
+    "hand_R",
+    "thigh_R",
+    "shin_R",
+    "foot_R"
+  ],
+  "paint": {
+    "A": "paint.player_cyan",
+    "skin": "skin.e"
+  },
+  "placeholder_color": "#FF8A2B"
+}

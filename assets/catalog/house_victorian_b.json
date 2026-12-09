@@ -1,0 +1,53 @@
+{
+  "name": "house_victorian_b",
+  "kind": "static",
+  "size": [
+    10,
+    10.5,
+    11
+  ],
+  "tris": {
+    "lod0": 6000,
+    "lod1": 1200
+  },
+  "maxKb": 90,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane"
+  ],
+  "anchors": {
+    "porch": [
+      -1.6,
+      0.34,
+      -0.2
+    ],
+    "door": [
+      -1.6,
+      0.34,
+      -2.0
+    ],
+    "window": [
+      1.6,
+      0,
+      -1.3
+    ],
+    "mailbox": [
+      3.6,
+      0,
+      1.4
+    ],
+    "driveway": [
+      3.7,
+      0,
+      0
+    ],
+    "porchlight": null,
+    "karen": null
+  },
+  "paint": {
+    "A": "siding.teal",
+    "B": "trim.cream"
+  },
+  "placeholder_color": "#9DB38A"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "far_tree_clump",
+  "kind": "static",
+  "size": [
+    9,
+    7,
+    5
+  ],
+  "tris": {
+    "lod0": 300
+  },
+  "maxKb": 6,
+  "placeholder_color": "#3F7A3A"
+}

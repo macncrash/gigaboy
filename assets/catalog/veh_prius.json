@@ -1,0 +1,29 @@
+{
+  "name": "veh_prius",
+  "kind": "static",
+  "size": [
+    1.55,
+    1.35,
+    4.0
+  ],
+  "tris": {
+    "lod0": 3000
+  },
+  "maxKb": 50,
+  "nodes": [
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR"
+  ],
+  "anchors": {
+    "headlight_L": null,
+    "headlight_R": null,
+    "taillight_L": null,
+    "taillight_R": null
+  },
+  "paint": {
+    "A": "paint.prius"
+  },
+  "placeholder_color": "#C8433A"
+}

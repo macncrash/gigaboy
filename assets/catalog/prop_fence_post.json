@@ -1,0 +1,14 @@
+{
+  "name": "prop_fence_post",
+  "kind": "static",
+  "size": [
+    0.14,
+    1.0,
+    0.14
+  ],
+  "tris": {
+    "lod0": 60
+  },
+  "maxKb": 3,
+  "placeholder_color": "#F2EDE3"
+}

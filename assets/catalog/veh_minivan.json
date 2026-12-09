@@ -1,0 +1,29 @@
+{
+  "name": "veh_minivan",
+  "kind": "static",
+  "size": [
+    1.75,
+    1.65,
+    4.6
+  ],
+  "tris": {
+    "lod0": 3000
+  },
+  "maxKb": 50,
+  "nodes": [
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR"
+  ],
+  "anchors": {
+    "headlight_L": null,
+    "headlight_R": null,
+    "taillight_L": null,
+    "taillight_R": null
+  },
+  "paint": {
+    "A": "paint.minivan"
+  },
+  "placeholder_color": "#C8433A"
+}

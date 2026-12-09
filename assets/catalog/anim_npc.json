@@ -1,0 +1,21 @@
+{
+  "name": "anim_npc",
+  "kind": "animlib",
+  "maxKb": 80,
+  "clips": [
+    "rest",
+    "idle",
+    "walk",
+    "jog",
+    "run",
+    "wave",
+    "shake_fist",
+    "point",
+    "yell",
+    "phone_talk",
+    "cheer",
+    "dodge_jump",
+    "water_lawn",
+    "drag_bin"
+  ]
+}

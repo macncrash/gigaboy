@@ -1,0 +1,14 @@
+{
+  "name": "prop_flamingo",
+  "kind": "static",
+  "size": [
+    0.2,
+    0.9,
+    0.5
+  ],
+  "tris": {
+    "lod0": 250
+  },
+  "maxKb": 6,
+  "placeholder_color": "#E39AB0"
+}

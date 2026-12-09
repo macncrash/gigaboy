@@ -1,0 +1,14 @@
+{
+  "name": "proj_bag",
+  "kind": "static",
+  "size": [
+    0.3,
+    0.36,
+    0.2
+  ],
+  "tris": {
+    "lod0": 150
+  },
+  "maxKb": 4,
+  "placeholder_color": "#B8875A"
+}
