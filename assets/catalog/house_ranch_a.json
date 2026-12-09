@@ -2,9 +2,9 @@
   "name": "house_ranch_a",
   "kind": "static",
   "size": [
-    10,
-    4.6,
-    9.5
+    13.62,
+    5.46,
+    10.61
   ],
   "tris": {
     "lod0": 6000,
@@ -22,7 +22,8 @@
     "window": null,
     "mailbox": null,
     "porchlight": null,
-    "karen": null
+    "karen": null,
+    "driveway": null
   },
   "paint": {
     "A": "siding.sky",
