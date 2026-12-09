@@ -16,9 +16,11 @@ src/game/Input.js               keyboard / mouse / touch -> intents; isTyping(e)
 src/core/{EventBus,events,Time,Rng,Quality,math}.js
 src/core/{Debug,Autopilot}.js   harness/dev builds only (tree-shaken from production)
 src/engine/{Spawner,dispose,Audio,Particles}.js   game-agnostic
-src/assets/AssetLibrary.js      assets.instance(name) — placeholder-only stub today
+src/assets/AssetLibrary.js      assets.instance(name) — packed GLB if loaded, else placeholder
+src/assets/{GlbLibrary,pack,Animator}.js   GLB unpack/parse/clone, animation wrapper (internal to assets/, except Animator)
 src/placeholders/*.js           procedural builders registered under canonical names
-src/render/{Renderer,Atmosphere}.js, render/camera/{CameraDirector,IsoCam,ChaseCam}.js
+src/render/{Renderer,Atmosphere,presets,Sky,ShadowRig,MaterialLibrary}.js
+src/render/camera/{CameraDirector,IsoCam,ChaseCam}.js
 src/world/{layout,Street,Rider}.js, world/street/{Ground,Lots,Scenery}.js
 src/gameplay/{Session,Throws,Hazards,Pickups,Trains}.js, gameplay/hazards/<kind>.js
 src/fx/FxDirector.js            bus -> feel (shake; particles behind a flag)
@@ -49,32 +51,62 @@ Gameplay systems call into `Session`; `Session` (and Throws/Trains for
 
 ```js
 export const assets = {
-  /** Load every packed asset. Stub: resolves immediately. */
-  async loadAll(onProgress) {},
-  /** True when a real (non-placeholder) asset is loaded. Stub: always false. */
-  has(name) { return false },
+  async loadAll(onProgress) {},          // unpack + parse every GLB in the bundle
+  has(name) {},                          // true when a real GLB is loaded for `name`
   /**
-   * A new THREE.Object3D for `name`. obj.userData.gb = {
+   * A new THREE.Object3D for `name`: the GLB when loaded, else the placeholder.
+   *   GLB opts:         { paint: { A, B, C, skin }, lod: 0 | 1 }   (palette keys, '#hex' or 0xhex)
+   *   placeholder opts: whatever the factory takes ({ color, side, seed } ...)
+   *   opts.placeholder = true forces the placeholder.
+   * obj.userData.gb = {
    *   name, placeholder: boolean,
-   *   anchors: { [name]: THREE.Vector3 }   // asset-local
-   *   nodes:   { [name]: THREE.Object3D }  // animated / addressable parts
+   *   anchors:   { [name]: THREE.Vector3 }   // asset-local; GLB: root-level anchor_<name> empties
+   *   nodes:     { [name]: THREE.Object3D }  // GLB: reserved nodes (wheel_*, steer_pivot, crank, flag,
+   *                                          //  lid, lod0, lod1, window_pane, boom_pivot, rotor_* ...) and
+   *                                          //  nested anchors as 'anchor_<name>'
+   *   colliders: [{ center, half }], clips: AnimationClip[]
    * }
    */
   instance(name, opts = {}) {},
-  /** Register (or replace) the placeholder factory for `name`. */
+  clips(name) {},                        // AnimationClips of an animation library / animated asset
+  parts(name, lod = 0) {},               // static geometry merged per material, for BatchedMesh/InstancedMesh:
+                                         //   [{ materialKey, geometry }]  (shared — do not dispose)
+  list(prefix = '') {},                  // loaded GLB names by prefix, sorted: assets.list('house_')
   definePlaceholder(name, factory) {},   // factory(opts) -> Object3D | { object, anchors?, nodes? }
-  names() {},                            // debug/line-up helper
+  names() {},                            // everything that resolves (debug)
 };
 ```
 
 **All game code obtains models through `assets.instance(name)`** — never call a
 builder directly. Look animated parts up via `userData.gb.nodes` and gameplay
-targets via `userData.gb.anchors`, so a GLB can replace a placeholder without
-code changes. Gameplay *markers/effects* that are not models (porch target pad,
-aim reticle, shield bubble, Karen's aura, the ring-cam laser) are built by the
-owning system.
+targets via `userData.gb.anchors`. Gameplay *markers/effects* that are not
+models (porch target pad, aim reticle, shield bubble, Karen's aura, the
+ring-cam laser) are built by the owning system.
 
-Canonical names and today's placeholder extras:
+**GLB facts** (the contract for each model is `assets/catalog/<name>.json`;
+the art rules are `docs/overhaul/STYLE.md`):
+
+- Models face **+Z** with the origin on the ground. The rider travels toward −Z,
+  so anything riding *with* traffic is turned π; oncoming traffic is not.
+- Geometry and materials are **shared between instances** and flagged
+  `userData.gbShared`; `disposeObject3D` skips them. Never mutate one — use
+  `uniqueMaterial(mesh)` for a per-instance change.
+- Materials come from `render/MaterialLibrary.js` by name. Paint slots:
+  `M_Siding` / `M_CarPaint` / `M_Cloth` = `paint.A`, `M_Trim` = `paint.B`,
+  `M_Roof` = `paint.C`, `M_Skin` = `paint.skin`. Defaults come from the catalogue.
+- `M_Emit` faces glow in their vertex colour (lamps, tail lights).
+- Skinned characters are cloned with their own skeleton; drive them with
+  `new Animator(obj, assets.clips('anim_…'))` — `play(name, { fade, loop, timeScale })`,
+  `oneShot(name)`, `setAdditive('steer_L_pose', weight)`, `update(dt)`, `dispose()`.
+- A placeholder and a GLB of the same name do **not** share node names. When
+  you move a system onto a GLB, read the catalogue and handle
+  `userData.gb.placeholder` (see `world/Rider.js`, `world/street/Lots.js`).
+
+Loaded today (everything else is still a placeholder): `house_craftsman_a`,
+`prop_mailbox_a`, `prop_fence_picket_2m`, `tree_oak_a`, `veh_ebike`,
+`char_rider`, `anim_rider_ebike`, `veh_sedan`.
+
+Placeholder names and their extras:
 
 | Name | Placeholder opts | nodes / anchors |
 | --- | --- | --- |
@@ -208,29 +240,68 @@ director.update(realDt, rider, fx)     // fx.cameraOffset (Vector3) is added
 director.worldToScreen(v3)             // CSS px {x, y}, or null if behind the camera
 ```
 
-`IsoCam` = the original orthographic rig (offset 16/20/16, x locked to 0,
-viewSize 22). `ChaseCam` = perspective FOV 58, near 0.1, far 220, positioned
-at rider + (0, 2.6, +5.8) with x = 0.55·rider.x, looking at
+`IsoCam` = orthographic, offset (−16, 27, 16) from the rider's z, x locked to 0,
+viewSize 30: it sits on the −X side so the +X houses (the delivery side on
+one-sided levels) face it. `ChaseCam` = perspective FOV 58, near 0.1, far 220,
+positioned at rider + (0, 2.6, +5.8) with x = 0.55·rider.x, looking at
 (0.7·rider.x, 1.2, rider.z − 9), damped. Key `C` toggles; the choice is saved
-in `profile.camera`; default stays `'iso'`.
+in `profile.camera`; default stays `'iso'` until wave 1 flips it.
 
-## Atmosphere (`src/render/Atmosphere.js`)
+## Atmosphere (`src/render/Atmosphere.js`, `presets.js`, `Sky.js`, `ShadowRig.js`)
 
-`apply(presetName)` (only `'dusk'` today — hemisphere + sun + rim, sky
-gradient, fog) and `update(dt, focus)`: the sun and its shadow camera follow
-`focus.z` (snapped to shadow texels), so shadows no longer end ~36 units in.
+```js
+new Atmosphere(scene, quality, renderer)
+atmosphere.apply(presetName)          // 'golden_morning' | 'noon' | 'sunset' | 'night' (render/presets.js)
+atmosphere.update(dt, focus, camera)  // focus = rider position; camera = the active camera
+atmosphere.preset  atmosphere.name  atmosphere.emit   // emit 0..1: how much lamps/windows should glow
+```
+
+A preset is `{ sky: { top, mid, horizon, ground }, sun: { dir, color, intensity, disc },
+hemi: { sky, ground, intensity }, fog: { color, near, far }, clouds: { cover, lit, shade, speed },
+stars, exposure, emit }`. Each level names one in `data/levels.js` (`preset`).
+`Sky` is a shader dome (gradient, sun, painted clouds, stars) shown in
+perspective views; orthographic views see `scene.background` = the fog colour.
+`ShadowRig` keeps one shadow map centred ahead of the chase camera (on the
+rider in iso), snapped to whole texels. The renderer uses Khronos Neutral tone
+mapping; **lighting calibration is documented at the top of `presets.js` — keep
+new presets inside it or the palette washes out.**
 
 ## Street, lots and layout
 
-`world/layout.js` is the single source of street constants (`LANE_HALF`,
-`SEGMENT`, `STREET_W`, sidewalk/lawn positions, streaming distances).
+`world/layout.js` is the single source of street constants.
+
+- **`Z_SCALE = 1.5`**: the street is stretched along Z relative to the original
+  toy-scale game (lot pitch `SEGMENT` = 15 m). Every along-street distance and
+  speed carried over from the original is multiplied by `Z_SCALE`, so timings in
+  seconds are what the owner tuned. New along-street tuning should be written
+  in seconds or in `SEGMENT`s, not bare metres.
+- Cross-section (|x|): road 0–4 (`ROAD_HALF`), kerb 4–4.2, park strip to 5
+  (`STRIP_X` 4.6: mailboxes, streetlights, street trees), sidewalk 5–6, lot line
+  6 (`LOT_LINE`, the house origin), ground out to `GROUND_HALF`. **The road
+  surface is y = 0; everything outside the kerb is at y = `KERB_H` (0.14).**
+- Streaming: `STREAM_AHEAD` 230 m, `CULL_BEHIND` 26 m, `LOD_NEAR` 75 m.
+
 `street.lots` is the array gameplay reads:
 
 ```
 lot = { id, group, side, deliverable,
         porch, mailbox, window,      // world-space Vector3 (porch/mailbox null if not deliverable)
-        porchMesh, used, missed, light }
+        porchMesh, used, missed, light,
+        lod? }                       // model houses: { near, lod0, lod1, isNear }
 ```
+
+With model houses a lot's `group` is the house instance: origin on the lot
+line at `(side·LOT_LINE, KERB_H, z)`, turned so its front (+Z local) faces the
+road. Targets come from the model's anchors (`porch`, `mailbox`, `window`).
+`Scenery.dressHouse` adds fence, street tree, driveway, back-yard trees and a
+far-row house as children; `Lots.updateLod` swaps `lod0`/`lod1` and hides the
+small dressing beyond `LOD_NEAR`. **Nothing is batched yet: the chase view
+draws ~800 calls against a budget of 180.**
+
+`Rider` (model path): a wrapper group that leans, holding the bike and the
+courier turned π. `rider.playThrow(side)` plays the throw one-shot (Game calls
+it on the `throw` event); `rider.setHeadlight(on)`; pedal cadence, crank, boost
+tuck, coast and the steer poses are driven in `Rider._animate`.
 
 ## Systems lifecycle
 
