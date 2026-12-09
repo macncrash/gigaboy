@@ -59,7 +59,10 @@ export class Throws {
     this.reset();
     this.deliverSide = deliverSide;
     this.invertSteer = !!invertSteer;
-    this.reach = 3.3 + vehicle.power * 0.15;
+    // +0.4 over the original: model-house porches sit at |x| 6.2, the old
+    // placeholder porches averaged 5.8, and the lane position you throw from
+    // (and so the steering between two-sided deliveries) should not change.
+    this.reach = 3.7 + vehicle.power * 0.15;
     this.lead = 1.6 * Z_SCALE; // how far ahead of the rider it lands
     // How forgiving a landing is. The arm upgrade widens this (easier to hit).
     this.catchRadius = 1.3 + (vehicle.catchBonus || 0);
