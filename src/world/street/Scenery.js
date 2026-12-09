@@ -113,7 +113,8 @@ export class Scenery {
     if (index % 4 !== (side > 0 ? 2 : 3)) return null;
     const light = this.assets.instance('prop_streetlight');
     light.position.set(side * STREETLIGHT_X, KERB_H, z - 7.5);
-    light.rotation.y = side > 0 ? 0 : Math.PI; // arm reaches over the road
+    // arm reaches over the road: the model's arm runs along +Z, the placeholder's along -X
+    light.rotation.y = light.userData.gb.placeholder ? (side > 0 ? 0 : Math.PI) : -side * Math.PI / 2;
     this.root.add(light);
     return light;
   }
