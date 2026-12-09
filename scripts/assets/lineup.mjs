@@ -5,6 +5,7 @@
 //   --clip <clip> --t <seconds>   pose skinned assets
 //   --with <asset[@x]>            add another asset to the turntable (e.g. the bike under the rider)
 //   --street [cam,cam]            instead: the look-dev street at 1280x720 (cams: chase, porch, high, hero)
+//   --house <name>                street mode: use this house model on every lot
 //   --look a,b                    presets from src/render/presets.js (street mode takes a list)
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -15,7 +16,7 @@ import { launch } from '../harness/chrome.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const argv = process.argv.slice(2);
 const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
-const valued = ['--out', '--look', '--clip', '--t', '--with', '--glb', '--street'];
+const valued = ['--out', '--look', '--clip', '--t', '--with', '--glb', '--street', '--house'];
 const names = argv.filter((a, i) => !a.startsWith('--') && !valued.includes(argv[i - 1]));
 const out = path.resolve(opt('--out', path.join(ROOT, 'assets/previews/_engine')));
 const scratch = process.env.GB_SCRATCH || path.join(os.tmpdir(), `gb-viewer-${process.pid}`);
@@ -40,7 +41,7 @@ if (argv.includes('--street')) {
   await page.setViewport({ width: 1280, height: 720 });
   await page.evaluate('window.__viewer.resize()');
   for (const lk of look.split(',')) for (const cam of cams) {
-    const res = await page.evaluate((a) => window.__viewer.street(a), { look: lk, cam });
+    const res = await page.evaluate((a) => window.__viewer.street(a), { look: lk, cam, house: opt('--house') });
     const file = path.join(out, `street_${lk}_${cam}.png`);
     await page.screenshot({ path: file });
     console.log(`✓ ${file}  (${res.calls} calls, ${res.tris} tris)`);
