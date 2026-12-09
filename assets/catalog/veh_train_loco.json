@@ -2,9 +2,9 @@
   "name": "veh_train_loco",
   "kind": "static",
   "size": [
-    14,
+    14.03,
     3.8,
-    2.8
+    2.92
   ],
   "tris": {
     "lod0": 4000

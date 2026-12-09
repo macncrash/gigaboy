@@ -2,14 +2,14 @@
   "name": "prop_crossing_signal",
   "kind": "static",
   "size": [
-    1.2,
-    3.4,
-    4.6
+    6.13,
+    4.27,
+    0.63
   ],
   "tris": {
-    "lod0": 700
+    "lod0": 840
   },
-  "maxKb": 14,
+  "maxKb": 16.8,
   "placeholder_color": "#E24A3B",
   "nodes": [
     "boom_pivot",
