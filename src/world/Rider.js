@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { clamp, damp, lambdaFor } from '../core/math.js';
 import { disposeObject3D } from '../engine/dispose.js';
 import { LANE_HALF, Z_SCALE } from './layout.js';
+import { Animator } from '../assets/Animator.js';
 
 // Ported from the old per-frame lerp factors (0.2 / 0.25 / 0.18 at 60 fps).
 const LEAN_LAMBDA = lambdaFor(0.2);
@@ -36,11 +37,43 @@ export class Rider {
   build(vehicle, speedScale = 1) {
     this.reset();
     const name = `veh_${vehicle.id}`;
-    const obj = this.assets.instance(this.assets.names?.().includes(name) ? name : 'veh_ebike', { color: vehicle.color });
-    obj.add(this.assets.instance('char_rider', { color: vehicle.color }));
-    const nodes = obj.userData.gb.nodes;
-    this.wheels = [nodes.wheel_rear, nodes.wheel_front].filter(Boolean);
-    this.steerPivot = nodes.steer_pivot || null;
+    let obj;
+    this.anim = null;
+    this.bike = null;
+    this.crank = null;
+    if (this.assets.has(name) || this.assets.has('veh_ebike')) {
+      // Model path: a wrapper that leans, holding the bike and the courier.
+      // Models face +Z; the rider travels toward -Z.
+      const veh = this.assets.has(name) ? name : 'veh_ebike';
+      obj = new THREE.Group();
+      const turn = new THREE.Group();
+      turn.rotation.y = Math.PI;
+      obj.add(turn);
+      const bike = this.assets.instance(veh, { paint: { A: vehicle.color } });
+      turn.add(bike);
+      const nodes = bike.userData.gb.nodes;
+      this.bike = bike;
+      this.wheels = [nodes.wheel_rear, nodes.wheel_front].filter(Boolean);
+      this.wheelSpin = 1 / 0.34; // rad per metre (wheel radius)
+      this.steerPivot = nodes.steer_pivot || null;
+      this.steerRest = this.steerPivot ? this.steerPivot.rotation.y : 0;
+      this.crank = nodes.crank || null;
+      if (this.assets.has('char_rider')) {
+        const who = this.assets.instance('char_rider');
+        turn.add(who);
+        const lib = `anim_rider_${vehicle.id}`;
+        this.anim = new Animator(who, this.assets.clips(this.assets.has(lib) ? lib : 'anim_rider_ebike'));
+        this.anim.play('pedal', { fade: 0 });
+      }
+    } else {
+      obj = this.assets.instance(this.assets.names?.().includes(name) ? name : 'veh_ebike', { color: vehicle.color, placeholder: true });
+      obj.add(this.assets.instance('char_rider', { color: vehicle.color, placeholder: true }));
+      const nodes = obj.userData.gb.nodes;
+      this.wheels = [nodes.wheel_rear, nodes.wheel_front].filter(Boolean);
+      this.wheelSpin = 1.6;
+      this.steerPivot = nodes.steer_pivot || null;
+      this.steerRest = 0;
+    }
 
     // Shield bubble (shown only while the Shield power-up is active).
     this.shieldBubble = new THREE.Mesh(
@@ -79,8 +112,11 @@ export class Rider {
     p.x = clamp(p.x, -LANE_HALF, LANE_HALF);
     this.object.rotation.z = damp(this.object.rotation.z, -steer * 0.32, LEAN_LAMBDA, dt);
     // Turn the handlebars + front wheel into the steer.
-    if (this.steerPivot) this.steerPivot.rotation.y = damp(this.steerPivot.rotation.y, -steer * 0.5, STEER_LAMBDA, dt);
-    for (const w of this.wheels) w.rotation.x += speed * dt * 1.6; // roll forward
+    if (this.steerPivot) {
+      this.steerPivot.rotation.y = damp(this.steerPivot.rotation.y, this.steerRest - steer * 0.5, STEER_LAMBDA, dt);
+    }
+    for (const w of this.wheels) w.rotation.x += speed * dt * this.wheelSpin; // roll forward
+    if (this.anim) this._animate(dt, { steer, boost, brake, speed });
     // Vertical hop physics (bumps/potholes launch the bike a little).
     if (this.hopVel !== 0 || p.y > 0) {
       p.y += this.hopVel * dt;
@@ -94,12 +130,38 @@ export class Rider {
     return speed;
   }
 
+  // Courier animation: pedal cadence follows speed (the crank stays in step
+  // with the feet), tuck on boost, coast on the brakes, lean the body into the
+  // steer with the additive poses.
+  _animate(dt, { steer, boost, brake, speed }) {
+    const a = this.anim;
+    const base = brake ? 'coast' : boost ? 'boost_tuck' : 'pedal';
+    const act = a.play(a.has(base) ? base : 'pedal', { fade: 0.18 });
+    const cadence = THREE.MathUtils.clamp(speed / 5.2, 0.5, 2.2); // crank revs per second
+    if (act && base === 'pedal') act.timeScale = cadence;
+    this._steer = damp(this._steer ?? 0, steer, STEER_LAMBDA, dt);
+    a.setAdditive('steer_R_pose', Math.max(0, this._steer));
+    a.setAdditive('steer_L_pose', Math.max(0, -this._steer));
+    a.update(dt);
+    if (this.crank && !brake) {
+      this._crank = (this._crank ?? 0) + cadence * dt * Math.PI * 2;
+      this.crank.rotation.x = this._crank;
+    }
+  }
+
+  // One-shot throw toward world side (+1 = +X, the rider's right).
+  playThrow(side) {
+    this.anim?.oneShot(side > 0 ? 'throw_R' : 'throw_L', { fade: 0.06 });
+  }
+
   hop(v = 5) {
     this.hopVel = v;
   }
 
   knockdown(duration) {
     this.downTimer = duration;
+    this._getup = false;
+    this.anim?.play('wipeout', { fade: 0.05 });
   }
 
   // While knocked down: tip over, then remount. Returns true on the frame the
@@ -107,9 +169,24 @@ export class Rider {
   tickDown(dt) {
     this.downTimer -= dt;
     const downed = this.downTimer > 0;
-    this.object.rotation.z = damp(this.object.rotation.z, downed ? 1.2 : 0, TILT_LAMBDA, dt);
+    if (this.anim) {
+      // The bike tips over; the courier tumbles, then climbs back on.
+      this.object.rotation.z = damp(this.object.rotation.z, 0, TILT_LAMBDA, dt);
+      this.bike.rotation.z = damp(this.bike.rotation.z, downed && this.downTimer > 0.5 ? 1.25 : 0, TILT_LAMBDA, dt);
+      if (!this._getup && this.downTimer < 1.0) {
+        this._getup = true;
+        this.anim.play('getup', { fade: 0.1, loop: false, timeScale: 1.2 });
+      }
+      this.anim.update(dt);
+      if (!downed) {
+        this.bike.rotation.z = 0;
+        this.anim.play('pedal', { fade: 0.15 });
+      }
+    } else {
+      this.object.rotation.z = damp(this.object.rotation.z, downed ? 1.2 : 0, TILT_LAMBDA, dt);
+    }
     if (!downed) {
-      this.object.rotation.z = 0;
+      if (!this.anim) this.object.rotation.z = 0;
       this.downTimer = 0;
       return true;
     }
@@ -123,6 +200,12 @@ export class Rider {
   }
 
   reset() {
+    this.anim?.dispose();
+    this.anim = null;
+    this.bike = null;
+    this.crank = null;
+    this._steer = 0;
+    this._crank = 0;
     if (this.object) {
       this.root.remove(this.object);
       disposeObject3D(this.object);

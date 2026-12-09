@@ -21,14 +21,14 @@ export const SIDEWALK_IN = 5.0;
 export const LOT_LINE = 6.0; // sidewalk 5 - 6; lot line = house origin, fences
 export const SIDEWALK_X = 5.5; // sidewalk centre line
 export const SIDEWALK_W = 1.0;
-export const GROUND_HALF = 140; // lawn/ground reaches this far to each side
+export const GROUND_HALF = 400; // lawn/ground reaches this far to each side
 export const LAWN_X = (LOT_LINE + GROUND_HALF) / 2;
 export const LAWN_W = GROUND_HALF - LOT_LINE;
 export const FAR_ROW_X = 36; // second row of (lod1) houses for depth
 
 // Ground strips are one long mesh per shift; 1200 m is plenty for any shift.
 export const ROAD_LEN = 800 * Z_SCALE;
-export const ROAD_MID = -ROAD_LEN / 2 + 20;
+export const ROAD_MID = -ROAD_LEN / 2 + 90; // the ground starts 90 m behind the start line
 
 // Lots.
 export const HOUSE_SETBACK = 7.0; // placeholder houses only: + up to 0.9 jitter

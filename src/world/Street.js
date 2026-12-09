@@ -22,6 +22,7 @@ export class Street {
     this.ground.build();
     this._lots.begin(level.deliverSide ?? null);
     for (let i = 0; i < INITIAL_ROWS; i++) this._lots.spawnRow();
+    this._lots.updateLod(0);
   }
 
   // Stream in rows ahead, flag missed orders, recycle rows behind.
@@ -29,6 +30,7 @@ export class Street {
     this._lots.stream(pz, STREAM_AHEAD);
     this._lots.checkMissed(pz, this.onMissed);
     this._lots.cull(pz);
+    this._lots.updateLod(pz);
   }
 
   // Debug/harness: drop every lot and restart streaming just behind `distance`.

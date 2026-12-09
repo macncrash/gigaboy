@@ -3,9 +3,11 @@
 //   speedScale  1.0 = base ride speed (Level 1 eases you in at 0.5)
 //   deliverSide 1 = one-sided (Paperboy-style); null = both sides
 //   timeLimit   seconds to hit the target or the shift fails
+//   preset      time-of-day mood (src/render/presets.js)
 export const LEVELS = [
   {
     name: 'Level 1 — Sleepy Cul-de-Sac',
+    preset: 'golden_morning',
     item: 'Boba Teas',
     target: 12,
     speedScale: 0.5,
@@ -15,6 +17,7 @@ export const LEVELS = [
   },
   {
     name: 'Level 2 — Rush Hour Heights',
+    preset: 'noon',
     item: 'Burrito Bowls',
     target: 18,
     speedScale: 0.8,
@@ -24,6 +27,7 @@ export const LEVELS = [
   },
   {
     name: 'Level 3 — Both-Sides Boulevard',
+    preset: 'sunset',
     item: 'Pizza Boxes',
     target: 24,
     speedScale: 1.0,
@@ -33,6 +37,7 @@ export const LEVELS = [
   },
   {
     name: 'Level 4 — Karen Country Club',
+    preset: 'noon',
     item: 'Kombucha Cases',
     target: 30,
     speedScale: 1.2,
@@ -43,6 +48,7 @@ export const LEVELS = [
   },
   {
     name: 'Level 5 — Gauntlet Gardens',
+    preset: 'night',
     item: 'Everything Orders',
     target: 38,
     speedScale: 1.4,
@@ -53,6 +59,7 @@ export const LEVELS = [
   },
   {
     name: 'Level 6 — Bizarro Boulevard',
+    preset: 'sunset',
     item: 'Mirror-World Meals',
     target: 30,
     speedScale: 1.1,

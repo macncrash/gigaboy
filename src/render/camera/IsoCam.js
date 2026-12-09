@@ -4,8 +4,11 @@
 // in mid-air — appear to slide sideways, which read as the throw curving.
 import * as THREE from 'three';
 
-const OFFSET = new THREE.Vector3(16, 20, 16);
-const VIEW_SIZE = 22; // world units that fit vertically, whatever the aspect
+// The camera sits on the -X side, so the houses on +X (the delivery side on
+// one-sided levels) face it; steeper than the original so real-height roofs on
+// the near side do not hide the road.
+const OFFSET = new THREE.Vector3(-16, 27, 16);
+const VIEW_SIZE = 30; // world units that fit vertically, whatever the aspect
 
 export class IsoCam {
   constructor() {
@@ -21,8 +24,8 @@ export class IsoCam {
     c.right = (VIEW_SIZE * aspect) / 2;
     c.top = VIEW_SIZE / 2;
     c.bottom = -VIEW_SIZE / 2;
-    c.near = -50;
-    c.far = 100;
+    c.near = -80;
+    c.far = 160;
     c.updateProjectionMatrix();
   }
 

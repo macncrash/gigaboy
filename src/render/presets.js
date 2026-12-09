@@ -26,7 +26,7 @@ export const PRESETS = {
   },
   sunset: {
     sky: { top: '#3f55ad', mid: '#9a86c9', horizon: '#ffb27a', ground: '#b98f7c' },
-    sun: { dir: [-0.62, 0.27, -0.6], color: '#ff9c5c', intensity: 3.4, disc: 1.4 },
+    sun: { dir: [-0.6, 0.42, -0.55], color: '#ff9c5c', intensity: 3.4, disc: 1.4 },
     hemi: { sky: '#c2b1e4', ground: '#8a6a58', intensity: 1.5 },
     fog: { color: '#eeb194', near: 55, far: 260 },
     clouds: { cover: 0.52, lit: '#ffd0a0', shade: '#8a6a9c', speed: 0.004 },

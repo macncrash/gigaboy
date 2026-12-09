@@ -9,8 +9,9 @@ export class Renderer {
     this.three.setPixelRatio(quality.pixelRatio());
     this.three.shadowMap.enabled = quality.shadows;
     this.three.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.three.toneMapping = THREE.ACESFilmicToneMapping;
-    this.three.toneMappingExposure = 1.15;
+    // Khronos PBR Neutral keeps the palette's hues; exposure comes from the mood preset.
+    this.three.toneMapping = THREE.NeutralToneMapping;
+    this.three.toneMappingExposure = 1.0;
   }
 
   get domElement() {

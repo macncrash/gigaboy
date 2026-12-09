@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import { lotRand } from '../../placeholders/house.js';
 import { disposeObject3D } from '../../engine/dispose.js';
-import { CULL_BEHIND, FIRST_ROW_Z, HOUSE_SETBACK, MISSED_BEHIND, SEGMENT } from '../layout.js';
+import { CULL_BEHIND, FIRST_ROW_Z, HOUSE_SETBACK, KERB_H, LOD_NEAR, LOT_LINE, MISSED_BEHIND, SEGMENT } from '../layout.js';
+import { ROOFS, SCHEMES, pick } from './Scenery.js';
 
 export class Lots {
   constructor(root, assets, scenery) {
@@ -14,6 +15,7 @@ export class Lots {
     this.assets = assets;
     this.scenery = scenery;
     this.lots = [];
+    this.houses = [];
     this.index = 0;
     this.nextZ = FIRST_ROW_Z;
     this.deliverSide = null;
@@ -24,6 +26,77 @@ export class Lots {
     this.deliverSide = deliverSide ?? null;
     this.index = 0;
     this.nextZ = FIRST_ROW_Z;
+    this.houses = this.assets.list('house_'); // model houses; none loaded -> placeholders
+  }
+
+  // The porch pad: the glowing delivery target in front of the door.
+  _pad(at) {
+    const pad = new THREE.Mesh(
+      new THREE.CircleGeometry(0.9, 24),
+      new THREE.MeshStandardMaterial({
+        color: 0x39ff14,
+        emissive: 0x1f8009,
+        emissiveIntensity: 0.8,
+        transparent: true,
+        opacity: 0.85,
+      })
+    );
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.copy(at);
+    return pad;
+  }
+
+  // A model house on the STYLE cross-section: origin on the lot line, front
+  // (+Z local) turned to face the road, targets taken from the model's anchors.
+  _spawnModel(side, z, seed, r, deliverable) {
+    const [A, B] = pick(SCHEMES, r(40));
+    const group = this.assets.instance(pick(this.houses, r(41)), { paint: { A, B, C: pick(ROOFS, r(42)) } });
+    const { anchors: a, nodes } = group.userData.gb;
+    const { near } = this.scenery.dressHouse(group, r, { trim: B, index: seed });
+    let porchMesh = null;
+    if (deliverable) {
+      porchMesh = this._pad(a.porch);
+      porchMesh.position.y += 0.03;
+      group.add(porchMesh);
+      const mb = this.assets.instance('prop_mailbox_a', { side, paint: { B } });
+      mb.position.copy(a.mailbox);
+      group.add(mb);
+    }
+    group.position.set(side * LOT_LINE, KERB_H, z);
+    group.rotation.y = side > 0 ? -Math.PI / 2 : Math.PI / 2;
+    group.updateMatrixWorld(true);
+    this.root.add(group);
+    const world = (v) => group.localToWorld(v.clone());
+    return {
+      id: seed,
+      group,
+      side,
+      deliverable,
+      porch: deliverable ? world(a.porch) : null,
+      mailbox: deliverable ? world(a.mailbox) : null,
+      window: world(a.window),
+      porchMesh,
+      used: false,
+      missed: false,
+      light: this.scenery.rowLight(side, z, this.index),
+      lod: { near, lod0: nodes.lod0, lod1: nodes.lod1, isNear: true },
+    };
+  }
+
+  // Full detail near the rider, lod1 and no small dressing further out.
+  updateLod(pz) {
+    for (const lot of this.lots) {
+      const l = lot.lod;
+      if (!l) continue;
+      const isNear = pz - lot.group.position.z < LOD_NEAR;
+      if (isNear === l.isNear) continue;
+      l.isNear = isNear;
+      l.near.visible = isNear;
+      if (l.lod0 && l.lod1) {
+        l.lod0.visible = isNear;
+        l.lod1.visible = !isNear;
+      }
+    }
   }
 
   spawnRow() {
@@ -31,6 +104,11 @@ export class Lots {
       const z = this.nextZ;
       const seed = ++this.index;
       const r = lotRand(seed, side);
+      if (this.houses.length) {
+        const ok = this.deliverSide == null || side === this.deliverSide;
+        this.lots.push(this._spawnModel(side, z, seed, r, ok));
+        continue;
+      }
       const group = this.assets.instance('house_placeholder', { side, seed });
       const a = group.userData.gb.anchors;
       this.scenery.dressLot(group, side, r, Math.abs(a.front_wall.x));
@@ -41,19 +119,7 @@ export class Lots {
       const deliverable = this.deliverSide == null || side === this.deliverSide;
       let porchMesh = null;
       if (deliverable) {
-        // The mat (main target) — a glowing pad in front of the door.
-        porchMesh = new THREE.Mesh(
-          new THREE.CircleGeometry(0.9, 24),
-          new THREE.MeshStandardMaterial({
-            color: 0x39ff14,
-            emissive: 0x1f8009,
-            emissiveIntensity: 0.8,
-            transparent: true,
-            opacity: 0.85,
-          })
-        );
-        porchMesh.rotation.x = -Math.PI / 2;
-        porchMesh.position.copy(a.porch);
+        porchMesh = this._pad(a.porch);
         group.add(porchMesh);
         const mb = this.assets.instance('prop_mailbox_a', { side });
         mb.position.copy(a.mailbox);

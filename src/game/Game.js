@@ -35,8 +35,8 @@ export class Game {
     this.scene = new THREE.Scene();
     this.root = new THREE.Group(); // everything per-shift lives under here
     this.scene.add(this.root);
-    this.atmosphere = new Atmosphere(this.scene, this.quality);
-    this.atmosphere.apply('dusk');
+    this.atmosphere = new Atmosphere(this.scene, this.quality, this.renderer);
+    this.atmosphere.apply('golden_morning');
     this.cameras = new CameraDirector(this.renderer, { bus: this.bus });
     this.input = new Input(canvas);
     this.clock = new THREE.Clock();
@@ -54,6 +54,7 @@ export class Game {
     this.fx = new FxDirector(bus, { canvas, particles: new Particles(root, { quality: this.quality.particles }) });
 
     this.street.onMissed = (lot) => this.session.orderMissed(lot);
+    bus.on(EV.THROW, (e) => this.rider.playThrow(e.side));
     bus.on(EV.SHIFT_END, (e) => this._onShiftEnd(e));
     bus.onAny(() => (this._hudDirty = true));
 
@@ -92,6 +93,7 @@ export class Game {
     this.cb = callbacks;
 
     this.reset();
+    this.atmosphere.apply(shift.preset);
     this.session.begin({ vehicle: this.vehicle, shift, boostDrain: 0.5 * bonus.drainMult, rider: this.rider });
     this.street.build(shift);
     this.rider.build(this.vehicle, shift.speedScale ?? 1);
@@ -100,7 +102,7 @@ export class Game {
     this.pickups.begin();
     this.trains.begin(shift.trains);
     this.cameras.reset(this.rider);
-    this.atmosphere.update(0, this.rider.position);
+    this.atmosphere.update(0, this.rider.position, this.camera);
 
     this.input.enable();
     this.input.onThrow = () => this._throw();
@@ -239,7 +241,7 @@ export class Game {
 
   _present(dt) {
     this.cameras.update(this.time.realDt, this.rider, this.fx);
-    this.atmosphere.update(dt, this.rider.position);
+    this.atmosphere.update(dt, this.rider.position, this.camera);
     this.fx.update(dt);
   }
 
