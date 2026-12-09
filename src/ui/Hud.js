@@ -89,20 +89,6 @@ export class Hud {
     this.el.appendChild(f);
     setTimeout(() => f.remove(), 1000);
   }
-
-  shake() {
-    const c = document.getElementById('game-canvas');
-    c.animate(
-      [
-        { transform: 'translate(0,0)' },
-        { transform: 'translate(-8px,4px)' },
-        { transform: 'translate(7px,-5px)' },
-        { transform: 'translate(-4px,3px)' },
-        { transform: 'translate(0,0)' },
-      ],
-      { duration: 220 }
-    );
-  }
 }
 
 function renderStars(n) {

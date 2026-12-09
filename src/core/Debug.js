@@ -3,10 +3,13 @@
 // the production bundle never contains this module.
 import * as THREE from 'three';
 import { createAutopilot } from './Autopilot.js';
+import { EV } from './events.js';
+import { rng } from './Rng.js';
+import { LANE_HALF } from '../world/layout.js';
+import { features } from '../game/features.js';
 
 export const DEBUG_MARKER = '__GB_DEBUG_HARNESS__';
 
-const SEGMENT = 10;
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -26,7 +29,6 @@ const pct = (arr, q) => {
 };
 
 export function installDebug({ game, audio, flow }) {
-  const world = game.world;
   const events = [];
   let seq = 0;
   const pushEvent = (ev) => {
@@ -39,7 +41,6 @@ export function installDebug({ game, audio, flow }) {
   let auto = null;
   let lastInput = { steer: 0, boost: false, brake: false, throw: false };
   let nan = false;
-  let lastHazard = null;
 
   // Real frame times (rAF), for stats().frameMs.
   const frames = [];
@@ -52,16 +53,18 @@ export function installDebug({ game, audio, flow }) {
   };
   requestAnimationFrame(onFrame);
 
-  // Capture gameplay events from World.update (pre-EventBus code).
-  const origUpdate = world.update.bind(world);
-  world.update = (dt, intents) => {
-    const evs = origUpdate(dt, intents);
-    for (const ev of evs) {
-      pushEvent({ ...ev, at: undefined });
-      if (ev.type === 'hazard') lastHazard = ev.kind;
+  // Ring buffer of every bus event (objects flattened to plain data).
+  game.bus.onAny((type, p) => {
+    const ev = { type };
+    for (const [k, v] of Object.entries(p || {})) {
+      if (v?.isVector3) ev[k] = [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
+      else if (k === 'def') ev.def = v?.id;
+      else if (k === 'result' && typeof v === 'object') ev.result = { success: v.success, score: v.score };
+      else if (typeof v !== 'object' || v === null) ev[k] = v;
     }
-    return evs;
-  };
+    pushEvent(ev);
+  });
+  game.bus.on(EV.SHIFT_END, (e) => (result = { success: e.success, reason: e.reason }));
 
   // Input override: while the harness drives, the game reads these intents.
   const input = game.input;
@@ -69,69 +72,60 @@ export function installDebug({ game, audio, flow }) {
   input.steerAxis = () => {
     if (!controlled && !auto?.realtime) return origSteer();
     let i = lastInput;
-    if (auto?.realtime && !controlled) i = auto.decide(view(), 1 / 60);
+    if (auto?.realtime && !controlled) {
+      i = auto.decide(view(), 1 / 60);
+      if (i.throw) queueMicrotask(() => game._throw());
+    }
     input.boost = !!i.boost;
     input.brake = !!i.brake;
-    if (auto?.realtime && i.throw) queueMicrotask(() => game._throw(null));
     return i.steer || 0;
   };
 
+  // One fixed-dt frame of the game's own loop, without rAF or rendering.
   function tick(dt, doThrow) {
-    // Run one frame of the game's own loop with a fixed dt and no rAF.
-    const raf = window.requestAnimationFrame;
-    const getDelta = game.clock.getDelta;
-    window.requestAnimationFrame = () => 0;
-    game.clock.getDelta = () => dt;
     game.paused = false;
-    try {
-      if (doThrow) game._throw(null);
-      game._loop();
-    } finally {
-      game.paused = true;
-      window.requestAnimationFrame = raf;
-      game.clock.getDelta = getDelta;
-    }
+    if (doThrow) game._throw();
+    game.frame(dt, { render: false });
   }
 
   function view() {
-    const w = world;
-    const p = w.player.position;
+    const { rider, throws, hazards, pickups, trains, session, street } = game;
+    const p = rider.position;
     return {
       p: { x: p.x, y: p.y, z: p.z },
-      speed: w.playerSpeed * w.slowFactor,
-      ammo: game.session.ammo,
-      stamina: game.session.stamina,
-      knockedDown: game.knockdownTimer > 0,
-      invert: w.invertSteer,
-      deliverSide: w.deliverSide,
-      reach: w.throwReach,
-      lead: w.throwLead,
-      catchRadius: w.catchRadius,
-      laneHalf: 3.2,
-      houses: w.houses.map((h) => ({
-        ref: h,
-        side: h.side,
-        used: h.used,
-        deliverable: h.deliverable,
-        porch: h.porchLocal ? w.porchWorld(h) : { x: 0, z: 1e9 },
+      speed: rider.baseSpeed * hazards.slowFactor(p),
+      ammo: session.s.ammo,
+      stamina: session.s.stamina,
+      knockedDown: rider.down,
+      invert: !!game.level.invertSteer,
+      deliverSide: throws.deliverSide,
+      reach: throws.reach,
+      lead: throws.lead,
+      catchRadius: throws.catchRadius,
+      laneHalf: LANE_HALF,
+      houses: street.lots.map((l) => ({
+        ref: l,
+        side: l.side,
+        used: l.used,
+        deliverable: l.deliverable,
+        porch: l.porch || { x: 0, z: 1e9 },
       })),
       landing(sign) {
-        const land = w.predictedLanding(sign);
-        const result = w._landingTarget(land);
+        const land = throws.predictedLanding(sign);
+        const { result } = throws.landingTarget(land);
         let ref = null;
         let bd = Infinity;
-        for (const h of w.houses) {
-          if (!h.deliverable || h.used) continue;
-          const pp = w.porchWorld(h);
-          const d = Math.hypot(pp.x - land.x, pp.z - land.z);
+        for (const l of street.lots) {
+          if (!l.deliverable || l.used) continue;
+          const d = Math.hypot(l.porch.x - land.x, l.porch.z - land.z);
           if (d < bd) {
             bd = d;
-            ref = h;
+            ref = l;
           }
         }
         return { result, ref, dist: ref ? bd : null };
       },
-      hazards: w._hazardSpawner.items.map((h) => ({
+      hazards: hazards.items.map((h) => ({
         ref: h,
         kind: h.kind,
         x: h.mesh.position.x,
@@ -139,18 +133,18 @@ export function installDebug({ game, audio, flow }) {
         z: h.mesh.position.z,
         radius: h.radius,
       })),
-      crates: w._pickupSpawner.items.filter((c) => !c.dead).map((c) => c.mesh.position),
-      trains: w.trains.map((c) => ({ railZ: c.railZ, state: c.state, t: c.t })),
+      crates: pickups.crates.items.filter((c) => !c.dead).map((c) => c.mesh.position),
+      trains: trains.crossings.map((c) => ({ railZ: c.railZ, state: c.state, t: c.t })),
     };
   }
 
   function checkNaN() {
-    const p = world.player?.position;
+    const p = game.rider.object?.position;
     if (p && !(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z))) nan = true;
-    if (!Number.isFinite(game.camera.position.x)) nan = true;
-    for (const k of ['score', 'stars', 'stamina', 'ammo']) {
-      if (game.session && !Number.isFinite(game.session[k])) nan = true;
-    }
+    const c = game.camera.position;
+    if (!(Number.isFinite(c.x) && Number.isFinite(c.y) && Number.isFinite(c.z))) nan = true;
+    const s = game.session.s;
+    for (const k of ['score', 'stars', 'stamina', 'ammo']) if (s && !Number.isFinite(s[k])) nan = true;
   }
 
   const debug = {
@@ -159,44 +153,36 @@ export function installDebug({ game, audio, flow }) {
 
     start({ level = 1, vehicle = 'ebike', camera, hazards, seed = 1 } = {}) {
       Math.random = mulberry32(seed);
+      rng.seed(seed);
       result = null;
       nan = false;
       events.length = 0;
-      lastHazard = null;
       flow.startLevel(level - 1, vehicle);
-      audio?.stopMusic(); // no timers (they would consume the seeded RNG)
+      audio?.stopMusic(); // no background timers during harness runs
       started = true;
       controlled = true;
-      game.paused = true;
-      const origComplete = game.cb.onComplete;
-      game.cb.onComplete = (r) => {
-        const s = r.success ? 'target' : r.stars <= 0 ? (lastHazard === 'cybertruck' || lastHazard === 'train' ? 'fatal' : 'stars') : 'time';
-        result = { success: r.success, reason: s };
-        pushEvent({ type: 'shift:end', ...result });
-        origComplete?.(r);
-      };
-      if (hazards === false) world._hazardSpawner.nextZ = -1e9;
-      else if (Array.isArray(hazards) && hazards.length) world.hazardKinds = hazards;
+      game.hold = true;
+      if (hazards === false) game.hazards.enabled = false;
+      else if (Array.isArray(hazards) && hazards.length) game.hazards.kinds = hazards;
       if (camera) debug.setCamera(camera);
       return debug.state();
     },
 
     pause() {
       controlled = true;
-      game.paused = true;
+      game.hold = true;
     },
 
     resume() {
       controlled = false;
       frames.length = 0;
-      if (game.running) {
-        game.paused = false;
-        game.clock.getDelta();
-      }
+      game.hold = false;
+      game.clock.getDelta();
     },
 
     step(n = 1, dt = 1 / 60, inp = {}) {
       controlled = true;
+      game.hold = true;
       for (let i = 0; i < n && game.running; i++) {
         let it = { steer: 0, boost: false, brake: false, throw: false, ...inp };
         if (auto) it = auto.decide(view(), dt);
@@ -208,91 +194,65 @@ export function installDebug({ game, audio, flow }) {
     },
 
     render() {
-      game.renderer.render(game.scene, game.camera);
+      game.render();
       return debug.stats();
     },
 
     teleport(distance) {
-      const w = world;
       const z = -distance;
-      w.player.position.z = z;
-      w.distance = distance;
-      for (const h of w.houses) {
-        w.root.remove(h.group);
-        if (h.light) w.root.remove(h.light);
-      }
-      w.houses = [];
-      w._nextHouseZ = -SEGMENT * Math.floor(distance / SEGMENT - 1);
-      for (const d of w.deliveries) w.root.remove(d.mesh);
-      w.deliveries = [];
-      for (const c of w.trains) w.root.remove(c.group);
-      w.trains = [];
-      w._hazardSpawner.clear();
-      w._pickupSpawner.clear();
-      w._boostSpawner.clear();
-      if (w._hazardSpawner.nextZ > -1e8) w._hazardSpawner.nextZ = z - SEGMENT * 0.8;
-      w._pickupSpawner.nextZ = z - SEGMENT * 1.4;
-      w._boostSpawner.nextZ = z - SEGMENT * 3.0;
-      w._nextTrainZ = z - SEGMENT * 5.0;
+      game.rider.teleport(distance);
+      game.street.teleport(distance);
+      game.throws.clearProjectiles();
+      game.trains.teleport(z);
+      game.hazards.teleport(z);
+      game.pickups.teleport(z);
+      game.cameras.reset(game.rider);
       return debug.state();
     },
 
     spawn(kind, { dz = 12, x } = {}) {
-      const w = world;
-      const saved = w.hazardKinds;
-      w.hazardKinds = [kind];
-      const before = w._hazardSpawner.items.length;
-      const item = w._spawnHazardItem();
-      w.hazardKinds = saved;
-      if (!item) return null;
-      const targetZ = w.player.position.z - dz;
-      const shiftZ = targetZ - item.mesh.position.z;
+      const item = game.hazards.spawn(kind);
+      const shiftZ = game.rider.position.z - dz - item.mesh.position.z;
       const objs = [item.mesh, ...(item.extra || [])];
       for (const o of objs) o.position.z += shiftZ;
       if (x != null) {
         const sx = x - item.mesh.position.x;
         for (const o of objs) o.position.x += sx;
       }
-      w._hazardSpawner.items.push(item);
-      return { kind, count: before + 1 };
+      return { kind, count: game.hazards.items.length };
     },
 
     setCamera(mode) {
-      if (mode && mode !== 'iso') console.warn(`[debug] camera '${mode}' not available`);
-      return 'iso';
+      return game.cameras.set(mode);
     },
 
     autopilot(on = true, { realtime = false } = {}) {
-      if (!on) {
-        auto = null;
-        return false;
-      }
-      const decide = createAutopilot();
-      auto = { decide, realtime };
-      return true;
+      auto = on ? { decide: createAutopilot(), realtime } : null;
+      return !!auto;
     },
 
     end(success = false, reason = 'time') {
       if (!game.running) return;
-      if (reason === 'stars' || reason === 'fatal') game.session.stars = 0;
-      game._end(success);
+      if (reason === 'stars' || reason === 'fatal') game.session.s.stars = 0;
+      game.session.end(success, reason, reason === 'fatal' ? 'TOTALED BY CYBERTRUCK' : null);
     },
 
     trains() {
-      return world.trains.map((c) => ({ railZ: c.railZ, state: c.state, t: c.t }));
+      return game.trains.crossings.map((c) => ({ railZ: c.railZ, state: c.state, t: c.t }));
     },
 
     state() {
-      const s = game.session || {};
+      const s = game.session.s || {};
       return {
-        distance: world.distance ?? 0,
+        distance: game.rider.distance ?? 0,
         delivered: s.delivered ?? 0,
-        target: game.shift?.target ?? 0,
+        target: game.session.target ?? 0,
         stars: s.stars ?? 0,
         score: s.score ?? 0,
         ammo: s.ammo ?? 0,
         time: s.time ?? 0,
-        riderState: game.knockdownTimer > 0 ? 'down' : 'riding',
+        riderState: game.rider.down ? 'down' : 'riding',
+        camera: game.cameras.mode,
         ended: started && !game.running,
         success: result ? result.success : null,
         reason: result ? result.reason : null,
@@ -301,7 +261,7 @@ export function installDebug({ game, audio, flow }) {
     },
 
     stats() {
-      const r = game.renderer;
+      const r = game.renderer.three;
       const gl = r.getContext();
       let gpu = null;
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
@@ -321,12 +281,17 @@ export function installDebug({ game, audio, flow }) {
       return events.slice();
     },
 
+    assets() {
+      return game.assets.names().map((name) => ({ name, source: game.assets.has(name) ? 'glb' : 'placeholder' }));
+    },
+
     flow,
     view: () => view(),
     THREE,
   };
 
   game.debug = debug;
+  game.features = features;
   window.__game = game;
   return debug;
 }

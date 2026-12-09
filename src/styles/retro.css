@@ -1,0 +1,26 @@
+/* Easter egg: 1985 retro mode (Konami code) (split from the former src/style.css; rules unchanged). */
+
+#app.retro-1985 #game-canvas {
+  filter: grayscale(1) brightness(1.08) sepia(1) hue-rotate(55deg) saturate(5) contrast(1.06);
+}
+#app.retro-1985::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.22) 0px,
+      rgba(0, 0, 0, 0.22) 1px,
+      transparent 2px,
+      transparent 3px
+    ),
+    radial-gradient(circle at 50% 50%, transparent 55%, rgba(0, 40, 0, 0.45) 100%);
+  mix-blend-mode: multiply;
+}
+#app.retro-1985 .logo {
+  color: #39ff14;
+  text-shadow: 0 0 10px #39ff14;
+}
