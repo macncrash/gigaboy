@@ -2,9 +2,9 @@
   "name": "pickup_energy",
   "kind": "static",
   "size": [
-    0.3,
-    0.7,
-    0.3
+    0.26,
+    0.71,
+    0.29
   ],
   "tris": {
     "lod0": 300
