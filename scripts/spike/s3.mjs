@@ -1,0 +1,24 @@
+// Build the spike page as one HTML file, open it from file:// headless, screenshot.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import puppeteer from 'puppeteer';
+const scratch = process.argv[2];
+const env = { ...process.env, GB_GLB_DIR: path.join(scratch, 'glb'), GB_OUT: path.join(scratch, 'out'), GB_CACHE: path.join(scratch, 'vitecache') };
+if (!process.env.GB_SKIP_BUILD) execFileSync('npx', ['vite', 'build', '-c', 'scripts/spike/vite.spike.config.mjs', '--logLevel', 'warn'], { env, stdio: 'inherit' });
+const html = path.join(scratch, 'out/index.html');
+console.log('html KB', (fs.statSync(html).size / 1024).toFixed(0));
+const browser = await puppeteer.launch({ headless: true, executablePath: process.env.GB_CHROME || undefined, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-webgl'] });
+const page = await browser.newPage();
+await page.setViewport({ width: 1280, height: 720 });
+const reqs = [], errs = [];
+page.on('request', (r) => reqs.push(r.url()));
+page.on('pageerror', (e) => errs.push(String(e)));
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text()); });
+await page.goto('file://' + html);
+await page.waitForFunction('window.__spike', { timeout: 30000 }).catch(() => {});
+console.log(JSON.stringify(await page.evaluate('window.__spike'), null, 1));
+console.log('non-local requests:', reqs.filter((u) => !/^(file|data|blob):/.test(u)));
+console.log('errors:', errs);
+await page.screenshot({ path: path.join(scratch, 's3.png') });
+await browser.close();
