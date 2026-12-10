@@ -359,6 +359,27 @@ runtime. Read `quality.tier` / `quality.particles` etc. when used, not once.
 - `Particles` (`engine/Particles.js`) is one pooled instanced system owned by
   `FxDirector`; gameplay never spawns particles directly.
 
+## Added in wave 1, step 2 (street, throw)
+
+**Street (R2).** Scenery is batched: ~12 `BatchedMesh` batches, one per
+library material (`world/street/Batcher.js`, `kit.js`); the plan of blocks,
+buildings, cross streets and dressing is `world/street/plan.js`
+(`street.plan`, `street.batchStats()`). `lot.group` is an empty frame on the
+slot's lot line facing the road — the building itself is not an Object3D you
+can touch. Lot record additions: `model`, `span` (1 | 2), `slotZ`,
+`porchHalf { x, z }` (deck half-extents, world axes), `porchCenter`;
+`porchMesh` is null. `STREET_PICK` in `plan.js` chooses, per level, one of
+seven candidate streets measured to be no slower for the autopilot — re-measure
+if pace-affecting code changes. Deliverable lots have zero extra setback.
+
+**Throw (R4).** `throws.present(dt)` (advance items in flight while the sim is
+frozen), `throws.aimSide` (live side the next throw goes to: the steer
+direction, else the side of the street the rider is on), `throws.reticle`,
+`predictedLanding()` returns the true contact point including y. Rider:
+`handWorld(side, out)`, `lookToward(v)`, `react(kind, side)`, `listen(bus)`.
+Reach is `3.95 + power * 0.15` m lateral. Porch rings and order pins are drawn
+by `gameplay/throws/Targets.js`.
+
 ## Systems lifecycle
 
 Every system has `reset()` (return to a clean state, disposing per-instance

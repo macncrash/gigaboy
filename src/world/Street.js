@@ -1,9 +1,13 @@
-// Street: orchestrates the ground strips, the streaming house lots and their
-// scenery. Gameplay reads `street.lots`; Game wires `onMissed`.
+// Street: orchestrates the ground, the streaming lots and their scenery.
+// Gameplay reads `street.lots`; Game wires `onMissed`.
+//
+// The street is planned per level (world/street/plan.js: districts, models,
+// paint, cross streets), drawn through a few BatchedMeshes
+// (world/street/Batcher.js) and streamed row by row (world/street/Lots.js).
 import { Ground } from './street/Ground.js';
 import { Lots } from './street/Lots.js';
 import { Scenery } from './street/Scenery.js';
-import { INITIAL_ROWS, SEGMENT, STREAM_AHEAD } from './layout.js';
+import { INITIAL_ROWS, STREAM_AHEAD } from './layout.js';
 import { preset } from '../render/presets.js';
 
 export class Street {
@@ -19,9 +23,14 @@ export class Street {
     return this._lots.lots;
   }
 
+  /** The level's street plan (rows, districts, cross streets). */
+  get plan() {
+    return this._lots.plan;
+  }
+
   build(level = {}) {
-    this.ground.build();
-    this._lots.begin(level.deliverSide ?? null, preset(level.preset).emit ?? 0);
+    this._lots.begin(level.deliverSide ?? null, preset(level.preset).emit ?? 0, level);
+    this.ground.build(this._lots.plan);
     for (let i = 0; i < INITIAL_ROWS; i++) this._lots.spawnRow();
     this._lots.updateLod(0);
   }
@@ -36,8 +45,12 @@ export class Street {
 
   // Debug/harness: drop every lot and restart streaming just behind `distance`.
   teleport(distance) {
-    this._lots.reset();
-    this._lots.nextZ = -SEGMENT * Math.floor(distance / SEGMENT - 1);
+    this._lots.restartAt(-distance + 15);
+  }
+
+  /** Debug: instance counts per batch. */
+  batchStats() {
+    return this.scenery.batcher.stats();
   }
 
   reset() {

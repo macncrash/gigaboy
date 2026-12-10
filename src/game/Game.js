@@ -202,6 +202,7 @@ export class Game {
     // Knocked off the bike: freeze the sim, tip the rider over, then remount.
     if (rider.down) {
       if (rider.tickDown(dt)) this.bus.emit(EV.RIDER_REMOUNT, {});
+      this.throws.present?.(dt); // orders already in the air keep flying and land
       this._present(dt);
       if (render) this.render();
       this._flushHud();

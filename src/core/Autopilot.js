@@ -121,7 +121,7 @@ export function createAutopilot() {
     const crate = v.crates
       .filter((c) => c.z < p.z - 0.5 && c.z > p.z - 30 * Z_SCALE)
       .sort((a, b) => b.z - a.z)[0];
-    if (crate && (v.ammo === 0 || (v.ammo <= 1 && crate.z > p.z - 18 * Z_SCALE))) {
+    if (crate && (v.ammo === 0 || (v.ammo <= 2 && crate.z > p.z - 18 * Z_SCALE))) {
       desired = crate.x;
       goal = 'crate';
     } else if (v.ammo > 0) {
@@ -184,7 +184,7 @@ export function createAutopilot() {
           if (hit.ref) targeted.add(hit.ref);
           cooldown = 0.12;
           // The throw side follows the steer sign (0 counts as right).
-          if (!v.deliverSide && (Math.sign(steer) || 1) !== s) steer = s * 1e-3;
+          if (!v.deliverSide && Math.sign(steer) !== s) steer = s * 1e-3;
           break;
         }
       }

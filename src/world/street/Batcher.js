@@ -1,0 +1,153 @@
+// Batcher: every static piece of the street drawn through a handful of
+// THREE.BatchedMesh objects — one per library material (plus a no-shadow
+// "flat" batch for ground slabs and an emissive "lit" batch for night
+// windows). Paint slots are drawn with a white material and the paint as the
+// per-instance colour (vertex colour x material colour x instance colour, the
+// same product the unbatched model gets).
+//
+// Geometry is registered once (define) and uploaded once (build); streaming
+// only adds/removes instances, so there are no buffer rebuilds while riding.
+// The batches live for the page and are reused across shifts (reset clears
+// the instances), which keeps the leak gate flat.
+import * as THREE from 'three';
+import { materials } from '../../render/MaterialLibrary.js';
+
+const WHITE = new THREE.Color(1, 1, 1);
+const PAINT_WHITE = { A: 'white', B: 'white', C: 'white', skin: 'white' };
+
+export class Batcher {
+  /** @param litMaterial  emissive glass for lit windows (shared, owned by the caller) */
+  constructor(root, litMaterial) {
+    this.root = root;
+    this.lit = litMaterial;
+    this.defs = new Map(); // key -> [{ batch, geometry }]
+    this.batches = new Map(); // batch key -> { bm, gids: Map(def key -> gid), live }
+    this.built = false;
+    this.items = new Set();
+  }
+
+  /**
+   * Register geometry under `key`: parts = { [materialKey]: geometry }.
+   * flat: drawn without shadows. lit: also register M_Glass parts in the lit batch.
+   */
+  define(key, parts, { flat = false, lit = false } = {}) {
+    if (this.built) throw new Error(`[street] define(${key}) after build`);
+    const list = [];
+    const litList = [];
+    for (const [mat, geometry] of Object.entries(parts)) {
+      if (!geometry) continue;
+      const batch = flat ? `${mat}|flat` : mat;
+      list.push({ batch, mat, geometry });
+      litList.push({ batch: mat === 'M_Glass' ? 'LIT' : batch, mat, geometry });
+    }
+    if (list.length) this.defs.set(key, list);
+    if (lit && litList.some((d) => d.batch === 'LIT')) this.defs.set(`${key}#lit`, litList);
+    return list.length > 0;
+  }
+
+  has(key) {
+    return this.defs.has(key);
+  }
+
+  /** Create the batches with exactly the room the registered geometry needs. */
+  build() {
+    if (this.built) return;
+    this.built = true;
+    const sizes = new Map();
+    for (const list of this.defs.values()) {
+      for (const { batch, mat, geometry } of list) {
+        const s = sizes.get(batch) ?? sizes.set(batch, { mat, v: 0, i: 0, n: 0 }).get(batch);
+        s.v += geometry.attributes.position.count;
+        s.i += geometry.index.count;
+        s.n++;
+      }
+    }
+    for (const [key, s] of sizes) {
+      const material = key === 'LIT' ? this.lit : materials.get(s.mat, PAINT_WHITE);
+      const bm = new THREE.BatchedMesh(512, s.v, s.i, material);
+      bm.name = `street:${key}`;
+      bm.frustumCulled = false; // per-instance culling still runs
+      bm.castShadow = !key.endsWith('|flat') && key !== 'LIT' && s.mat !== 'M_Emit';
+      bm.receiveShadow = true;
+      bm.userData.gbShared = false;
+      bm.userData.paint = materials.slotOf(s.mat);
+      this.batches.set(key, { bm, gids: new Map(), live: 0, cap: 512 });
+      this.root.add(bm);
+    }
+    for (const [key, list] of this.defs) {
+      for (const d of list) {
+        const b = this.batches.get(d.batch);
+        b.gids.set(key, b.bm.addGeometry(d.geometry));
+      }
+    }
+  }
+
+  /**
+   * Place `key` at world `matrix`. paint = { A, B, C } THREE.Colors (paint
+   * slots), tint = colour for non-paint parts (default white). Returns an
+   * item (pass to setVisible / setMatrix / remove), or null if undefined.
+   */
+  add(key, matrix, paint = null, tint = null) {
+    const list = this.defs.get(key);
+    if (!list) return null;
+    const item = { key, entries: [], visible: true };
+    for (const d of list) {
+      const b = this.batches.get(d.batch);
+      if (b.live >= b.cap) {
+        b.cap = Math.ceil(b.cap * 1.6);
+        b.bm.setInstanceCount(b.cap);
+      }
+      const id = b.bm.addInstance(b.gids.get(key));
+      b.live++;
+      b.bm.setMatrixAt(id, matrix);
+      const slot = b.bm.userData.paint;
+      b.bm.setColorAt(id, (slot && paint?.[slot]) || tint || WHITE);
+      item.entries.push(b, id);
+    }
+    this.items.add(item);
+    return item;
+  }
+
+  setVisible(item, v) {
+    if (!item || item.visible === v) return;
+    item.visible = v;
+    const e = item.entries;
+    for (let i = 0; i < e.length; i += 2) e[i].bm.setVisibleAt(e[i + 1], v);
+  }
+
+  setMatrix(item, matrix) {
+    if (!item) return;
+    const e = item.entries;
+    for (let i = 0; i < e.length; i += 2) e[i].bm.setMatrixAt(e[i + 1], matrix);
+  }
+
+  remove(item) {
+    if (!item || !this.items.delete(item)) return;
+    const e = item.entries;
+    for (let i = 0; i < e.length; i += 2) {
+      e[i].bm.deleteInstance(e[i + 1]);
+      e[i].live--;
+    }
+    item.entries = [];
+  }
+
+  reset() {
+    for (const item of [...this.items]) this.remove(item);
+  }
+
+  stats() {
+    const out = {};
+    for (const [k, b] of this.batches) out[k] = b.live;
+    return out;
+  }
+
+  dispose() {
+    this.reset();
+    for (const { bm } of this.batches.values()) {
+      this.root.remove(bm);
+      bm.dispose(); // its own merged buffers + data textures; the material is the library's
+    }
+    this.batches.clear();
+    this.built = false;
+  }
+}
