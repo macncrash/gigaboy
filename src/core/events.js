@@ -76,6 +76,26 @@ export const EV = {
   BREAK: 'break',
   /** { power: 0..1 } — a lightning flash began (render/Rain); thunder follows in the audio. */
   LIGHTNING: 'weather:lightning',
+
+  // ---- wave 2 (B2: the living neighbourhood). Presentation-only events for audio. Every payload
+  //      carries `at` (THREE.Vector3, world). None is emitted more than once per thing per pass. ----
+  /** { at, kind: 'yard'|'chase'|'nip'|'give_up', side? } — a dog barks (a yard dog running its fence,
+   *  the chasing dog: 'chase' as it bolts, 'nip' when it gets you, 'give_up' as it trots home). */
+  AMBIENT_BARK: 'ambient:bark',
+  /** { at, kind: 'sprinkler'|'hose', on } — a sprinkler / a garden hose is running near the courier. */
+  AMBIENT_SPRINKLER: 'ambient:sprinkler',
+  /** { at, kind: 'play'|'shout'|'ball' } — kids playing in a yard; 'shout' = the kid at the kerb after
+   *  the ball; 'ball' = the ball's first bounce into the road. */
+  AMBIENT_KIDS: 'ambient:kids',
+  /** { at, n } — neighbours chatting / people at a bench as you pass. */
+  AMBIENT_CHATTER: 'ambient:chatter',
+  /** { at, n } — a flock of birds takes off. */
+  AMBIENT_BIRDS: 'ambient:birds',
+  /** { at, lotId, open } — a customer's front door opens (they step out) / closes (they go back in). */
+  AMBIENT_DOOR: 'ambient:door',
+  /** { at, lotId, side, mood: 'cheer'|'thanks'|'shrug'|'angry'|'missed' } — a customer reacts to their
+   *  order (bullseye / good / near miss / smashed window / never delivered). */
+  AMBIENT_CUSTOMER: 'ambient:customer',
 };
 
 // Richer optional payload fields wave-1 emitters may add to the events above
