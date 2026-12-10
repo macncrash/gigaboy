@@ -13,4 +13,6 @@ export const features = {
   backdropVariety: true, // B3: a different skyline per mood, with parallax and passing landmarks
   onlineScores: false, // G: online scoreboard client (online/ScoreClient.js). OFF: the owner turns it on once his server has a GIGaBOY slug + CORS; off = zero network requests
   audioWorld: true, // B7: ambience beds + street spot sounds, hazard motion loops, menu sounds (off = event sounds and music only)
+  neighbourhood: true, // B2: residents, passers-by, customers at the door, birds, sprinklers (world/ambient)
+  neighbourhoodHazards: true, // B2: the chasing dog and the kid's ball join the rosters of the levels they suit
 };
