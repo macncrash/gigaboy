@@ -1,0 +1,21 @@
+{
+  "name": "prop_garage_a",
+  "kind": "static",
+  "size": [
+    4.38,
+    4.08,
+    7.47
+  ],
+  "tris": {
+    "lod0": 1080
+  },
+  "maxKb": 26,
+  "placeholder_color": "#F0E4C8",
+  "nodes": [
+    "door_roll"
+  ],
+  "paint": {
+    "A": "siding.cream",
+    "C": "roof.charcoal"
+  }
+}

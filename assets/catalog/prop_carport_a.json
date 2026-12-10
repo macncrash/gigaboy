@@ -1,0 +1,18 @@
+{
+  "name": "prop_carport_a",
+  "kind": "static",
+  "size": [
+    3.56,
+    2.72,
+    6.01
+  ],
+  "tris": {
+    "lod0": 1070
+  },
+  "maxKb": 22,
+  "placeholder_color": "#4E5A73",
+  "paint": {
+    "B": "trim.white",
+    "C": "roof.slate"
+  }
+}

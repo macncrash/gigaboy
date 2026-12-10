@@ -1,0 +1,18 @@
+{
+  "name": "prop_shed_a",
+  "kind": "static",
+  "size": [
+    2.95,
+    2.74,
+    2.71
+  ],
+  "tris": {
+    "lod0": 1100
+  },
+  "maxKb": 24,
+  "placeholder_color": "#B5574B",
+  "paint": {
+    "A": "siding.barn",
+    "C": "roof.brown"
+  }
+}
