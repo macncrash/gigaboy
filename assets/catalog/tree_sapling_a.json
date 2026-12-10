@@ -1,0 +1,19 @@
+{
+  "name": "tree_sapling_a",
+  "kind": "static",
+  "size": [
+    1.75,
+    3.97,
+    1.6
+  ],
+  "tris": {
+    "lod0": 700,
+    "lod1": 200
+  },
+  "maxKb": 16,
+  "nodes": [
+    "lod0",
+    "lod1"
+  ],
+  "placeholder_color": "#6E9E3E"
+}

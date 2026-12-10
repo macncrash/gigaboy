@@ -1,0 +1,22 @@
+{
+  "name": "tree_dogwood_a",
+  "kind": "static",
+  "size": [
+    6.18,
+    4.97,
+    5.94
+  ],
+  "tris": {
+    "lod0": 1600,
+    "lod1": 400
+  },
+  "maxKb": 32,
+  "nodes": [
+    "lod0",
+    "lod1"
+  ],
+  "paint": {
+    "A": "flower.pink"
+  },
+  "placeholder_color": "#E87FA4"
+}

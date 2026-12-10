@@ -1,0 +1,19 @@
+{
+  "name": "tree_birch_a",
+  "kind": "static",
+  "size": [
+    3.13,
+    9.84,
+    3.01
+  ],
+  "tris": {
+    "lod0": 1600,
+    "lod1": 400
+  },
+  "maxKb": 32,
+  "nodes": [
+    "lod0",
+    "lod1"
+  ],
+  "placeholder_color": "#6E9E3E"
+}
