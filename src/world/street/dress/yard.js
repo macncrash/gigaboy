@@ -23,6 +23,74 @@ const CAR_PAINT = ['metal.aluminium', 'metal.aluminium', 'cloth.white', 'trim.wh
 const TOY_PAINT = ['cloth.red', 'cloth.teal', 'cloth.yellow', 'cloth.pink', 'cloth.purple', 'hazard.orange', 'hazard.yellow', 'door.navy', 'cloth.denim'];
 const CAR_LEN = { veh_compact: 3.7, veh_car_cover: 4.3, veh_wagon: 4.9, veh_suv: 4.9, veh_camper: 5.1, veh_truck_work: 6.1, veh_sedan: 4.2, veh_prius: 4.1, veh_minivan: 4.7, veh_pickup_old: 4.8, veh_hatch: 3.6 };
 
+// Kit pieces placed through put(): footprint [w, h, d].
+const KIT_SIZE = { 'p:pots': [0.9, 0.5, 0.5], 'p:crates': [1.2, 1.1, 0.7], 'p:pallet': [1.2, 0.6, 1.0] };
+// Tells placed straight onto the building / sidewalk (not through put).
+const NO_COUNT = new Set(['satdish', 'cones', 'litter', 'window_box', 'car_blocks']);
+const built = (S) => !!S.outbuilding;
+
+// What a lot gets where its own tells found no room (by kind of place).
+const FILL = {
+  home: ['pots', 'planter_box', 'birdbath', 'hose_reel', 'lawn_chair', 'gnome', 'wheelbarrow', 'bike', 'grill', 'doghouse', 'woodpile', 'trike', 'recycle', 'flowerbed', 'pots', 'bike', 'skateboard', 'kiddie_pool'],
+  city: ['pots', 'bike', 'crates', 'recycle', 'lawn_chair', 'grill', 'planter_box', 'pots', 'bike', 'pallet', 'trash'],
+  shop: ['crates', 'pots', 'newsbox', 'bike_rack', 'bench', 'planter_street', 'recycle', 'crates', 'pallet', 'trash'],
+  civic: ['bench', 'planter_street', 'pots', 'bike_rack'],
+};
+const FILL_MODEL = {
+  pots: 'p:pots', crates: 'p:crates', pallet: 'p:pallet', planter_box: 'prop_planter_box', birdbath: 'prop_birdbath', hose_reel: 'prop_hose_reel', lawn_chair: 'prop_lawn_chair', gnome: 'prop_gnome', wheelbarrow: 'prop_wheelbarrow', bike: 'veh_bicycle_parked', grill: 'prop_grill', doghouse: 'prop_doghouse', woodpile: 'prop_woodpile', trike: 'prop_trike', skateboard: 'prop_skateboard', kiddie_pool: 'prop_kiddie_pool', recycle: 'prop_bin_recycle', trash: 'prop_bin_trash', flowerbed: 'prop_flowerbed_a', newsbox: 'prop_newsbox', bike_rack: 'prop_bike_rack', bench: 'prop_bench', planter_street: 'prop_planter_street',
+};
+const BIKE_PAINT = ['door.red', 'cloth.teal', 'trim.navy', 'metal.aluminium', 'trim.black', 'cloth.yellow', 'trim.forest'];
+
+/**
+ * Place one more thing on the lot where there is room, trying the places a
+ * rider sees in turn: a shop's frontage (on the paving, off the door), the
+ * stoop's edge (low things only, off the target), the side yard, the
+ * driveway's edge, behind the front boundary, the back yard between houses.
+ */
+function fill(sc, ctx, S, t, g) {
+  const { R, p } = ctx;
+  const { put, tryIn, units, drives, nearX, nearFoot, dir, yardW, L, facade } = g;
+  const name = FILL_MODEL[t];
+  if (!name) return false;
+  const paint = t === 'bike' ? { A: pc(pick(BIKE_PAINT, R.random())) } : /trike|skateboard|kiddie/.test(t) ? { A: pc(pick(['cloth.red', 'cloth.teal', 'cloth.yellow', 'cloth.pink', 'hazard.orange'], R.random())) } : t === 'lawn_chair' ? { A: pc(pick(['trim.white', 'cloth.teal', 'trim.forest', 'cloth.red'], R.random())) } : undefined;
+  const regions = [];
+  const f = facade(S.xa, S.xb);
+  const anyX = [S.xa + 0.8, S.xb - 0.8];
+  if ((g.hh.kind === 'shop' || g.hh.kind === 'civic' || g.hh.cls === 'city') && f !== -Infinity && f > -3.5) {
+    // on the paving in front of the building, against the wall
+    regions.push([anyX[0], anyX[1], Math.min(-0.1, f + 0.45), Math.min(0.5, f + 1.1), { outside: true, ry: (R.random() - 0.5) * 0.3 }]);
+  }
+  // seen from the road first: the stoop's edge, behind the front boundary,
+  // the driveway's edge; then the side yard; the back yard last
+  for (const { porch } of units) {
+    if (!porch) continue;
+    for (const s of [1, -1]) regions.push([porch.x + s * 1.25, porch.x + s * 2.1, porch.z - 0.1, porch.z - 0.9, { ry: (R.random() - 0.5) * 0.6 }]);
+  }
+  regions.push([anyX[0], anyX[1], -0.6, -1.6, { ry: (R.random() - 0.5) * 0.8 }]);
+  for (const d of drives) {
+    for (const x of [d.x1 + 0.45, d.x0 - 0.45]) regions.push([x - 0.15, x + 0.15, -0.8, Math.max(d.z0 + 1, -12), { ry: Math.PI / 2 + (R.random() - 0.5) * 0.3 }]);
+  }
+  const side = [nearFoot + dir * 0.7, nearFoot + dir * Math.max(0.8, yardW - 0.7)].sort((a, b) => a - b);
+  if (yardW > 1.2) regions.push([side[0], side[1], -L.setback - 1.2, -L.setback - 8, { ry: t === 'bike' ? Math.PI / 2 : R.random() * 6 }]);
+  const bx = [nearX - dir * 3.2, nearX - dir * 0.9].sort((a, b) => a - b);
+  regions.push([bx[0], bx[1], S.back - 0.8, S.fence + 1.4, { ry: R.random() * 6 }]);
+  for (const [x0, x1, z0, z1, o] of regions) {
+    if (t === 'bike_rack') {
+      if (!tryIn(name, x0, x1, z0, z1, { ...o, ry: 0 }, 3)) continue;
+      // bikes chained to it
+      const last = S.taken[S.taken.length - 1];
+      const cx = (last[0] + last[1]) / 2;
+      const cz = (last[2] + last[3]) / 2;
+      const n = 1 + R.int(2);
+      for (let k = 0; k < n; k++) put('veh_bicycle_parked', cx - 0.35 + k * 0.7, cz, { force: true, ry: Math.PI / 2 + (R.random() - 0.5) * 0.2, paint: { A: pc(pick(BIKE_PAINT, R.random())) }, tiny: true });
+      return true;
+    }
+    if (tryIn(name, x0, x1, z0, z1, { ...o, paint, tiny: /gnome|skateboard/.test(t) }, 3)) return true;
+  }
+  void p;
+  return false;
+}
+
 /** Occupancy and throw rules for one parcel. */
 class Spot {
   constructor(g) {
@@ -49,17 +117,23 @@ class Spot {
     const x1 = x + w / 2;
     const z0 = z - d / 2;
     const z1 = z + d / 2;
-    if (x0 < this.xa + 0.15 || x1 > this.xb - 0.15) return false;
-    if (!outside && z1 > -0.3) return false;
-    if (z0 < this.fence + 0.35) return false;
-    if (!this.houseFree(x0, x1, z0, z1)) return false;
-    if (!drive) for (const r of this.drives) if (x1 > r.x0 && x0 < r.x1 && z1 > r.z0) return false;
-    for (const t of this.taken) if (x1 > t[0] && x0 < t[1] && z1 > t[2] && z0 < t[3]) return false;
+    this.why = null;
+    if (x0 < this.xa + 0.15 || x1 > this.xb - 0.15) return this.no('parcel');
+    if (!outside && z1 > -0.3) return this.no('lotline');
+    if (outside && z1 > 0.95) return this.no('lotline');
+    if (z0 < this.fence + 0.35) return this.no('backfence');
+    if (!this.houseFree(x0, x1, z0, z1)) return this.no('house');
+    if (!drive) for (const r of this.drives) if (x1 > r.x0 && x0 < r.x1 && z1 > r.z0) return this.no('drive');
+    for (const t of this.taken) if (x1 > t[0] && x0 < t[1] && z1 > t[2] && z0 < t[3]) return this.no('taken');
     // the walk / porch / landing itself
-    for (const c of this.walks) if (x1 > c.x0 && x0 < c.x1 && z1 > c.z0) return false;
+    for (const c of this.walks) if (x1 > c.x0 && x0 < c.x1 && z1 > c.z0) return this.no('walk');
     // throw height limits sampled at the footprint's corners and middle
-    for (const sx of [x0, x, x1]) if (h > this.maxH(sx, z1)) return false;
+    for (const sx of [x0, x, x1]) if (h > this.maxH(sx, z1)) return this.no('throw');
     return true;
+  }
+  no(why) {
+    this.why = why;
+    return false;
   }
   take(x, z, w, d) {
     this.taken.push([x - w / 2 - 0.1, x + w / 2 + 0.1, z - d / 2 - 0.1, z + d / 2 + 0.1]);
@@ -97,23 +171,33 @@ export function dressBuilding(sc, ctx, L, hh) {
     else walks.push({ x0: porch.x - 0.95, x1: porch.x + 0.95, z0: porch.z - 0.4 });
   }
   const drives = [];
-  const fenceZ = Math.min(BACK, back - 2.5);
+  // the back fence: the parcel's own lot depth (S1a), never through the house
+  const fenceZ = Math.min(-(p.lotDepth ?? -BACK), back - 2.5);
+  const city = p.district === 'mainstreet';
   const S = new Spot({ xa, xb, facade, footMin, footMax, back, zones, corr, walks, drives, fence: fenceZ, wz: (x) => p.originZ + p.side * x });
   const at = (x, z, ry = 0, s = 1) => local(M, SL, x, 0, z, ry, s);
   const size = (name) => sc.size(name);
   /** Place model `name` if it fits; returns true. opts: ry, s, drive, outside, paint, vars, small, tiny, tint, y, pose */
+  const stat = sc.dressStat(p.district);
   const put = (name, x, z, o = {}) => {
-    if (!sc.models.has(name)) return false;
-    const [w0, h0, d0] = size(name);
+    const kitPiece = name.startsWith('p:');
+    if (!kitPiece && !sc.models.has(name)) return false;
+    const [w0, h0, d0] = kitPiece ? KIT_SIZE[name] : size(name);
     const s = o.s ?? 1;
     const turned = Math.abs(Math.sin(o.ry ?? 0)) > 0.7;
     const w = (turned ? d0 : w0) * s;
     const d = (turned ? w0 : d0) * s;
-    if (!o.force && !S.ok(x, z, w, d, h0 * s, o)) return false;
+    if (!o.force && !S.ok(x, z, w, d, h0 * s, o)) {
+      stat.rej[S.why] = (stat.rej[S.why] ?? 0) + 1;
+      return false;
+    }
     if (o.tiny && !tiny) return false;
     S.take(x, z, w, d);
     const Mx = local(M, SL, x, o.y ?? 0, z, o.ry ?? 0, s);
-    sc.model(ctx.row, name, Mx, { paint: o.paint, tint: o.tint, vars: o.vars, small: true, near: o.tiny ? tiny : undefined, pose: o.pose });
+    if (kitPiece) sc.put(ctx.row, name, Mx, { small: true, near: o.tiny ? tiny : undefined });
+    else sc.model(ctx.row, name, Mx, { paint: o.paint, tint: o.tint, vars: o.vars, small: true, near: o.tiny ? tiny : undefined, pose: o.pose });
+    stat.placed++;
+    S.placed = (S.placed ?? 0) + 1;
     return true;
   };
   /** Try a few positions in a region; returns true on the first fit. */
@@ -141,15 +225,16 @@ export function dressBuilding(sc, ctx, L, hh) {
   }
   for (const { porch, drive } of units) if (drive) driveway(sc, ctx, S, drive.x, L.setback, porch, hh);
 
-  // ---- front boundary
-  frontBoundary(sc, ctx, S, units, hh);
-
-  // ---- lawn upkeep over the front yard (and a patch out back)
-  upkeep(sc, ctx, S, hh);
+  // ---- main street: paved from the kerb to the building line and round the
+  // sides (Ground), else a front boundary and a kept / let-go lawn
+  if (!city) {
+    frontBoundary(sc, ctx, S, units, hh);
+    upkeep(sc, ctx, S, hh);
+  }
 
   // ---- foundation planting: beds and shrubs against the front (fewer if neglected)
   const bedOdds = { gardener: 0.95, older: 0.85, plain: 0.6, family: 0.45, cookout: 0.5, renovation: 0.25, neglected: 0.15, moved_in: 0.3, student: 0.2, vacant: 0.1, shop: 0.3, civic: 0.7 }[hh.kind] ?? 0.5;
-  for (let x = Math.max(xa, footMin) + 1.0; x < Math.min(xb, footMax) - 0.8; x += 2.3 + R.random() * 1.2) {
+  for (let x = Math.max(xa, footMin) + 1.0; !city && x < Math.min(xb, footMax) - 0.8; x += 2.3 + R.random() * 1.2) {
     if (units.some(({ porch }) => porch && Math.abs(x - porch.x) < 2.0)) continue;
     if (drives.some((d) => x > d.x0 - 0.6 && x < d.x1 + 0.6)) continue;
     const f = facade(x - 1.15, x + 1.15);
@@ -169,10 +254,11 @@ export function dressBuilding(sc, ctx, L, hh) {
   const nearFoot = p.side > 0 ? footMax : footMin;
   const dir = Math.sign(nearX - nearFoot) || 1; // +: the near edge is at +x
   const yardW = Math.abs(nearX - nearFoot);
-  sideLine(sc, ctx, S, nearX, dir, L.setback, hh, drives);
+  // a terrace shares its party wall with the previous building: no fence between
+  if (!p.terrace && !city) sideLine(sc, ctx, S, nearX, dir, L.setback, hh, drives);
   const tree = treeFor(hh, R.random(), 'yard');
-  if (yardW > 3.6) {
-    const n = yardW > 8 ? 2 : 1;
+  if (yardW > 3.6 && !city) {
+    const n = yardW > 8 ? (p.double ? 3 : 2) : 1;
     for (let k = 0; k < n; k++) {
       // off-centre: nearer the house or the fence, toward the back
       const tx = nearFoot + dir * (1.4 + (yardW - 2.8) * (0.2 + R.random() * 0.6));
@@ -190,14 +276,39 @@ export function dressBuilding(sc, ctx, L, hh) {
   if (yardW > 1.6 && R.random() < 0.55) put('prop_ac_unit', sx, -L.setback - 4 - R.random() * 4, { ry: dir > 0 ? -Math.PI / 2 : Math.PI / 2 });
   if (yardW > 1.4 && R.random() < 0.35) put('prop_meter_box', nearFoot + dir * 0.2, -L.setback - 2.5 - R.random() * 2, { ry: dir > 0 ? -Math.PI / 2 : Math.PI / 2, force: false });
 
-  // ---- the household's tells
-  for (const t of hh.tells) tell(sc, ctx, S, t, { put, tryIn, units, drives, nearX, nearFoot, dir, yardW, L, hh, facade });
+  // ---- the household's tells, then (where they found no room) others put
+  // wherever there IS room: side yard, the driveway's edge, behind the front
+  // boundary, the stoop's edge off the target, the back yard seen between houses
+  const g = { put, tryIn, units, drives, nearX, nearFoot, dir, yardW, L, hh, facade };
+  const before = S.placed ?? 0;
+  let shown = 0;
+  for (const t of hh.tells) {
+    const n0 = S.placed ?? 0;
+    tell(sc, ctx, S, t, g);
+    const ok = (S.placed ?? 0) > n0 || NO_COUNT.has(t);
+    stat.tells[ok ? 'ok' : 'fail']++;
+    if (!ok) stat.failed[t] = (stat.failed[t] ?? 0) + 1;
+    if (ok) shown++;
+  }
+  if (built(S)) shown++;
+  const want = sc.tier === 'low' ? 1 : hh.kind === 'vacant' ? 1 : hh.kind === 'plain' ? 2 : 3; // the low tier keeps one
+  const pool = FILL[hh.kind === 'shop' || hh.kind === 'civic' ? hh.kind : hh.cls === 'city' || hh.cls === 'urban' ? 'city' : 'home'];
+  for (let k = 0; shown < want && k < 8; k++) {
+    if (fill(sc, ctx, S, pick(pool, R.random()), g)) {
+      shown++;
+      stat.fill++;
+    }
+  }
+  stat.lots++;
+  stat.kinds[hh.kind] = (stat.kinds[hh.kind] ?? 0) + 1;
+  stat.shown[Math.min(shown, 4)]++;
+  void before;
 
   // ---- back yard
   backYard(sc, ctx, S, hh, fenceZ, back);
 
   // ---- end of a terrace: a blank end wall gets a painted sign, a tree or a neighbour's fence
-  if (/rowhouse|walkup|apt_brick|mixeduse|shop_corner|laundromat/.test(p.model) && yardW > 1.2) endWall(sc, ctx, S, nearFoot, dir, yardW, L, box);
+  if (/rowhouse|walkup|apt_brick|mixeduse|shop_corner|laundromat/.test(p.model) && yardW > 1.2 && !p.terrace) endWall(sc, ctx, S, nearFoot, dir, yardW, L, box);
 
   // ---- rooftop clutter on flat roofs (walk-ups, shops)
   if (/walkup|apt_brick|laundromat|mixeduse/.test(p.model) && R.random() < 0.7) {
@@ -254,6 +365,7 @@ function driveway(sc, ctx, S, x, setback, porch, hh) {
       S.take(gx, gz, gw, gd);
       sc.model(row, name, local(M, SL, gx, 0, gz, 0), { paint, pose, small: true });
       built = { name, x: gx, z: gz, d: gd, open: hh.garageOpen };
+      S.outbuilding = built;
       endZ = gz + gd / 2 + (name === 'prop_carport_a' ? -gd + 0.6 : 0);
       if (name === 'prop_garage_a' && sc.emit > 0.3 && hh.night.garage) sc._porchLamp(row, local(M, SL, gx + 1.6, 2.7, gz + gd / 2 + 0.1), true);
       break;
@@ -558,7 +670,11 @@ function tell(sc, ctx, S, t, g) {
       const name = { swingset: 'prop_swingset', trampoline: 'prop_trampoline', sandbox: 'prop_sandbox', clothesline: 'prop_clothesline', firepit: 'prop_firepit', picnic_table: 'prop_picnic_table', doghouse: 'prop_doghouse', shed: 'prop_shed_a' }[t];
       const paint = t === 'shed' || t === 'doghouse' ? { A: pc(pick(['siding.barn', 'siding.sage', 'siding.chalk', 'siding.greige', 'siding.olive', p.scheme[0]], R.random())), C: pc(pick(['roof.charcoal', 'roof.brown', 'roof.galvanised', 'roof.asphalt'], R.random())) } : t === 'clothesline' ? { A: pc(pick(['cloth.white', 'cloth.teal', 'cloth.pink', 'cloth.yellow', 'cloth.denim'], R.random())) } : toy();
       if (tryIn(name, S.xa + 1, S.xb - 1, backZ[0], backZ[1], { paint, ry: R.random() < 0.5 ? 0 : Math.PI / 2 + (R.random() - 0.5) * 0.3 })) return;
-      return tryIn(name, side[0], side[1], sideZ[0], sideZ[1], { paint, ry: Math.PI / 2 });
+      // in the side yard only behind the front of the house (not on the front lawn)
+      const hf = facade(S.footMin, S.footMax);
+      const z0 = Math.min(sideZ[0], (hf === -Infinity ? sideZ[0] : hf) - 2.5);
+      if (z0 <= sideZ[1]) return;
+      return tryIn(name, side[0], side[1], z0, sideZ[1], { paint, ry: Math.PI / 2 });
     }
     case 'grill':
       return tryIn('prop_grill', side[0], side[1], sideZ[0], sideZ[1], { ry: R.random() * 6 }) || tryIn('prop_grill', S.xa + 1, S.xb - 1, backZ[0], backZ[1], {});
@@ -639,8 +755,54 @@ function backYard(sc, ctx, S, hh, fence, wall) {
   } else if (kind === 'picket') {
     for (let x = xa + 1.04; x < xb; x += 2.07) sc.model(row, 'prop_fence_picket_2m', local(M, SL, x, 0, fence, Math.PI), { small: true });
   }
+  // the life of the back yard (seen between houses and from above): a patio
+  // by the back door, a vegetable patch or bed along the fence, a washing line
+  const back = wall;
+  const city = ctx.p.district === 'mainstreet' || hh.kind === 'shop';
+  if (city) {
+    // a service yard: paved, a dumpster, pallets and crates by the back door
+    sc.put(row, 'p:paving', local(M, SL, (xa + xb) / 2, 0, (back + fence) / 2, 0, xb - xa, 1, Math.max(1, back - fence)), { small: true });
+    const dx = xa + 1.5 + R.random() * Math.max(0.5, xb - xa - 3);
+    if (R.random() < 0.6 && S.ok(dx, back - 2, 2.0, 1.4, 1.4)) {
+      S.take(dx, back - 2, 2.0, 1.4);
+      sc.model(row, 'prop_dumpster', local(M, SL, dx, 0, back - 2, (R.random() - 0.5) * 0.2), { small: true, paint: { A: pc(pick(['trim.forest', 'door.navy', 'trim.grey', 'hazard.orange'], R.random())) } });
+    }
+    for (const key of ['p:pallet', 'p:crates']) {
+      const x = xa + 1 + R.random() * Math.max(0.5, xb - xa - 2);
+      const z = back - 1.2 - R.random() * Math.max(0.2, back - fence - 3);
+      if (R.random() < 0.7 && S.ok(x, z, 1.2, 1.0, 1.1)) {
+        S.take(x, z, 1.2, 1.0);
+        sc.put(row, key, local(M, SL, x, 0, z, R.random() * 6), { small: true });
+      }
+    }
+  } else if (back - fence > 4) {
+    const w = xb - xa;
+    if (R.random() < 0.55) {
+      const x = xa + w * (0.3 + R.random() * 0.4);
+      const pw = 2.5 + R.random() * 1.5;
+      sc.put(row, R.random() < 0.6 ? 'p:slab' : 'p:pavers', local(M, SL, x, 0, back - 1.6, 0, pw, 1, 2.6), { small: true });
+      S.take(x, back - 1.6, pw - 0.4, 2.2);
+    }
+    if (R.random() < 0.45) {
+      // a vegetable patch / bed of turned earth along the back fence
+      const x = xa + 1.5 + R.random() * Math.max(0.5, w - 4);
+      if (S.ok(x + 1, fence + 1.2, 2.6, 1.6, 0)) {
+        S.take(x + 1, fence + 1.2, 2.6, 1.6);
+        sc.put(row, 'p:dirt', local(M, SL, x + 1, 0.006, fence + 1.2, 0, 1.6, 1, 0.9), { small: true });
+        if (R.random() < 0.7) sc.put(row, 'p:tufts', local(M, SL, x + 1, 0, fence + 1.2, R.random() * 6, 0.6, 0.7, 0.45), { small: true });
+      }
+    }
+    if (R.random() < 0.3 && sc.models.has('prop_clothesline')) {
+      const x = xa + 2 + R.random() * Math.max(0.5, w - 4);
+      const z = (back + fence) / 2;
+      if (S.ok(x, z, 3.2, 0.6, 2.2)) {
+        S.take(x, z, 3.2, 0.6);
+        sc.model(row, 'prop_clothesline', local(M, SL, x, 0, z, (R.random() - 0.5) * 0.3), { small: true, paint: { A: pc(pick(['cloth.white', 'cloth.teal', 'cloth.pink', 'cloth.yellow', 'cloth.denim'], R.random())) } });
+      }
+    }
+  }
   // a shed in a back corner (garden households have their own)
-  if (wall > fence + 4.2 && xb - xa > 7 && (hh.out === 'shed' || R.random() < 0.25)) {
+  if (!city && wall > fence + 4.2 && xb - xa > 7 && (hh.out === 'shed' || R.random() < 0.4)) {
     const x = R.random() < 0.5 ? xa + 2 + R.random() * 1.5 : xb - 2 - R.random() * 1.5;
     const paint = { A: pc(pick(['siding.barn', 'siding.sage', 'siding.chalk', 'siding.greige', 'siding.olive', 'siding.khaki'], R.random())), C: pc(pick(['roof.charcoal', 'roof.brown', 'roof.galvanised', 'roof.asphalt'], R.random())) };
     if (S.ok(x, fence + 1.8, 3.1, 2.9, 2.8)) {
