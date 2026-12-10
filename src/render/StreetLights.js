@@ -16,7 +16,7 @@
 //              lamp, headlight and tail light into a long reflection streak
 //              (an anisotropic lobe around the mirrored light direction — a
 //              cheap fake, no planar reflection).
-//   windows    building glass lights up at night per house and per storey
+//   windows    building glass lights up at night per window (Z2: aWin), per house
 //              (stable per house position); some houses dark, a few with a
 //              flickering blue TV.
 //   halos      one additive point sprite per live lamp (one draw call).
@@ -67,6 +67,7 @@ uniform vec3 gbWetSky;
 uniform vec3 gbWin[ 3 ];
 #ifdef GB_WINDOWS
 varying vec3 vGbHouse;
+varying float vGbWin;
 #endif
 #endif
 `;
@@ -86,8 +87,12 @@ const WET_ALBEDO = /* glsl */ `
 	#endif
 	#ifdef GB_DAMP
 	if ( gbLX.x > 0.0 ) {
+		// Z2: under a storm sky a lime lawn goes a deep, dull green
+		float gLimeD = clamp( ( diffuseColor.g - max( diffuseColor.r, diffuseColor.b ) ) * 4.0, 0.0, 1.0 );
 		float gl = dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
-		diffuseColor.rgb = max( mix( vec3( gl ), diffuseColor.rgb, 1.0 + 0.3 * gbLX.x ), 0.0 ) * mix( 1.0, 0.7, gbLX.x );
+		// wet paving deepens (a little more saturated); grass goes a dull, dark green
+		diffuseColor.rgb = max( mix( vec3( gl ), diffuseColor.rgb, 1.0 + 0.3 * gbLX.x * ( 1.0 - gLimeD ) - 0.45 * gbLX.x * gLimeD ), 0.0 ) * mix( 1.0, 0.7, gbLX.x );
+		diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.78, 0.7, 0.62 ), gLimeD * gbLX.x );
 	}
 	#endif
 #endif
@@ -102,14 +107,21 @@ const WET_ROUGH = /* glsl */ `
 const WINDOWS = /* glsl */ `
 #if defined( USE_FOG ) && defined( GB_WINDOWS )
 	if ( gbLX.y > 0.0 ) {
-		// per house (instance position) and per storey; some houses dark
+		// Z2: per window (vGbWin: each window's own number, Batcher), per
+		// house (instance position): some houses dark, the rest about half
+		// lit, warm or cool, a few behind blinds, the odd one dim
 		float hs = gbHash( vGbHouse.xz * 0.731 + 3.7 );
 		float storey = floor( max( vGbFogWorld.y - vGbHouse.y - 0.2, 0.0 ) / 2.9 );
-		float r = gbHash( vec2( hs * 91.7 + storey * 7.3, storey * 3.1 + hs * 13.1 ) );
-		float lit = step( 0.28, hs ) * step( r, mix( 0.3, 0.95, fract( hs * 7.0 ) ) );
-		vec3 wc = mix( gbWin[ 0 ], gbWin[ 1 ], step( 0.72, fract( hs * 31.0 ) ) * 0.6 );
-		// a few ground floors are a TV: cold blue, flickering with the cuts
-		float tv = step( 0.86, fract( hs * 17.0 ) ) * step( storey, 0.5 );
+		float wr = fract( vGbWin * 61.37 + hs * 17.93 + storey * 0.137 );
+		float share = mix( 0.32, 0.78, fract( hs * 7.0 ) ) * ( storey < 0.5 ? 1.0 : 0.85 );
+		float lit = step( 0.2, hs ) * step( wr, share );
+		float wv = fract( wr * 13.71 + hs * 3.1 );
+		vec3 wc = mix( gbWin[ 0 ], gbWin[ 1 ], step( 0.72, wv ) * 0.75 );
+		wc *= 0.7 + 0.55 * fract( wr * 5.37 );
+		float blind = step( 0.8, fract( wr * 7.31 + hs ) );
+		wc *= mix( 1.0, 0.35 + 0.4 * step( 0.45, fract( vGbFogWorld.y * 6.0 ) ), blind );
+		// a few ground-floor windows are a TV: cold blue, flickering with the cuts
+		float tv = step( 0.86, fract( hs * 17.0 ) ) * step( storey, 0.5 ) * step( 0.5, fract( wr * 3.3 ) );
 		float t = gbLX.z * 3.0 + hs * 40.0;
 		float cut = gbNoise( vec2( floor( t ) * 1.37, hs * 9.0 ) );
 		float fl = 0.45 + 0.55 * cut * ( 0.8 + 0.2 * sin( gbLX.z * 23.0 + hs * 9.0 ) );
@@ -161,7 +173,11 @@ const POOLS = /* glsl */ `
 			gRef += lc.rgb * s * ( lc.w > 0.5 || lp.w <= 0.0 ? 1.0 : 0.2 ) / ( 1.0 + d * 0.05 );
 			#endif
 		}
-		reflectedLight.directDiffuse += gSum * material.diffuseColor;
+		// Z2: lamp light on grass reads as a warm, muted pool, not neon lime
+		vec3 gDc = material.diffuseColor;
+		float gLime = clamp( ( gDc.g - max( gDc.r, gDc.b ) ) * 4.0, 0.0, 1.0 );
+		gDc = mix( gDc, vec3( dot( gDc, vec3( 0.299, 0.587, 0.114 ) ) ) * vec3( 1.0, 0.94, 0.82 ), gLime * 0.6 );
+		reflectedLight.directDiffuse += gSum * gDc;
 		#ifdef GB_WET
 		float fres = 0.06 + 0.94 * pow( 1.0 - clamp( dot( gV, vec3( 0.0, 1.0, 0.0 ) ), 0.0, 1.0 ), 5.0 );
 		reflectedLight.indirectSpecular += gRef * gbWetK * 0.09;
@@ -182,10 +198,13 @@ const POOLS = /* glsl */ `
 const HOUSE_VERT_PARS = /* glsl */ `
 #if defined( USE_FOG ) && defined( GB_WINDOWS )
 varying vec3 vGbHouse;
+attribute float aWin;
+varying float vGbWin;
 #endif
 `;
 const HOUSE_VERT = /* glsl */ `
 #if defined( USE_FOG ) && defined( GB_WINDOWS )
+	vGbWin = aWin;
 	#ifdef USE_BATCHING
 	vGbHouse = batchingMatrix[ 3 ].xyz;
 	#else

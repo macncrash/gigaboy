@@ -24,6 +24,82 @@ const PAINT_WHITE = { A: 'white', B: 'white', C: 'white', skin: 'white' };
 // own batch (B3: it lights up at night).
 // The paint slot is chosen per part (its own material's slot), so siding
 // still takes paint A, trim B and roof C; per-material tints still apply.
+// Z2: each window of a building's glass gets its own random number (aWin),
+// so night windows light one by one, not a whole storey at once. A window
+// is a cluster of glass pieces (panes split by mullions) closer than CLUSTER.
+const CLUSTER = 0.3;
+const winCache = new WeakMap();
+function withWindowIds(g) {
+  let out = winCache.get(g);
+  if (out) return out;
+  const P = g.attributes.position.array;
+  const nV = P.length / 3;
+  const idx = g.index.array;
+  // weld vertices by position, then union triangles that share a vertex
+  const parent = new Int32Array(nV).map((_, i) => i);
+  const find = (i) => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i]];
+    return i;
+  };
+  const join = (a, b) => {
+    a = find(a);
+    b = find(b);
+    if (a !== b) parent[a] = b;
+  };
+  const weld = new Map();
+  for (let i = 0; i < nV; i++) {
+    const k = `${Math.round(P[i * 3] * 200)},${Math.round(P[i * 3 + 1] * 200)},${Math.round(P[i * 3 + 2] * 200)}`;
+    const j = weld.get(k);
+    if (j == null) weld.set(k, i);
+    else join(i, j);
+  }
+  for (let t = 0; t < idx.length; t += 3) {
+    join(idx[t], idx[t + 1]);
+    join(idx[t], idx[t + 2]);
+  }
+  // bounding boxes of the pieces; pieces closer than CLUSTER are one window
+  const box = new Map();
+  for (let i = 0; i < nV; i++) {
+    const r = find(i);
+    let b = box.get(r);
+    if (!b) box.set(r, (b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity]));
+    for (let a = 0; a < 3; a++) {
+      const v = P[i * 3 + a];
+      if (v < b[a]) b[a] = v;
+      if (v > b[a + 3]) b[a + 3] = v;
+    }
+  }
+  const roots = [...box.keys()];
+  const win = new Map(roots.map((r) => [r, r]));
+  const wf = (r) => {
+    while (win.get(r) !== r) r = win.get(r);
+    return r;
+  };
+  if (roots.length < 1500) {
+    for (let i = 0; i < roots.length; i++) {
+      const a = box.get(roots[i]);
+      for (let j = i + 1; j < roots.length; j++) {
+        const b = box.get(roots[j]);
+        if (a[0] - CLUSTER > b[3] || b[0] - CLUSTER > a[3] || a[1] - CLUSTER > b[4] || b[1] - CLUSTER > a[4] || a[2] - CLUSTER > b[5] || b[2] - CLUSTER > a[5]) continue;
+        const x = wf(roots[i]);
+        const y = wf(roots[j]);
+        if (x !== y) win.set(x, y);
+      }
+    }
+  }
+  const ids = new Float32Array(nV);
+  for (let i = 0; i < nV; i++) {
+    const b = box.get(wf(find(i)));
+    const h = Math.sin(b[0] * 12.9898 + b[1] * 78.233 + b[2] * 37.719) * 43758.5453;
+    ids[i] = h - Math.floor(h);
+  }
+  out = g.clone();
+  out.setAttribute('aWin', new THREE.BufferAttribute(ids, 1));
+  out.userData.gbShared = true;
+  winCache.set(g, out);
+  return out;
+}
+
 const SHARE = { M_Wood: 'M_Base', M_Brick: 'M_Base', M_Cloth: 'M_Base', M_Siding: 'M_Base', M_Trim: 'M_Base', M_Roof: 'M_Base', M_Metal: 'M_CarPaint', M_Glass: 'M_CarPaint' };
 
 export class Batcher {
@@ -46,8 +122,9 @@ export class Batcher {
     if (this.built) throw new Error(`[street] define(${key}) after build`);
     const list = [];
     const litList = [];
-    for (const [mat, geometry] of Object.entries(parts)) {
-      if (!geometry) continue;
+    for (const [mat, g0] of Object.entries(parts)) {
+      if (!g0) continue;
+      const geometry = glass && mat === 'M_Glass' && !flat ? withWindowIds(g0) : g0; // Z2
       const bmat = glass && mat === 'M_Glass' && !flat ? mat : SHARE[mat] ?? mat; // S1b: shared batches (not a building's glass)
       const batch = flat ? `${bmat}|flat` : glass && mat === 'M_Glass' ? 'M_Glass|bldg' : bmat; // B3: |bldg (by its own material, not the shared one)
       list.push({ batch, mat, bmat, geometry });

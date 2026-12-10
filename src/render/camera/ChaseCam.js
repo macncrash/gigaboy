@@ -73,6 +73,8 @@ export class ChaseCam {
     this.side = 0; // look-ahead bias target: -1, 0, +1 (set by the director)
     this.aimSide = 0; // the live throw side (set by the director)
     this.far = 220;
+    this.lift = 0; // Z2: metres to rise (looking nearer) so a vehicle between camera and rider does not hide it (set by the director)
+    this._lift = 0;
     this._resetFeel();
   }
 
@@ -89,6 +91,7 @@ export class ChaseCam {
     this._wasUp = false;
     this._lastHop = 0;
     this._t = 0;
+    this._lift = 0;
   }
 
   resize(w, h) {
@@ -112,10 +115,12 @@ export class ChaseCam {
     const f = this._frame;
     const p = rider ? rider.position : _v.set(0, 0, 0);
     const k = this._knock;
+    // over traffic: rise, and look nearer and lower so the rider stays in frame
+    const lift = this._lift * (1 - k);
     const back = f.back + this._lag + k * KNOCK.back;
-    const height = f.height + k * KNOCK.height;
-    const ahead = lerp(f.ahead, KNOCK.ahead, k);
-    const lookY = lerp(f.lookY, KNOCK.lookY, k);
+    const height = f.height + k * KNOCK.height + lift;
+    const ahead = lerp(f.ahead, KNOCK.ahead, k) - lift * 0.8;
+    const lookY = lerp(f.lookY, KNOCK.lookY, k) - lift * 0.9;
     const bias = this._bias * (1 - k);
     this._tp.set(f.lateral * p.x + f.sideCam * bias, p.y * 0.5 + height, p.z + back);
     this._tl.set(f.lookLateral * p.x + f.sideLook * bias + this._steerLook * (1 - k), p.y * 0.5 + lookY, p.z - ahead);
@@ -174,6 +179,8 @@ export class ChaseCam {
       this._wasUp = up;
       this._lastHop = rider.hopVel;
     }
+    // rise over traffic quickly, settle back slowly
+    this._lift = damp(this._lift, this.lift, this.lift > this._lift ? 5 : 1.6, dt);
     // Spring (semi-implicit Euler, sub-stepped so a hitch cannot explode it).
     for (let i = 0, n = Math.max(1, Math.ceil(dt / (1 / 120))); i < n; i++) {
       const h = dt / n;
