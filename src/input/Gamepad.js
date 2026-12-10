@@ -10,24 +10,28 @@
 //   Options                pause
 //   Create/Share           next music track        L3        mute
 //
-// Buttons are labelled the way the connected pad labels them (padLabels()).
+// Every in-shift action can be remapped (setBindings(); input/buttons.js has
+// the actions and defaults; the Controls page saves them in the profile).
+// Menus always use Cross to choose and Circle to go back. Buttons are
+// labelled the way the connected pad labels them (labels(), buttons.glyph).
 // The pad is polled; nothing here allocates per frame. Rumble is used when
-// the pad and browser support it and is silently skipped otherwise.
+// the pad and browser support it (and the player has it on) and is silently
+// skipped otherwise.
+//
+// Extras for other screens:
+//   capture(fn)      the next button pressed goes to fn(index) instead (press-to-bind)
+//   [data-wheel]     a focused element with this attribute gets 'gb:wheel'
+//                    events ({ dir: up|down|left|right|ok }) instead of moving
+//                    focus: the name-entry letter wheel
+//   window 'gb:device' { used, kind }   the pad was picked up / put down
+import { B, DEFAULT_PAD, PAD_NAME, buttonMap, buttonText, cleanBindings, glyph, stickGlyph } from './buttons.js';
 
-const DEAD = 0.22; // stick deadzone
+const DEAD = 0.22; // default stick deadzone
 const TRIGGER = 0.25; // analog trigger threshold
 const STICK_BTN = 0.7; // stick up/down acting as boost/brake
 const REPEAT_FIRST = 360; // ms before a held direction repeats in menus
 const REPEAT_NEXT = 140;
 
-// Standard-mapping button indices.
-const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 };
-
-const LABELS = {
-  ps: { throw: '✕', boost: 'R2', brake: 'L2', camera: '△', pause: 'OPTIONS', back: '○', music: 'CREATE', name: 'PlayStation controller' },
-  xbox: { throw: 'A', boost: 'RT', brake: 'LT', camera: 'Y', pause: 'MENU', back: 'B', music: 'VIEW', name: 'Xbox controller' },
-  generic: { throw: 'A', boost: 'R2', brake: 'L2', camera: 'Y', pause: 'START', back: 'B', music: 'SELECT', name: 'Controller' },
-};
 
 export function padKind(id = '') {
   if (/054c|dualsense|dualshock|playstation|sony/i.test(id)) return 'ps';
@@ -60,6 +64,10 @@ export class GamepadInput {
     this.brake = false;
     this.used = false; // the pad was the last device the player touched
     this.rumbleOn = true;
+    this.dead = DEAD;
+    this.bindings = { ...DEFAULT_PAD };
+    this._map = buttonMap(this.bindings); // button index -> action id
+    this._capture = null;
     this._index = -1;
     this._prev = new Array(18).fill(false);
     this._dir = null;
@@ -95,8 +103,39 @@ export class GamepadInput {
     this._offs.length = 0;
   }
 
+  /** Text labels for the actions as bound now: { throw: '✕', boost: 'R2', ..., back, choose, name }. */
   labels() {
-    return LABELS[this.kind];
+    const k = this.kind;
+    const out = { name: PAD_NAME[k], back: buttonText(k, B.circle), choose: buttonText(k, B.cross) };
+    for (const a of Object.keys(this.bindings)) out[a] = buttonText(k, this.bindings[a]);
+    return out;
+  }
+
+  /** HTML glyph for an action ('throw', 'boost' ... or 'choose' / 'back'). */
+  glyph(action) {
+    const i = action === 'choose' ? B.cross : action === 'back' ? B.circle : this.bindings[action];
+    return glyph(this.kind, i ?? B.cross);
+  }
+
+  /** Apply the player's settings: { pad: {action: button}, rumble, deadzone }. */
+  configure({ pad, rumble, deadzone } = {}) {
+    if (pad) this.setBindings(pad);
+    if (rumble != null) this.rumbleOn = !!rumble;
+    if (Number.isFinite(deadzone)) this.dead = Math.max(0.05, Math.min(0.5, deadzone));
+  }
+
+  setBindings(b) {
+    this.bindings = cleanBindings(b);
+    this._map = buttonMap(this.bindings);
+  }
+
+  /** Press-to-bind: the next fresh button press (not the D-pad) goes to fn(index). */
+  capture(fn) {
+    this._capture = fn;
+  }
+
+  cancelCapture() {
+    this._capture = null;
   }
 
   // --- connection ------------------------------------------------------------
@@ -108,8 +147,7 @@ export class GamepadInput {
     this.id = gp.id || '';
     this.kind = padKind(this.id);
     this._prev.fill(true); // swallow whatever is held as it connects
-    const L = this.labels();
-    this._notice(`${L.name} connected`, `${L.throw} throw · ${L.boost} boost · ${L.brake} brake · ${L.camera} camera · ${L.pause} pause`);
+    this._notice(`${PAD_NAME[this.kind]} connected`, this._layoutLine());
     window.dispatchEvent(new CustomEvent('gb:pad', { detail: { connected: true, kind: this.kind, id: this.id } }));
   }
 
@@ -151,10 +189,11 @@ export class GamepadInput {
       return !!b && (b.pressed || b.value > 0.5);
     };
     const val = (i) => gp.buttons[i]?.value ?? 0;
+    const dead = this.dead;
     let x = gp.axes[0] ?? 0;
     let y = gp.axes[1] ?? 0;
-    x = Math.abs(x) < DEAD ? 0 : (x - Math.sign(x) * DEAD) / (1 - DEAD);
-    y = Math.abs(y) < DEAD ? 0 : y;
+    x = Math.abs(x) < dead ? 0 : (x - Math.sign(x) * dead) / (1 - dead);
+    y = Math.abs(y) < dead ? 0 : y;
     const left = btn(B.left);
     const right = btn(B.right);
     const up = btn(B.up);
@@ -171,17 +210,42 @@ export class GamepadInput {
     }
     if (any) this._setUsed(true);
 
+    // Press-to-bind (the Controls page): the first fresh press is the answer.
+    if (this._capture) {
+      const i = edge.find((b) => b < 12 || b > 15);
+      this.steer = 0;
+      this.boost = this.brake = false;
+      if (i != null) {
+        const fn = this._capture;
+        this._capture = null;
+        fn(i);
+      }
+      return;
+    }
+
     const menu = this._menuRoot();
+    const map = this._map;
     if (this.active() && !menu) {
       this.steer = steer;
-      this.boost = val(B.r2) > TRIGGER || y < -STICK_BTN;
-      this.brake = val(B.l2) > TRIGGER || btn(B.circle) || y > STICK_BTN;
+      let boost = y < -STICK_BTN;
+      let brake = y > STICK_BTN;
+      for (let i = 0; i < 18; i++) {
+        const a = map[i];
+        if (a !== 'boost' && a !== 'brake') continue;
+        if (btn(i) || val(i) > TRIGGER) {
+          if (a === 'boost') boost = true;
+          else brake = true;
+        }
+      }
+      this.boost = boost;
+      this.brake = brake;
       for (const i of edge) {
-        if (i === B.cross || i === B.r1 || i === B.square) this.onThrow();
-        else if (i === B.triangle) this._key('c');
-        else if (i === B.options) this._key('p', { ctrlKey: true });
-        else if (i === B.share) this._key('Tab');
-        else if (i === B.l3) this._key('m');
+        const a = map[i];
+        if (a === 'throw') this.onThrow();
+        else if (a === 'camera') this._key('c');
+        else if (a === 'pause') this._key('p', { ctrlKey: true });
+        else if (a === 'music') this._key('Tab');
+        else if (a === 'mute') this._key('m');
       }
       this._dir = null;
       this._lastRoot = null;
@@ -206,12 +270,14 @@ export class GamepadInput {
       this._dirAt = t + REPEAT_NEXT;
       this._move(dir, menu);
     }
+    const typing = isText(document.activeElement); // hotkeys never fire into a text field
     for (const i of edge) {
       if (i === B.cross) this._choose(menu);
       else if (i === B.circle) this._back(menu);
-      else if (i === B.options && menu?.matches?.('.pause-overlay')) this._key('p', { ctrlKey: true });
-      else if (i === B.share) this._key('Tab');
-      else if (i === B.l3) this._key('m');
+      else if (typing) continue;
+      else if (map[i] === 'pause' && menu?.matches?.('.pause-overlay')) this._key('p', { ctrlKey: true });
+      else if (map[i] === 'music') this._key('Tab');
+      else if (map[i] === 'mute') this._key('m');
     }
   }
 
@@ -258,6 +324,11 @@ export class GamepadInput {
       this._focus(root.querySelector('[data-pad-default]') && items.includes(root.querySelector('[data-pad-default]')) ? root.querySelector('[data-pad-default]') : items[0]);
       return;
     }
+    // The name-entry letter wheel takes all four directions itself.
+    if (cur.matches('[data-wheel]')) {
+      cur.dispatchEvent(new CustomEvent('gb:wheel', { detail: { dir }, bubbles: true }));
+      return;
+    }
     // Sliders and pickers take left/right themselves.
     if ((dir === 'left' || dir === 'right') && cur.tagName === 'INPUT' && cur.type === 'range') {
       dir === 'right' ? cur.stepUp() : cur.stepDown();
@@ -269,6 +340,21 @@ export class GamepadInput {
       const n = cur.options.length;
       cur.selectedIndex = Math.max(0, Math.min(n - 1, cur.selectedIndex + (dir === 'right' ? 1 : -1)));
       cur.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    // Long lists (Controls, standings, name entry): up / down walk the items
+    // in reading order; a row of segmented buttons counts as one stop.
+    if ((dir === 'up' || dir === 'down') && root.matches('[data-pad-linear]')) {
+      const group = (el) => el.closest('.gz-seg') || el;
+      const mine = group(cur);
+      const step = dir === 'down' ? 1 : -1;
+      for (let i = items.indexOf(cur) + step; i >= 0 && i < items.length; i += step) {
+        const g = group(items[i]);
+        if (g === mine) continue;
+        const pick = g === items[i] ? items[i] : g.querySelector('[aria-pressed="true"]') || items[i];
+        this._focus(items.includes(pick) ? pick : items[i]);
+        return;
+      }
       return;
     }
     const a = cur.getBoundingClientRect();
@@ -304,6 +390,10 @@ export class GamepadInput {
     const items = this._items(root);
     const cur = this._current(items);
     if (!cur) return this._focus(items[0]);
+    if (cur.matches('[data-wheel]')) {
+      cur.dispatchEvent(new CustomEvent('gb:wheel', { detail: { dir: 'ok' }, bubbles: true }));
+      return;
+    }
     if (cur.tagName === 'INPUT' && (cur.type === 'checkbox' || cur.type === 'radio')) cur.click();
     else if (cur.tagName === 'INPUT' || cur.tagName === 'TEXTAREA' || cur.tagName === 'SELECT') return;
     else cur.click();
@@ -324,7 +414,10 @@ export class GamepadInput {
       el.click();
       requestAnimationFrame(() => {
         const next = this._menuRoot();
-        if (next) this._focus(next.querySelector('[data-pad-default]') || this._items(next)[0]);
+        if (!next) return;
+        const list = this._items(next);
+        // the screen put the highlight somewhere (e.g. back on the item you came from): keep it
+        if (!this._current(list)) this._focus(next.querySelector('[data-pad-default]') || list[0]);
       });
     }
   }
@@ -333,8 +426,8 @@ export class GamepadInput {
     if (this.used === on) return;
     this.used = on;
     document.documentElement.classList.toggle('pad-nav', on);
+    window.dispatchEvent(new CustomEvent('gb:device', { detail: { used: on, kind: this.kind } }));
     if (on) {
-      ensureStyle();
       const root = this._menuRoot();
       if (root && !this._current(this._items(root))) this._focus(root.querySelector('[data-pad-default]') || this._items(root)[0]);
     }
@@ -367,14 +460,10 @@ export class GamepadInput {
   bind(bus) {
     if (!bus?.on) return;
     // Remind the player of the layout as each shift starts.
-    bus.on('shift:start', () => {
-      if (!this.used) return;
-      const L = this.labels();
-      this._notice(`${L.throw} throw · ${L.boost} boost · ${L.brake} brake`, `stick or D-pad steer · ${L.camera} camera · ${L.pause} pause`);
-    });
+    // (the HUD's intro card shows the pad layout at shift start)
     bus.on('hazard:hit', (e) => {
-      if (e?.kind === 'bump') this.rumble(0.25, 0.5, 90);
-      else if (e?.kind === 'train' || e?.fatal) this.rumble(1, 1, 600);
+      if (e?.outcome === 'bump' || e?.kind === 'bump') this.rumble(0.25, 0.5, 90);
+      else if (e?.kind === 'train' || e?.outcome === 'fatal') this.rumble(1, 1, 600);
       else this.rumble(0.8, 0.6, 260);
     });
     bus.on('rider:knockdown', () => this.rumble(1, 0.8, 420));
@@ -388,10 +477,15 @@ export class GamepadInput {
     bus.on('order:missed', () => this.rumble(0.2, 0, 80));
   }
 
-  // --- a small self-contained notice ---------------------------------------------
+  // --- connect / disconnect notice (a Gazette paper tag; styles in hud.css) -------
 
-  _notice(title, sub) {
-    ensureStyle();
+  _layoutLine() {
+    const g = (a) => this.glyph(a);
+    return `<span>${stickGlyph()} steer</span><span>${g('throw')} throw</span><span>${g('boost')} boost</span><span>${g('brake')} brake</span><span>${g('camera')} camera</span><span>${g('pause')} pause</span>`;
+  }
+
+  _notice(title, subHtml) {
+    if (typeof document === 'undefined') return;
     let el = document.querySelector('.pad-notice');
     if (!el) {
       el = document.createElement('div');
@@ -399,31 +493,18 @@ export class GamepadInput {
       el.setAttribute('role', 'status');
       (document.getElementById('app') || document.body).appendChild(el);
     }
-    el.textContent = '';
-    const a = document.createElement('strong');
-    a.textContent = title;
-    const b = document.createElement('span');
-    b.textContent = sub;
-    el.append(a, b);
+    el.innerHTML = `<strong></strong><span class="pn-keys">${subHtml.startsWith('<') ? subHtml : ''}</span>`;
+    el.querySelector('strong').textContent = title;
+    if (!subHtml.startsWith('<')) el.querySelector('.pn-keys').textContent = subHtml;
     el.classList.add('show');
     clearTimeout(this._noticeTimer);
     this._noticeTimer = setTimeout(() => el.classList.remove('show'), 5200);
   }
 }
 
-let styled = false;
-function ensureStyle() {
-  if (styled || typeof document === 'undefined') return;
-  styled = true;
-  const s = document.createElement('style');
-  s.textContent = `
-.pad-nav :focus { outline: 3px solid #ffd23f; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(0,0,0,.55); }
-.pad-notice { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translate(-50%, 16px); z-index: 60;
-  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 18px; border-radius: 12px; pointer-events: none;
-  background: rgba(12,16,28,.92); color: #fff; font: 600 14px/1.3 system-ui, sans-serif; border: 1px solid rgba(255,255,255,.18);
-  opacity: 0; transition: opacity .25s, transform .25s; text-align: center; max-width: 92vw; }
-.pad-notice span { font-weight: 500; font-size: 12.5px; opacity: .85; }
-.pad-notice.show { opacity: 1; transform: translate(-50%, 0); }
-`;
-  document.head.appendChild(s);
+function isText(el) {
+  if (!el) return false;
+  const t = el.tagName;
+  if (t === 'TEXTAREA' || el.isContentEditable) return true;
+  return t === 'INPUT' && !/^(button|checkbox|radio|range|submit|reset)$/i.test(el.type || '');
 }

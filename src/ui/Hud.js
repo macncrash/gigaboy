@@ -11,10 +11,15 @@
 //                road, the vanishing point or the pause / CAM buttons)
 //   pops         one cash pop per delivery at the porch; pops that would
 //                overlap are stacked, at most three at a time
-//   intro        the controls, once per shift, fitted to keyboard or touch
+//   intro        the controls, once per shift, for the device in hand
+//                (keyboard keys, the pad's own buttons, or the touch buttons;
+//                input/device.js) — docked bottom-left on wide screens so the
+//                rider, the arc and the first porch stay in view
 // `update(state)` takes Session.hudState(); ui/bindings feeds the events.
 import * as THREE from 'three';
 import { icon } from './gazette/icons.js';
+import { device } from '../input/device.js';
+import { hint } from '../input/hints.js';
 
 const TOAST_MAX = 2;
 const POP_MAX = 3;
@@ -93,6 +98,13 @@ export class Hud {
     this._raf = 0;
     this._introTimer = 0;
     this._starsHtml = '';
+    this._introLevel = null;
+    // Hints follow the device in hand: redraw what shows buttons when it changes.
+    this._offDevice = device.onChange(() => {
+      this._last.sideKey = null;
+      this._renderSide(this._aim);
+      if (this._introLevel && this.$.intro.classList.contains('show') && !this.$.intro.classList.contains('out')) this._fillIntro(this._introLevel, false);
+    });
   }
 
   mount() {
@@ -228,8 +240,12 @@ export class Hud {
     // The key that switches to the other side (mirrored levels flip it).
     const sw = left !== !!a.invert ? icon('right', 'hs-key') : icon('left', 'hs-key');
     const off = a.nextSide && a.nextSide !== a.side; // the next order is on the other side
-    const hint = off ? `order is ${other} · hold ${sw}` : `hold ${sw} for ${other}`;
-    el.innerHTML = left ? `<b>${icon('left')}LEFT</b><small>${hint}</small>` : `<small>${hint}</small><b>RIGHT${icon('right')}</b>`;
+    // The control that switches (mirrored levels flip it), as the device in hand shows it.
+    const swDir = left !== !!a.invert ? 'right' : 'left';
+    const verb = device.isPad ? 'stick' : 'hold';
+    const sw2 = `${verb} ${hint('steer', swDir) || sw}`;
+    const hint2 = off ? `order is ${other} · ${sw2}` : `${sw2} for ${other}`;
+    el.innerHTML = left ? `<b>${icon('left')}LEFT</b><small>${hint2}</small>` : `<small>${hint2}</small><b>RIGHT${icon('right')}</b>`;
     el.className = `hud-side show ${left ? 'l' : 'r'}${off ? ' off' : ''}${this._sideNear ? ' near' : ''}`;
   }
 
@@ -394,10 +410,17 @@ export class Hud {
     else this.pop(text, 'good', x, y);
   }
 
-  /** The controls, once per shift: keyboard or touch (CSS picks via .is-touch). */
+  /** The controls, once per shift, for the device in hand. */
   intro(level) {
-    const el = this.$.intro;
     if (!level) return;
+    this._introLevel = level;
+    this._fillIntro(level, true);
+    clearTimeout(this._introTimer);
+    this._introTimer = setTimeout(() => this.hideIntro(), INTRO_LIFE);
+  }
+
+  _fillIntro(level, animate) {
+    const el = this.$.intro;
     const t = level.timeLimit;
     const time = t ? ` in ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : '';
     const two = level.deliverSide == null;
@@ -406,28 +429,22 @@ export class Hud {
     const sideTip = two
       ? 'Orders on <b>both sides</b>: steer to pick a side; riding straight throws toward the next order.'
       : 'Ride to the <b class="hi-ring">orange ring</b> and throw — mailbox = bonus.';
+    const s = device.scheme;
+    const keys =
+      s === 'touch'
+        ? `<span>${hint('steer', 'left')}${hint('steer', 'right')} steer</span><span>${hint('boost')}${hint('brake')} hold</span><span>${hint('throw')} toss</span>`
+        : `<span>${hint('steer')} steer</span><span>${hint('boost')} boost</span><span>${hint('brake')} brake</span><span>${hint('throw')} throw</span>`;
+    const more = s === 'touch' ? '' : `<p class="hi-more"><span>${hint('camera')} camera</span><span>${hint('music')} music</span><span>${hint('pause')} pause</span></p>`;
     el.innerHTML = `
       <p class="hi-kicker">Today's route</p>
       <h3>${esc(shortName(level.name))}</h3>
       <p class="hi-goal">${goal}</p>
-      <div class="hi-keys">
-        <span><kbd>A</kbd><kbd>D</kbd> steer</span>
-        <span><kbd>${icon('up')}</kbd> boost</span>
-        <span><kbd>${icon('down')}</kbd> brake</span>
-        <span><kbd class="wide">SPACE</kbd> throw</span>
-      </div>
-      <div class="hi-touch">
-        <span><kbd>${icon('left')}</kbd><kbd>${icon('right')}</kbd> steer</span>
-        <span><kbd>BOOST</kbd><kbd>BRAKE</kbd> hold</span>
-        <span><kbd>THROW</kbd> toss</span>
-      </div>
+      <div class="hi-keys hi-${s}">${keys}</div>
       <p class="hi-tip">${arc}<br>${sideTip}${level.invertSteer ? `<br><b class="hi-warn">${icon('mirror')} Controls are MIRRORED</b>` : ''}</p>
-      <p class="hi-more">C camera · Tab music · Esc pause</p>`;
-    el.classList.remove('out');
+      ${more}`;
+    if (animate) el.classList.remove('out');
     el.classList.add('show');
     el.classList.toggle('two', two); // two-sided: sit above the throw-side chip on touch
-    clearTimeout(this._introTimer);
-    this._introTimer = setTimeout(() => this.hideIntro(), INTRO_LIFE);
   }
 
   hideIntro(immediate = false) {
