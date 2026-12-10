@@ -1,0 +1,14 @@
+{
+  "name": "prop_picnic_table",
+  "kind": "static",
+  "size": [
+    1.8,
+    0.8,
+    1.62
+  ],
+  "tris": {
+    "lod0": 560
+  },
+  "maxKb": 11,
+  "placeholder_color": "#B8875A"
+}

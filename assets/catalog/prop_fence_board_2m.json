@@ -1,0 +1,14 @@
+{
+  "name": "prop_fence_board_2m",
+  "kind": "static",
+  "size": [
+    2.07,
+    1.9,
+    0.14
+  ],
+  "tris": {
+    "lod0": 390
+  },
+  "maxKb": 10,
+  "placeholder_color": "#B8875A"
+}

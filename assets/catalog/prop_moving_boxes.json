@@ -1,0 +1,17 @@
+{
+  "name": "prop_moving_boxes",
+  "kind": "static",
+  "size": [
+    1.52,
+    1.13,
+    0.95
+  ],
+  "tris": {
+    "lod0": 430
+  },
+  "maxKb": 12,
+  "placeholder_color": "#BFA77A",
+  "paint": {
+    "A": "cloth.red"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "prop_fence_iron_2m",
+  "kind": "static",
+  "size": [
+    2.04,
+    1.52,
+    0.46
+  ],
+  "tris": {
+    "lod0": 530
+  },
+  "maxKb": 14,
+  "placeholder_color": "#2B2233"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "prop_lawn_chair",
+  "kind": "static",
+  "size": [
+    0.83,
+    1.03,
+    0.9
+  ],
+  "tris": {
+    "lod0": 350
+  },
+  "maxKb": 10,
+  "placeholder_color": "#F4EFE6",
+  "paint": {
+    "A": "trim.white"
+  }
+}

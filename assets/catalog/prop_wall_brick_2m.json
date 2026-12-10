@@ -1,0 +1,14 @@
+{
+  "name": "prop_wall_brick_2m",
+  "kind": "static",
+  "size": [
+    2.04,
+    1.08,
+    0.52
+  ],
+  "tris": {
+    "lod0": 290
+  },
+  "maxKb": 10,
+  "placeholder_color": "#A65A45"
+}

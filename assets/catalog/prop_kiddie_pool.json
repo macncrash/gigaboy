@@ -1,0 +1,17 @@
+{
+  "name": "prop_kiddie_pool",
+  "kind": "static",
+  "size": [
+    2.02,
+    0.36,
+    1.53
+  ],
+  "tris": {
+    "lod0": 540
+  },
+  "maxKb": 14,
+  "placeholder_color": "#2F6FB0",
+  "paint": {
+    "A": "paint.van_stripe"
+  }
+}

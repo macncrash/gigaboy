@@ -1,0 +1,14 @@
+{
+  "name": "prop_leaf_pile",
+  "kind": "static",
+  "size": [
+    2.33,
+    0.53,
+    1.91
+  ],
+  "tris": {
+    "lod0": 270
+  },
+  "maxKb": 10,
+  "placeholder_color": "#D98C3A"
+}

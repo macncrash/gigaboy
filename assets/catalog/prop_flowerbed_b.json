@@ -1,0 +1,14 @@
+{
+  "name": "prop_flowerbed_b",
+  "kind": "static",
+  "size": [
+    1.66,
+    1.91,
+    0.6
+  ],
+  "tris": {
+    "lod0": 1030
+  },
+  "maxKb": 17,
+  "placeholder_color": "#F4CE4A"
+}

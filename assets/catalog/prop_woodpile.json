@@ -1,0 +1,17 @@
+{
+  "name": "prop_woodpile",
+  "kind": "static",
+  "size": [
+    1.75,
+    1.16,
+    1.32
+  ],
+  "tris": {
+    "lod0": 690
+  },
+  "maxKb": 20,
+  "placeholder_color": "#6B4A35",
+  "variants": [
+    "var_tarp"
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "prop_bike_kid",
+  "kind": "static",
+  "size": [
+    0.63,
+    0.78,
+    1.2
+  ],
+  "tris": {
+    "lod0": 1100
+  },
+  "maxKb": 26,
+  "placeholder_color": "#3E8C8A",
+  "variants": [
+    "var_training_wheels"
+  ],
+  "paint": {
+    "A": "cloth.teal"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "prop_flag_pole",
+  "kind": "static",
+  "size": [
+    2.13,
+    5.71,
+    1
+  ],
+  "tris": {
+    "lod0": 1010
+  },
+  "maxKb": 17,
+  "placeholder_color": "#F4EFE6",
+  "nodes": [
+    "flag"
+  ]
+}

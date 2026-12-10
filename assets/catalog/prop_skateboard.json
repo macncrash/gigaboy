@@ -1,0 +1,17 @@
+{
+  "name": "prop_skateboard",
+  "kind": "static",
+  "size": [
+    0.22,
+    0.17,
+    0.8
+  ],
+  "tris": {
+    "lod0": 320
+  },
+  "maxKb": 10,
+  "placeholder_color": "#F07A2A",
+  "paint": {
+    "A": "hazard.orange"
+  }
+}

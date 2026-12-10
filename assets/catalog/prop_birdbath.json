@@ -1,0 +1,14 @@
+{
+  "name": "prop_birdbath",
+  "kind": "static",
+  "size": [
+    0.66,
+    0.91,
+    0.66
+  ],
+  "tris": {
+    "lod0": 380
+  },
+  "maxKb": 10,
+  "placeholder_color": "#C9C2B4"
+}
