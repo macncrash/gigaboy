@@ -443,3 +443,26 @@ Scripts: `node scripts/shot.mjs`, `node scripts/smoke.mjs` (see CONTRIBUTING).
 - **Lots** (F1): `lot.raiseFlag()` → mailbox slot world position; `lot.pending`
   counts orders in the air; the plan owns rail corridors (`plan.rails()`),
   cross streets and per-side parcels; `features.customersOnly`.
+
+## Added in wave 2, step 2 — input, profile, scores (package G)
+
+- **Device**: `src/input/device.js` tracks the device last used and sets
+  `dev-pad | dev-touch | dev-kbd` and `pad-ps | pad-xbox | pad-generic` on
+  `<html>`; window events `gb:device` and `gb:pad`. Any on-screen hint goes
+  through `src/input/hints.js` (`hint()`, `hintText()`, `menuHint()`) — never
+  print a key name directly.
+- **Pad**: `input.pad.configure({ pad, rumble, deadzone })`,
+  `pad.capture(fn)` (press-to-bind), `pad.glyph(action)`. Menu markup hooks:
+  `[data-pad-default]`, `[data-pad-back]`, `[data-pad-skip]`,
+  `[data-pad-linear]` (walk a list in reading order), `[data-wheel]` /
+  `gb:wheel` (letter wheel). `#app` carries `cam-iso` / `cam-chase`.
+- **Flow**: `flow.toControls()`, `flow.toName()`, `flow.online`, `flow.device`
+  in addition to B5's `toRoute`, `toSettings`, `focusMove`, `back`, `activate`.
+- **Profile v2** (`src/data/profile.js`): `id` (permanent UUID), `name` (≤ 12,
+  A–Z 0–9 space - . !), `named`, `created`, `controls`, `run`, plus B5's `gz`.
+  Local scores live in `localStorage['gigaboy.scores']` (per street and
+  campaign top 10); the online token in `gigaboy.online`, never in the profile.
+- **Online scores**: `features.onlineScores` (default **false**) and
+  `src/online/config.js` (`ONLINE.baseUrl`, `ONLINE.game`, both empty). With
+  either missing the game makes no network request. Tests use only
+  `scripts/harness/mock-score-server.mjs` on 127.0.0.1.
