@@ -6,7 +6,8 @@
 //         porch, mailbox, window,       world Vector3s (porch/mailbox null when not deliverable)
 //         porchMesh (null: Throws draws the porch rings), used, missed, light,
 //         model, span, slotZ,           added: building name, 1 | 2 slots, slot centre z
-//         porchHalf, porchCenter }      added: porch deck half-extents {x, z} in world axes, deck centre
+//         porchHalf, porchCenter,       added: porch deck half-extents {x, z} in world axes, deck centre
+//         driveway, parcel }            added: driveway rectangle (plan unit.drive, world space) or null; the plan parcel
 // `group` is an empty Group on the slot's lot line, facing the road; the
 // building itself is batched.
 import * as THREE from 'three';
@@ -48,6 +49,7 @@ export class Lots {
     this.session = 0;
     this._id = 0;
     this.placeholders = false;
+    this.seedOverride = null; // harness: plan another street for the same level
   }
 
   /** level: { deliverSide, preset emit } — builds the plan for the shift. */
@@ -62,7 +64,7 @@ export class Lots {
     this.scenery.begin(emit, { twoSided: this.deliverSide == null });
     this.scenery.pz = 0;
     this.plan = new Plan({
-      seed: seedFor(level),
+      seed: this.seedOverride ?? seedFor(level),
       models,
       info: (n) => this.scenery.models.get(n),
       deliverSide: this.deliverSide,
@@ -77,7 +79,9 @@ export class Lots {
     this.nextZ = z - SEGMENT;
     if (this.placeholders) return this._placeholderRow(z, i);
     const row = { index: i, z, cullZ: z, items: [], lods: [], small: [], lots: [], groups: [] };
+    const planRow = this.plan.row(i);
     for (const d of this.scenery.realize(this.plan, i, row, this.session)) {
+      const { parcel, unit } = this._unitOf(planRow, d);
       const group = new THREE.Group();
       group.matrixAutoUpdate = true;
       group.position.setFromMatrixPosition(d.frame);
@@ -101,6 +105,9 @@ export class Lots {
         model: d.model ?? null,
         span: d.span ?? 1,
         slotZ: d.z,
+        // The entrance's driveway in world space ({ x: kerb x, z, z0, z1, x0, x1, clear }), or null.
+        driveway: unit?.drive ? { x: unit.drive.x0, ...unit.drive } : null,
+        parcel: parcel ?? null, // the plan's parcel (plain data: district, setback, scheme, ...)
       };
       // Mailbox bullseye: raise the (batched) flag; returns the slot's world position.
       if (d.raiseFlag) lot.raiseFlag = d.raiseFlag;
@@ -109,6 +116,21 @@ export class Lots {
       this.lots.push(lot);
     }
     this.rows.push(row);
+  }
+
+  // The plan's parcel and unit behind a lot descriptor from Scenery (matched
+  // on side, model and the target's z: a parcel is realised with its row).
+  _unitOf(planRow, d) {
+    let best = null;
+    let bestD = 0.75;
+    for (const p of planRow.parcels[d.side] ?? []) {
+      if (p.kind !== 'building' || (d.model && p.model !== d.model)) continue;
+      for (const u of p.units) {
+        const dz = Math.abs(u.porchZ - d.z);
+        if (dz < bestD) [best, bestD] = [{ parcel: p, unit: u }, dz];
+      }
+    }
+    return best ?? {};
   }
 
   // Stream rows in ahead of `pz`.
