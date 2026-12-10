@@ -1,0 +1,14 @@
+{
+  "name": "prop_bike_rack",
+  "kind": "static",
+  "size": [
+    1.49,
+    1.01,
+    1.73
+  ],
+  "tris": {
+    "lod0": 600
+  },
+  "maxKb": 14,
+  "placeholder_color": "#B9BEC6"
+}

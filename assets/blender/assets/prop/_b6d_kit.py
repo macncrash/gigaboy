@@ -53,6 +53,19 @@ def slab(name, pts, depth, y, mc, bevel=0.0, sharp=40):
     return mesh.finalize(o, bevel=bevel, sharp_deg=sharp)
 
 
+def decal(name, polys, y, mc, facing=-1):
+    """Flat one-sided polygons [(x, z), ...] on the plane y, facing -Y
+    (facing=+1: +Y). For stripes and markings that sit on a face."""
+    bm = bmesh.new()
+    for pts in polys:
+        f = bm.faces.new([bm.verts.new((u, y, v)) for u, v in pts])
+        f.normal_update()
+        if f.normal.y * facing < 0:
+            f.normal_flip()
+    o = mesh._new_object(name, bm, mc[0], mc[1])
+    return mesh.finalize(o, bevel=0, sharp_deg=10, weighted=False)
+
+
 def plate_sign(name, pts_rim, pts_face, y, face, rim, depth=0.03, both=True):
     """Sign plate: a rim slab and a face slab 4 mm proud of it on the -Y side
     (and the +Y side when `both`, else the back stays the rim colour)."""
@@ -137,8 +150,8 @@ BOLT = ('M_Base', 'metal.chrome')
 def sign_post(name, h, P, y=0.0, x=0.0, w=0.055):
     """Galvanised square sign post with a ground sleeve and a cap."""
     P.append(bx(f'{name}_post', (w, w, h), (x, y, h / 2), POST, bevel=0.008))
-    P.append(bx(f'{name}_sleeve', (w + 0.03, w + 0.03, 0.22), (x, y, 0.11), ('M_Base', 'metal.steel'), bevel=0.008))
-    P.append(bx(f'{name}_cap', (w + 0.012, w + 0.012, 0.02), (x, y, h + 0.01), POST, bevel=0.004))
+    P.append(bx(f'{name}_sleeve', (w + 0.03, w + 0.03, 0.22), (x, y, 0.11), ('M_Base', 'metal.steel'), bevel=0))
+    P.append(bx(f'{name}_cap', (w + 0.012, w + 0.012, 0.02), (x, y, h + 0.01), POST, bevel=0))
 
 
 def bolts(name, pts, y, P, r=0.014):

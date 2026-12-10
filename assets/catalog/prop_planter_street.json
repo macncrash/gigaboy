@@ -1,0 +1,14 @@
+{
+  "name": "prop_planter_street",
+  "kind": "static",
+  "size": [
+    1.22,
+    1.19,
+    1.23
+  ],
+  "tris": {
+    "lod0": 500
+  },
+  "maxKb": 12,
+  "placeholder_color": "#B8B0A2"
+}

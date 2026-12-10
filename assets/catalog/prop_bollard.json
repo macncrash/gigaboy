@@ -1,0 +1,14 @@
+{
+  "name": "prop_bollard",
+  "kind": "static",
+  "size": [
+    0.3,
+    1.02,
+    0.3
+  ],
+  "tris": {
+    "lod0": 250
+  },
+  "maxKb": 6,
+  "placeholder_color": "#F2C230"
+}
