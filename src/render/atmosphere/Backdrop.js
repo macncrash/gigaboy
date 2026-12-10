@@ -1,134 +1,227 @@
-// The world beyond the houses, so the street does not end in haze.
+// The world beyond the houses, so the street does not end in haze — and a
+// different one for every mood (atmosphere/skylines.js).
 //
-//   ring    a cyclorama that travels with the camera (so it never gets closer —
-//           it reads as kilometres away): a far blue ridge, nearer wooded hills
-//           with tree-line silhouettes, and a small town straddling the end of
-//           the street (water tower, church spire, rooftops, a few blocks and
-//           a radio mast) whose windows light up at night. Radii 176-205 m keep
-//           it inside the chase camera's 220 m far plane; it also hides the
-//           edge of the ground and the street's stream-in.
-//   strips  tree-lines behind the back yards on both sides (|x| 60-120 m),
-//           world-fixed in Z and repeated every PERIOD metres, so they slide past
-//           with true parallax against the ring.
+//   skyline  every feature built at its true place in a virtual landscape
+//            (mountains kilometres away, a city, a mill town, landmarks beside
+//            the road that repeat along it). The vertex shader slides each
+//            vertex along its own view ray into a shell 150-205 m out, inside
+//            the chase camera's 220 m far plane: the picture is that of the
+//            true landscape, so things far off barely move, a city grows as
+//            you ride toward it and a water tower by the road comes nearer and
+//            slides past. Built once per mood (only the current one is kept).
+//   strips   tree-lines behind the back yards on both sides (|x| 60-120 m),
+//            world-fixed in Z and repeated every PERIOD metres, so they slide
+//            past with true parallax.
 //
-// All flat, low-poly cut-outs, built procedurally once, two draw calls, one
-// small shader: palette colour x preset light, darkened toward the sun,
-// melted into the exact fog colour by depth and toward the ground, lamps on
-// at night. Perspective (chase) cameras only — an orthographic iso view never
-// looks at the horizon.
+// Two draw calls, one small shader: palette colour x preset light, lit by
+// the sun on its faces, hazed by true distance into the exact fog colour,
+// windows on at night, beacons blinking. Perspective (chase) cameras only — an
+// orthographic iso view never looks at the horizon.
 import * as THREE from 'three';
 import { Rng } from '../../core/Rng.js';
 import { paletteColor } from '../MaterialLibrary.js';
+import { Builder as SkyBuilder, SKYLINES, SKYLINE_FOR } from './skylines.js';
 
 const PERIOD = 180; // strip repeat length along Z (m)
 const AHEAD = 250; // strips cover at least this far ahead of the camera
 const BEHIND = 60;
+const WRAP_BEHIND = 320; // a repeating landmark wraps to far ahead this far behind the camera
 
 const VERT = /* glsl */ `
-attribute float aHaze;
+attribute vec3 aAnchor;
+attribute vec2 aAnim;
 attribute float aGlow;
+attribute float aPeriod;
+uniform float uTime, uWrapBehind;
+uniform vec3 uCamL; // the camera in the skyline's model space
+varying vec3 vColor;
+varying vec3 vN;
+varying vec3 vView;
+varying vec3 vLocal;
+varying float vDist;
+varying float vWrap;
+varying float vGlow;
+varying float vY;
+varying float vSeed;
+void main() {
+  vec3 local = position;
+  vec3 nrm = normal;
+  if ( aAnim.x > 0.5 && aAnim.x < 1.5 ) {
+    float a = uTime * aAnim.y;
+    mat2 R = mat2( cos( a ), sin( a ), -sin( a ), cos( a ) );
+    local.xy = R * local.xy;
+    nrm.xy = R * nrm.xy;
+  } else if ( aAnim.x > 1.5 ) {
+    local.y += sin( uTime * 0.45 + aAnchor.x * 0.013 + aAnchor.z * 0.007 ) * aAnim.y;
+  }
+  vec3 anc = aAnchor;
+  vWrap = 0.0;
+  vec3 camL = uCamL;
+  if ( aPeriod > 0.0 ) {
+    float d = camL.z - anc.z;
+    float dw = mod( d + uWrapBehind, aPeriod ) - uWrapBehind;
+    anc.z = camL.z - dw;
+    // fade in from the haze as it wraps round to far ahead
+    vWrap = smoothstep( aPeriod - uWrapBehind - 900.0, aPeriod - uWrapBehind - 150.0, dw );
+  } else if ( aPeriod < 0.0 ) {
+    anc.xz += camL.xz;
+  }
+  vec3 w = ( modelMatrix * vec4( anc + local, 1.0 ) ).xyz;
+  vec3 rel = w - cameraPosition;
+  float d3 = length( rel );
+  vDist = d3;
+  vView = rel / max( d3, 1e-3 );
+  vY = w.y;
+  vLocal = position;
+  vSeed = fract( sin( dot( aAnchor.xz, vec2( 12.9898, 78.233 ) ) ) * 43758.5453 );
+  // slide along the view ray into the 150-205 m shell (monotonic: the true
+  // landscape's order and picture are kept)
+  float R = d3 < 150.0 ? d3 : 150.0 + 55.0 * ( 1.0 - exp( -( d3 - 150.0 ) / 420.0 ) );
+  rel *= R / max( d3, 1e-3 );
+  vColor = color;
+  vN = normalize( mat3( modelMatrix ) * nrm );
+  vGlow = aGlow;
+  gl_Position = projectionMatrix * viewMatrix * vec4( cameraPosition + rel, 1.0 );
+}`;
+
+const FRAG = /* glsl */ `
+uniform vec3 uTint, uSunDir, uFogOut, uFogSunOut, uLampOut, uBeaconOut, uFlash;
+uniform float uFogGlow, uEmit, uTime, uSat, uLow, uHazeStart, uHazeL, uHazeMax;
+varying vec3 vColor;
+varying vec3 vN;
+varying vec3 vView;
+varying vec3 vLocal;
+varying float vDist;
+varying float vWrap;
+varying float vGlow;
+varying float vY;
+varying float vSeed;
+float h2( vec2 p ) { p = fract( p * vec2( 123.34, 456.21 ) ); p += dot( p, p + 45.32 ); return fract( p.x * p.y ); }
+void main() {
+  vec3 c = vColor;
+  c = mix( vec3( dot( c, vec3( 0.299, 0.587, 0.114 ) ) ), c, uSat );
+  c *= uTint;
+  // faces turned to the sun are lit, the rest in shade
+  vec3 n = normalize( vN );
+  if ( dot( n, vView ) > 0.0 ) n = -n;
+  c *= 0.68 + 0.45 * max( dot( n, uSunDir ), 0.0 ) + 0.08 * n.y;
+  c *= mix( 0.82, 1.06, smoothstep( -4.0, 30.0, vY ) );
+  // looking into a low sun, things turn to silhouettes
+  vec2 vh = normalize( vView.xz + vec2( 1e-5 ) );
+  vec2 sh = normalize( uSunDir.xz + vec2( 1e-5 ) );
+  c *= 1.0 - 0.4 * uLow * pow( max( dot( vh, sh ), 0.0 ), 2.0 );
+  // windows: placed quads (0.5 / 1) or a facade pattern (4) that fades to its
+  // average where the windows would be smaller than a pixel
+  float lit = 0.0;
+  float glass = 0.0;
+  if ( vGlow > 3.5 ) {
+    vec2 cell = vec2( ( vLocal.x + vLocal.z ) / 3.6, vLocal.y / 3.4 );
+    vec2 fw = fwidth( cell );
+    vec2 f = fract( cell );
+    float win = step( 0.22, f.x ) * step( f.x, 0.78 ) * step( 0.25, f.y ) * step( f.y, 0.8 );
+    float on = step( 0.48, h2( floor( cell ) + vSeed * 31.0 ) );
+    float k = smoothstep( 0.25, 0.7, max( fw.x, fw.y ) );
+    // too small for windows: lit and dark blocks of a few floors instead
+    vec2 cb = cell / vec2( 1.5, 2.0 );
+    float onB = step( 0.55, h2( floor( cb ) + vSeed * 17.0 ) );
+    float kb = smoothstep( 0.35, 0.9, max( fw.x, fw.y ) / 1.5 );
+    float far = mix( 0.12 + 0.7 * onB, 0.38, kb );
+    glass = mix( win, 0.31, k );
+    lit = mix( win * on, far * 0.5, k );
+  } else if ( vGlow > 0.25 && vGlow < 1.5 ) {
+    glass = 1.0;
+    lit = step( 0.75, vGlow );
+  }
+  c *= 1.0 - 0.45 * glass;
+  gl_FragColor = vec4( c, 1.0 );
+  #include <colorspace_fragment>
+  float hz = uHazeMax * ( 1.0 - exp( -max( vDist - uHazeStart, 0.0 ) / uHazeL ) );
+  // the foot melts into the ground haze
+  hz = mix( 1.0, hz, smoothstep( -18.0, 6.0, vY ) );
+  hz = max( hz, vWrap );
+  float s = max( dot( vView, uSunDir ), 0.0 );
+  vec3 fogc = mix( uFogOut, uFogSunOut, uFogGlow * ( pow( s, 6.0 ) * 0.7 + pow( s, 32.0 ) * 0.3 ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogc, hz );
+  gl_FragColor.rgb += uFlash * ( 1.0 - hz * 0.5 ) * 0.35;
+  // lamps: windows glow, beacons blink, strobes flash
+  float beacon = step( 1.5, vGlow ) * step( vGlow, 2.5 );
+  float strobe = step( 2.5, vGlow ) * step( vGlow, 3.5 );
+  float on = lit + beacon * step( 0.5, fract( uTime * 0.6 + vSeed ) ) + strobe * step( 0.93, fract( uTime * 0.9 + vSeed ) ) * 1.5;
+  vec3 lamp = mix( uLampOut, uBeaconOut, beacon );
+  lamp = mix( lamp, vec3( 1.0 ), strobe );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, lamp, clamp( on * uEmit * 1.5 * ( 1.0 - hz * 0.6 ), 0.0, 1.0 ) );
+}`;
+
+// Strips: plain tree-lines in the street's own distance fog.
+const STRIP_VERT = /* glsl */ `
+attribute float aHaze;
 varying vec3 vColor;
 varying vec3 vWorld;
 varying float vHaze;
-varying float vGlow;
 varying float vY;
 void main() {
-  vec4 w = modelMatrix * vec4(position, 1.0);
+  vec4 w = modelMatrix * vec4( position, 1.0 );
   vWorld = w.xyz;
   vColor = color;
   vHaze = aHaze;
-  vGlow = aGlow;
   vY = position.y;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
-const FRAG = /* glsl */ `
-uniform vec3 uTint, uSunDir, uFogOut, uFogSunOut, uLampOut, uBeaconOut;
-uniform float uFogGlow, uEmit, uTime, uSat, uLow, uNear, uFar;
+const STRIP_FRAG = /* glsl */ `
+uniform vec3 uTint, uSunDir, uFogOut, uFogSunOut, uFlash;
+uniform float uFogGlow, uSat, uLow, uNear, uFar;
 varying vec3 vColor;
 varying vec3 vWorld;
 varying float vHaze;
-varying float vGlow;
 varying float vY;
 void main() {
   vec3 c = vColor;
-  c = mix(vec3(dot(c, vec3(0.299, 0.587, 0.114))), c, uSat);
+  c = mix( vec3( dot( c, vec3( 0.299, 0.587, 0.114 ) ) ), c, uSat );
   c *= uTint;
-  // a little darker at the foot, lighter on crowns and ridgelines
-  c *= mix(0.78, 1.08, smoothstep(-2.0, 22.0, vY));
+  c *= mix( 0.78, 1.08, smoothstep( -2.0, 22.0, vY ) );
   vec3 rel = vWorld - cameraPosition;
-  float dist = length(rel);
+  float dist = length( rel );
   vec3 v = rel / dist;
-  // looking into a low sun, hills turn to silhouettes
-  vec2 vh = normalize(v.xz + vec2(1e-5));
-  vec2 sh = normalize(uSunDir.xz + vec2(1e-5));
-  c *= 1.0 - 0.4 * uLow * pow(max(dot(vh, sh), 0.0), 2.0);
-  float glow = min(vGlow, 1.0);
-  c *= 1.0 - 0.5 * glow; // windows read as dark glass by day
-  gl_FragColor = vec4(c, 1.0);
+  vec2 vh = normalize( v.xz + vec2( 1e-5 ) );
+  vec2 sh = normalize( uSunDir.xz + vec2( 1e-5 ) );
+  c *= 1.0 - 0.4 * uLow * pow( max( dot( vh, sh ), 0.0 ), 2.0 );
+  gl_FragColor = vec4( c, 1.0 );
   #include <colorspace_fragment>
-  float hz;
-  if (vHaze >= 0.0) hz = vHaze;
-  else {
-    float f = clamp((dist - uNear) / (uFar - uNear), 0.0, 1.0);
-    hz = f * f * (3.0 - 2.0 * f) * 0.85;
-  }
-  // the foot melts into the ground haze; tall ridgelines hold a little longer
-  hz = mix(1.0, hz, smoothstep(-5.0, 5.0, vY));
-  hz *= mix(1.0, 0.85, smoothstep(12.0, 34.0, vY));
-  float s = max(dot(v, uSunDir), 0.0);
-  vec3 fogc = mix(uFogOut, uFogSunOut, uFogGlow * (pow(s, 6.0) * 0.7 + pow(s, 32.0) * 0.3));
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogc, hz);
-  // lamps: windows glow, the mast beacon blinks
-  float beacon = step(1.5, vGlow);
-  float on = mix(glow, step(0.55, fract(uTime * 0.7)), beacon);
-  vec3 lamp = mix(uLampOut, uBeaconOut, beacon);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, lamp, on * uEmit * (1.0 - hz * 0.55));
+  float f = clamp( ( dist - uNear ) / ( uFar - uNear ), 0.0, 1.0 );
+  float hz = f * f * ( 3.0 - 2.0 * f ) * 0.85;
+  hz = mix( 1.0, hz, smoothstep( -5.0, 5.0, vY ) );
+  float s = max( dot( v, uSunDir ), 0.0 );
+  vec3 fogc = mix( uFogOut, uFogSunOut, uFogGlow * ( pow( s, 6.0 ) * 0.7 + pow( s, 32.0 ) * 0.3 ) );
+  gl_FragColor.rgb = mix( gl_FragColor.rgb, fogc, hz );
+  gl_FragColor.rgb += uFlash * ( 1.0 - hz ) * 0.2;
 }`;
 
-// ---- geometry building --------------------------------------------------
+// ---- strip geometry ---------------------------------------------------------
 
 class Builder {
   constructor() {
-    this.pos = []; this.col = []; this.haze = []; this.glow = [];
+    this.pos = []; this.col = []; this.haze = [];
   }
-  // triangle from three [x, y, z]
-  tri(a, b, c, color, haze, glow = 0) {
+  tri(a, b, c, color, haze) {
     this.pos.push(...a, ...b, ...c);
-    for (let i = 0; i < 3; i++) { this.col.push(color.r, color.g, color.b); this.haze.push(haze); this.glow.push(glow); }
+    for (let i = 0; i < 3; i++) { this.col.push(color.r, color.g, color.b); this.haze.push(haze); }
   }
-  quad(a, b, c, d, color, haze, glow = 0) {
-    this.tri(a, b, c, color, haze, glow);
-    this.tri(a, c, d, color, haze, glow);
+  quad(a, b, c, d, color, haze) {
+    this.tri(a, b, c, color, haze);
+    this.tri(a, c, d, color, haze);
   }
   geometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('aHaze', new THREE.Float32BufferAttribute(this.haze, 1));
-    g.setAttribute('aGlow', new THREE.Float32BufferAttribute(this.glow, 1));
     return g;
   }
 }
 
 const pal = (k) => paletteColor(k);
 const mixc = (a, b, t) => a.clone().lerp(b, t);
-
-// A flat "painting plane" on the ring: local (u, v) metres -> world, where u
-// runs along the ring (tangent) and v is up.
-// `d` pulls a piece toward the camera (m) so overlapping cut-outs never
-// z-fight (depth resolution out there is ~2 cm).
-function ringFrame(theta, r, d0 = 0, lift = 0) {
-  const nx = Math.sin(theta), nz = -Math.cos(theta);
-  const tx = Math.cos(theta), tz = Math.sin(theta);
-  return (u, v, d = 0) => [nx * (r - d0 - d) + tx * u, v + lift, nz * (r - d0 - d) + tz * u];
-}
-
-// Smooth periodic profile around the ring: sum of integer-frequency sines.
-function ridge(rng, terms) {
-  const t = terms.map(([k, a]) => [k, a, rng.range(0, Math.PI * 2)]);
-  return (theta) => t.reduce((s, [k, a, ph]) => s + a * Math.sin(k * theta + ph), 0);
-}
 
 // Heights along a run of length `len` sampled every `step` m: a base profile
 // plus rounded tree crowns where `wooded(s)` says so. Periodic when `wrap`.
@@ -158,159 +251,6 @@ function canopy(rng, len, step, base, wooded, { w0 = 2.2, w1 = 4.2, h0 = 3, h1 =
     s += w * rng.range(0.9, 1.5);
   }
   return h;
-}
-
-function buildRing() {
-  const b = new Builder();
-  const rng = new Rng(9177);
-  const TAU = Math.PI * 2;
-  const FOOT = -12;
-
-  // Far ridge (r 205): soft blue-green mountains, mostly haze.
-  {
-    const r = 205, n = 240;
-    const prof = ridge(rng, [[2, 5], [3, 4], [5, 3.2], [8, 2], [13, 1.2], [21, 0.6]]);
-    const c = mixc(pal('foliage.pine'), pal('roof.slate'), 0.35);
-    for (let i = 0; i < n; i++) {
-      const a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU;
-      const y0 = 21 + prof(a0), y1 = 21 + prof(a1);
-      const p = (a, y) => [Math.sin(a) * r, y, -Math.cos(a) * r];
-      b.quad(p(a0, FOOT), p(a1, FOOT), p(a1, y1), p(a0, y0), c, 0.62);
-    }
-  }
-
-  // Wooded hills (r 190): rolling ground with a tree-line on top.
-  {
-    const r = 190, step = 1.6;
-    const len = TAU * r;
-    const prof = ridge(rng, [[3, 2.6], [4, 2], [7, 1.6], [11, 1], [17, 0.5]]);
-    const base = (s) => 5.5 + prof(s / r);
-    const woods = ridge(rng, [[5, 1], [9, 0.7], [14, 0.5]]);
-    const wooded = (s) => {
-      const t = woods(s / r);
-      return t > -0.2 ? 0.4 + t * 0.4 : 0;
-    };
-    const h = canopy(rng, len, step, base, wooded, { w0: 2.5, w1: 5, h0: 3, h1: 6, wrap: true });
-    const n = h.length - 1;
-    const grass = mixc(pal('grass.shade'), pal('foliage.hedge'), 0.4);
-    const tree = pal('foliage.hedge');
-    for (let i = 0; i < n; i++) {
-      const a0 = (i / n) * TAU, a1 = ((i + 1) / n) * TAU;
-      const p = (a, y) => [Math.sin(a) * r, y, -Math.cos(a) * r];
-      const b0 = base(i * step), b1 = base((i + 1) * step);
-      b.quad(p(a0, FOOT), p(a1, FOOT), p(a1, b1), p(a0, b0), grass, 0.46);
-      if (h[i] > b0 + 0.05 || h[i + 1] > b1 + 0.05)
-        b.quad(p(a0, b0), p(a1, b1), p(a1, h[i + 1]), p(a0, h[i]), tree, 0.46);
-    }
-    // radio mast on the hill, off to the left, beacon on top
-    const am = -0.62;
-    const mast = ringFrame(am, r - 2);
-    const mb = base((am * r + len) % len);
-    const steel = pal('metal.aluminium');
-    b.quad(mast(-0.6, mb), mast(0.6, mb), mast(0.15, mb + 34), mast(-0.15, mb + 34), steel, 0.5);
-    b.quad(mast(-0.5, mb + 34), mast(0.5, mb + 34), mast(0.5, mb + 35.4), mast(-0.5, mb + 35.4), pal('emit.led_red'), 0.45, 2);
-  }
-
-  // Town (r 176) straddling the end of the street.
-  {
-    const r = 176;
-    const HZ = 0.4;
-    const sidings = ['siding.cream', 'siding.butter', 'siding.coral', 'siding.sky', 'siding.sage', 'siding.lavender', 'siding.mint'].map(pal);
-    const roofs = ['roof.charcoal', 'roof.slate', 'roof.terracotta', 'roof.brown', 'roof.moss'].map(pal);
-    const brick = pal('masonry.brick');
-    const win = pal('emit.lamp');
-    // the town climbs a low hill so it shows over the street's own roofs
-    const lift = (u) => 5.5 + 0.045 * Math.abs(u) + 1.2 * Math.sin(u * 0.05);
-    const at = (u, d = rng.range(0, 3)) => ringFrame(u / r, r, d, lift(u));
-    {
-      const grass = mixc(pal('grass.shade'), pal('foliage.hedge'), 0.25);
-      const p = (u, y) => { const a = u / (r + 4); return [Math.sin(a) * (r + 4), y, -Math.cos(a) * (r + 4)]; };
-      for (let x = -104; x < 100; x += 4) {
-        const y0 = lift(x) - 0.5, y1 = lift(x + 4) - 0.5;
-        const e0 = Math.max(0, Math.min(1, (104 - Math.abs(x)) / 16)), e1 = Math.max(0, Math.min(1, (104 - Math.abs(x + 4)) / 16));
-        b.quad(p(x, -12), p(x + 4, -12), p(x + 4, -12 + (y1 + 12) * e1), p(x, -12 + (y0 + 12) * e0), grass, HZ + 0.04);
-      }
-    }
-
-    const windows = (f, x0, x1, y0, y1, cols, rows, chance) => {
-      const cw = (x1 - x0) / cols, rh = (y1 - y0) / rows;
-      for (let i = 0; i < cols; i++)
-        for (let j = 0; j < rows; j++) {
-          if (rng.random() > chance) continue;
-          const wx = x0 + cw * (i + 0.3), wy = y0 + rh * (j + 0.3);
-          b.quad(f(wx, wy, 0.25), f(wx + cw * 0.4, wy, 0.25), f(wx + cw * 0.4, wy + rh * 0.45, 0.25), f(wx, wy + rh * 0.45, 0.25), win, HZ, 1);
-        }
-    };
-    const house = (u, w, hgt, roofH, flat = false) => {
-      const f = at(u);
-      const body = sidings[rng.int(sidings.length)];
-      b.quad(f(-w / 2, -6), f(w / 2, -6), f(w / 2, hgt), f(-w / 2, hgt), body, HZ);
-      if (flat) b.quad(f(-w / 2 - 0.3, hgt), f(w / 2 + 0.3, hgt), f(w / 2 + 0.3, hgt + 0.8), f(-w / 2 - 0.3, hgt + 0.8), roofs[rng.int(2)], HZ);
-      else b.tri(f(-w / 2 - 0.8, hgt), f(w / 2 + 0.8, hgt), f(0, hgt + roofH), roofs[rng.int(roofs.length)], HZ);
-      windows(f, -w / 2 + 0.6, w / 2 - 0.6, 0.6, hgt - 0.6, Math.max(1, Math.round(w / 2.6)), Math.max(1, Math.round(hgt / 3)), 0.55);
-    };
-    const tree = (u, s) => {
-      const f = at(u);
-      const c = pal(rng.random() < 0.5 ? 'foliage.oak' : 'foliage.maple');
-      const cy = 4 + s * 3.2;
-      for (let k = 0; k < 8; k++) {
-        const a0 = (k / 8) * TAU, a1 = ((k + 1) / 8) * TAU;
-        b.tri(f(0, cy), f(Math.cos(a0) * 3.2 * s, cy + Math.sin(a0) * 3 * s), f(Math.cos(a1) * 3.2 * s, cy + Math.sin(a1) * 3 * s), c, HZ);
-      }
-      b.quad(f(-0.4, -4, -0.3), f(0.4, -4, -0.3), f(0.4, cy, -0.3), f(-0.4, cy, -0.3), pal('foliage.bark'), HZ);
-    };
-
-    // rooftops across the whole spread, a denser core near the street's end
-    let u = -88;
-    while (u < 80) {
-      const core = Math.abs(u) > 14 && Math.abs(u) < 70;
-      const w = rng.range(6, 11);
-      if (rng.random() < 0.25) tree(u, rng.range(0.8, 1.3));
-      else if (core && rng.random() < 0.45) house(u, w + 4, rng.range(9, 14), 0, true); // brick-and-cream blocks
-      else house(u, w, rng.range(4, 7.5), rng.range(2.5, 4.5));
-      u += w * rng.range(0.7, 1.05);
-    }
-    // church: nave, tower, spire
-    {
-      const f = at(26, 4);
-      const white = pal('trim.white');
-      b.quad(f(-5, -6), f(5, -6), f(5, 8), f(-5, 8), white, HZ - 0.02);
-      b.tri(f(-5.6, 8), f(5.6, 8), f(0, 12.5), pal('roof.slate'), HZ - 0.02);
-      const t = at(19.5, 4.6);
-      b.quad(t(-2.4, -6), t(2.4, -6), t(2.4, 17), t(-2.4, 17), white, HZ - 0.03);
-      b.quad(t(-1.1, 12.5, 0.25), t(1.1, 12.5, 0.25), t(1.1, 14.8, 0.25), t(-1.1, 14.8, 0.25), win, HZ - 0.03, 1);
-      b.tri(t(-2.8, 17), t(2.8, 17), t(0, 31), pal('roof.slate'), HZ - 0.03);
-      b.quad(t(-0.15, 31), t(0.15, 31), t(0.15, 33.4), t(-0.15, 33.4), white, HZ - 0.03);
-      b.quad(t(-0.9, 32.2, 0.2), t(0.9, 32.2, 0.2), t(0.9, 32.6, 0.2), t(-0.9, 32.6, 0.2), white, HZ - 0.03);
-    }
-    // water tower on legs: four splayed legs, rounded tank, cone cap
-    {
-      const f = at(-30, 5);
-      const legC = pal('metal.steel');
-      const tankC = pal('siding.sky');
-      for (const [x0, x1] of [[-6.5, -3.6], [-2.2, -1.2], [2.2, 1.2], [6.5, 3.6]])
-        b.quad(f(x0 - 0.35, -4), f(x0 + 0.35, -4), f(x1 + 0.3, 21), f(x1 - 0.3, 21), legC, HZ);
-      b.quad(f(-6, 9, 0.2), f(6, 9, 0.2), f(6, 9.5, 0.2), f(-6, 9.5, 0.2), legC, HZ); // cross brace
-      const ty = 21, tr = 6;
-      b.quad(f(-tr, ty + 1.8, 0.4), f(tr, ty + 1.8, 0.4), f(tr, ty + 7.5, 0.4), f(-tr, ty + 7.5, 0.4), tankC, HZ - 0.03);
-      for (let k = 0; k < 6; k++) {
-        const a0 = Math.PI + (k / 6) * Math.PI, a1 = Math.PI + ((k + 1) / 6) * Math.PI;
-        b.tri(f(0, ty + 1.8, 0.4), f(Math.cos(a0) * tr, ty + 1.8 + Math.sin(a0) * 2.2, 0.4), f(Math.cos(a1) * tr, ty + 1.8 + Math.sin(a1) * 2.2, 0.4), tankC, HZ - 0.03);
-      }
-      b.tri(f(-tr - 0.5, ty + 7.5, 0.4), f(tr + 0.5, ty + 7.5, 0.4), f(0, ty + 11, 0.4), pal('roof.slate'), HZ - 0.03);
-      b.quad(f(-tr - 0.3, ty + 5, 0.6), f(tr + 0.3, ty + 5, 0.6), f(tr + 0.3, ty + 5.5, 0.6), f(-tr - 0.3, ty + 5.5, 0.6), pal('trim.white'), HZ - 0.03);
-    }
-    // a little brick downtown block with a lit sign row
-    {
-      const f = at(-56, 3.5);
-      b.quad(f(-9, -6), f(9, -6), f(9, 15), f(-9, 15), brick, HZ);
-      b.quad(f(-9.4, 15, 0.1), f(9.4, 15, 0.1), f(9.4, 16, 0.1), f(-9.4, 16, 0.1), pal('masonry.chimney'), HZ);
-      windows(f, -8, 8, 3, 14, 7, 4, 0.7);
-    }
-  }
-
-  // Low far-off hills behind the camera close the ring (seen when turning).
-  return b.geometry();
 }
 
 function buildStrips() {
@@ -360,28 +300,42 @@ const _c = new THREE.Color();
 const _h = new THREE.Color();
 const toOut = (target, color) => target.copy(color).convertLinearToSRGB();
 
+function buildSkyline(name) {
+  const b = new SkyBuilder();
+  const fn = SKYLINES[name] ?? SKYLINES.valley;
+  fn(b, new Rng(9177 + name.length * 131));
+  return b.geometry();
+}
+
 export class Backdrop {
   constructor(scene) {
     this.scene = scene;
     this.uniforms = {
       uTint: { value: new THREE.Color(1, 1, 1) }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
       uFogOut: { value: new THREE.Color() }, uFogSunOut: { value: new THREE.Color() },
-      uLampOut: { value: new THREE.Color() }, uBeaconOut: { value: new THREE.Color() },
+      uLampOut: { value: new THREE.Color() }, uBeaconOut: { value: new THREE.Color() }, uFlash: { value: new THREE.Color(0, 0, 0) },
       uFogGlow: { value: 0 }, uEmit: { value: 0 }, uTime: { value: 0 }, uSat: { value: 1 }, uLow: { value: 0 },
       uNear: { value: 50 }, uFar: { value: 250 },
+      uHazeStart: { value: 150 }, uHazeL: { value: 1800 }, uHazeMax: { value: 0.85 },
+      uWrapBehind: { value: WRAP_BEHIND }, uCamL: { value: new THREE.Vector3() },
     };
     this.material = new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG,
       vertexColors: true, side: THREE.DoubleSide, fog: false, toneMapped: false,
     });
-    this.ring = new THREE.Mesh(buildRing(), this.material);
-    this.strips = new THREE.Mesh(buildStrips(), this.material);
+    this.stripMaterial = new THREE.ShaderMaterial({
+      uniforms: this.uniforms, vertexShader: STRIP_VERT, fragmentShader: STRIP_FRAG,
+      vertexColors: true, side: THREE.DoubleSide, fog: false, toneMapped: false,
+    });
+    this.skylineName = null;
+    this.ring = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
+    this.strips = new THREE.Mesh(buildStrips(), this.stripMaterial);
     for (const m of [this.ring, this.strips]) {
       m.frustumCulled = false;
       m.matrixAutoUpdate = true;
       m.castShadow = m.receiveShadow = false;
     }
-    this.ring.name = 'backdrop_ring';
+    this.ring.name = 'backdrop_skyline';
     this.strips.name = 'backdrop_strips';
     this.group = new THREE.Group();
     this.group.name = 'backdrop';
@@ -389,7 +343,15 @@ export class Backdrop {
     scene.add(this.group);
   }
 
-  apply(p) {
+  /** Build the mood's skyline (keeps only the current one). */
+  _skyline(name) {
+    if (name === this.skylineName) return;
+    this.skylineName = name;
+    this.ring.geometry.dispose();
+    this.ring.geometry = buildSkyline(name);
+  }
+
+  apply(p, { variety = true, name = null } = {}) {
     const u = this.uniforms;
     const sun = new THREE.Vector3(...p.sun.dir).normalize();
     u.uSunDir.value.copy(sun);
@@ -409,11 +371,19 @@ export class Backdrop {
     u.uEmit.value = p.emit ?? 0;
     u.uNear.value = p.fog.near;
     u.uFar.value = p.fog.far;
-    // a different skyline per mood: the ring turns a little (the town stays
-    // around the street's end); the mirror world gets it mirrored
-    this.ring.rotation.y = bd.turn ?? 0;
-    this.ring.scale.x = bd.mirror ? -1 : 1;
-    this.strips.scale.x = bd.mirror ? -1 : 1;
+    u.uHazeStart.value = bd.hazeStart ?? 150;
+    u.uHazeL.value = bd.hazeL ?? 1800;
+    u.uHazeMax.value = bd.hazeMax ?? 0.85;
+    // every mood its own town ('backdropVariety' off: the morning valley everywhere)
+    this._skyline(variety ? (bd.skyline ?? SKYLINE_FOR[name] ?? 'valley') : 'valley');
+    this.mirror = !!bd.mirror;
+    this.ring.scale.x = this.mirror ? -1 : 1;
+    this.strips.scale.x = this.mirror ? -1 : 1;
+  }
+
+  /** Lightning: a flash (0..1) brightens the silhouettes. */
+  setFlash(k, color) {
+    this.uniforms.uFlash.value.copy(color).multiplyScalar(k);
   }
 
   update(dt, camera) {
@@ -422,7 +392,7 @@ export class Backdrop {
     this.group.visible = persp;
     if (!persp) return;
     const cp = camera.position;
-    this.ring.position.set(cp.x, 0, cp.z);
+    this.uniforms.uCamL.value.set(this.mirror ? -cp.x : cp.x, cp.y, cp.z);
     const w = ((cp.z % PERIOD) + PERIOD) % PERIOD;
     this.strips.position.set(0, 0, cp.z - w);
   }
@@ -432,5 +402,6 @@ export class Backdrop {
     this.ring.geometry.dispose();
     this.strips.geometry.dispose();
     this.material.dispose();
+    this.stripMaterial.dispose();
   }
 }
