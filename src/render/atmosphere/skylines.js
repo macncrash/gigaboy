@@ -237,19 +237,54 @@ function mast(b, x, z, h, { beacons = 3, strobe = false } = {}) {
 }
 
 function smokestack(b, x, z, h, r = 5) {
-  b.frustum(x, 0, z, r * 1.3, r, h, pal('masonry.brick'), { n: 10 });
-  b.frustum(x, h * 0.86, z, r * 1.08, r * 1.08, h * 0.04, pal('trim.white'), { n: 10, top: false });
-  b.frustum(x, h * 0.92, z, r * 1.06, r * 1.06, h * 0.04, pal('hazard.red'), { n: 10, top: false });
+  const brick = pal('masonry.brick');
+  const dark = mix('masonry.brick', 'ink', 0.35);
+  // a boiler house at the foot, the stack in brick courses (darker bands),
+  // a white and a red band and a soot-dark crown, a caged ladder, a lamp
+  b.box(x + r * 2.2, 0, z, r * 3.2, r * 2.4, r * 2.6, mix('masonry.brick', 'masonry.chimney', 0.4), { glow: 4, roof: pal('roof.charcoal') });
+  b.frustum(x, 0, z, r * 1.3, r, h, brick, { n: 12 });
+  for (let k = 1; k < 6; k++) {
+    const t = k / 6;
+    const rr = r * 1.3 + (r - r * 1.3) * t + 0.12;
+    b.frustum(x, h * t * 0.84, z, rr, rr, h * 0.012, dark, { n: 12, top: false });
+  }
+  b.frustum(x, h * 0.86, z, r * 1.08, r * 1.08, h * 0.04, pal('trim.white'), { n: 12, top: false });
+  b.frustum(x, h * 0.92, z, r * 1.06, r * 1.06, h * 0.04, pal('hazard.red'), { n: 12, top: false });
+  b.frustum(x, h * 0.985, z, r * 1.1, r * 1.1, h * 0.03, pal('ink'), { n: 12, top: false });
+  const steel = pal('metal.steel');
+  for (const dx of [-0.5, 0.5]) b.box(x + dx, 2, z + r * 1.12, 0.22, h - 4, 0.22, steel);
+  for (let y = 4; y < h - 4; y += 3) b.box(x, y, z + r * 1.2, 1.6, 0.14, 0.9, steel, { top: false });
   b.panel(x, h + 1.5, z + r, 3, 3, pal('emit.led_red'), 2);
+  b.panel(x, h * 0.5, z + r * 1.25, 2.2, 2.2, pal('emit.led_red'), 2);
 }
 
 function silos(b, x, z, s = 1) {
+  // a grain elevator: a row of weathered concrete bins with pour-joint bands
+  // and rust streaks, a gallery along the top, the tall headhouse with its
+  // windows, a caged ladder, the co-op's painted name board, a lamp on top
   const conc = pal('concrete.foundation');
-  for (let i = 0; i < 5; i++) b.frustum(x - 20 * s + i * 9 * s, 0, z, 4.6 * s, 4.6 * s, 34 * s, conc, { n: 10, cap: pal('concrete.curb') });
-  b.box(x + 26 * s, 0, z, 12 * s, 52 * s, 12 * s, mix('concrete.foundation', 'masonry.chimney', 0.3), { glow: 0.5 });
+  const band = mix('concrete.foundation', 'masonry.chimney', 0.45);
+  const rust = mix('concrete.foundation', 'siding.barn', 0.35);
+  for (let i = 0; i < 5; i++) {
+    const cx = x - 20 * s + i * 9 * s;
+    b.frustum(cx, 0, z, 4.6 * s, 4.6 * s, 34 * s, conc, { n: 12, cap: pal('concrete.curb') });
+    for (let k = 1; k < 6; k++) b.frustum(cx, k * 5.8 * s, z, 4.72 * s, 4.72 * s, 0.5 * s, band, { n: 12, top: false });
+    if (i % 2) b.box(cx + 1.2 * s, 6 * s, z + 4.62 * s, 0.9 * s, 26 * s, 0.1 * s, rust, { top: false });
+  }
+  const head = mix('concrete.foundation', 'masonry.chimney', 0.3);
+  b.box(x + 26 * s, 0, z, 12 * s, 52 * s, 12 * s, head, { glow: 0.5 });
+  for (let r = 0; r < 4; r++) for (const dx of [-3, 0, 3]) b.panel(x + 26 * s + dx * s, (24 + r * 7) * s, z + 6.1 * s, 1.4 * s, 2.2 * s, pal('glass.dark'), 0.5);
   b.gable(x + 26 * s, 52 * s, z, 12 * s, 12 * s, 4 * s, pal('roof.slate'), 0.3);
-  b.box(x + 2 * s, 34 * s, z, 46 * s, 4 * s, 6 * s, mix('concrete.foundation', 'masonry.chimney', 0.3));
+  b.box(x + 2 * s, 34 * s, z, 46 * s, 4 * s, 6 * s, head);
+  for (let k = 0; k < 9; k++) b.panel(x - 19 * s + k * 5 * s, 36 * s, z + 3.1 * s, 2 * s, 1.4 * s, pal('glass.dark'), 0.5);
   b.panel(x + 26 * s, 44 * s, z + 6.2 * s, 9 * s, 3 * s, pal('siding.barn'));
+  b.panel(x + 26 * s, 44 * s, z + 6.25 * s, 7 * s, 0.8 * s, pal('trim.cream'));
+  const steel = pal('metal.steel');
+  for (const dx of [-0.35, 0.35]) b.box(x + 20.6 * s + dx * s, 0, z + 6.3 * s, 0.15 * s, 50 * s, 0.15 * s, steel);
+  for (let y = 2; y < 50; y += 2.4) b.box(x + 20.6 * s, y * s, z + 6.6 * s, 1.3 * s, 0.12 * s, 0.7 * s, steel, { top: false });
+  // a loading shed and a truck scale at the foot
+  b.box(x + 10 * s, 0, z + 9 * s, 14 * s, 5 * s, 6 * s, pal('metal.aluminium'), { roof: pal('roof.galvanised') });
+  b.panel(x + 26 * s, 55.5 * s, z + 2, 1.6 * s, 1.6 * s, pal('emit.led_red'), 2);
 }
 
 function barn(b, x, z, s = 1) {
@@ -260,11 +295,21 @@ function barn(b, x, z, s = 1) {
   b.cone(x + 14 * s, 22 * s, z - 4 * s, 4.3 * s, 3.5 * s, pal('metal.aluminium'), 10);
 }
 
-function turbine(b, x, z, h, { period = 0, speed = 0.9, phase = 0 } = {}) {
+function turbine(b, x, z, h, { period = 0, speed = 0.9, phase = 0, detail = false } = {}) {
   const white = pal('white');
   b.at(x, 0, z, { period });
   b.frustum(0, 0, 0, 2.2, 1.1, h, white, { n: 8 });
   b.box(0, h - 1.4, -1.5, 3, 3, 7, white);
+  if (detail) {
+    // the near one: a grey foot band, a door, the transformer box, a red
+    // aviation light on the nacelle
+    b.frustum(0, 0, 0, 2.25, 2.05, h * 0.06, pal('concrete.foundation'), { n: 8, top: false });
+    b.panel(0, 1.4, 2.25, 1.1, 2.2, pal('metal.steel'));
+    b.box(4.5, 0, 1, 2.4, 2.2, 1.8, pal('metal.aluminium'));
+    b.box(0, 0, 0, 9, 0.4, 9, pal('concrete.foundation'), { top: true });
+    b.panel(0, h + 0.4, -4.6, 1.2, 1.2, pal('emit.led_red'), 2);
+    b.box(0, h - 1.6, -4.9, 3.1, 3.2, 0.4, pal('metal.aluminium'));
+  }
   b.at(x, h, z + 2.2, { period, anim: [1, speed] });
   const L = h * 0.48;
   for (let k = 0; k < 3; k++) {
@@ -407,11 +452,13 @@ export const SKYLINES = {
     });
     town(b, rng, { x: 130, z: -3100, period: P, n: 14, spread: 90, y: 70, extras: [() => { b.at(100, 66, -3080, { period: P }); church(b, 0, 0, 1.9); }] });
     const N = 2100;
-    b.at(50, 0, -420, { period: N }); barn(b, 0, 0, 1.5);
-    b.at(-60, 0, -1150, { period: N }); waterTower(b, 0, 0, 1.5);
-    b.at(64, 0, -1750, { period: N }); mast(b, 0, 0, 115, { beacons: 3 });
+    // (Z2: the roadside landmarks stand well beyond the tree-lines, |x| >= 125
+    // m, so they read as landmarks across the fields, not slabs over a fence)
+    b.at(132, 0, -420, { period: N }); barn(b, 0, 0, 1.5);
+    b.at(-150, 0, -1150, { period: N }); waterTower(b, 0, 0, 1.6);
+    b.at(170, 0, -1750, { period: N }); mast(b, 0, 0, 125, { beacons: 3 });
     // the balloon: envelope, basket
-    b.at(26, 80, -1500, { period: N, anim: [2, 3] });
+    b.at(60, 95, -1500, { period: N, anim: [2, 3] });
     b.frustum(0, 0, 0, 4, 11, 10, pal('cloth.red'), { n: 10, top: false });
     b.frustum(0, 10, 0, 11, 9, 8, pal('hazard.yellow'), { n: 10, top: false });
     b.frustum(0, 18, 0, 9, 0.01, 6, pal('cloth.red'), { n: 10, top: false });
@@ -425,12 +472,12 @@ export const SKYLINES = {
     wooded(b, rng, { z: -3000, x0: -6000, x1: 6000, base: 160, terms: [[2600, 70], [1100, 40], [400, 14]], ground: mix('foliage.pine', 'grass.shade', 0.4), trees: ['foliage.pine', 'foliage.hedge'], crown: [24, 40], dens: 0.85, pine: 0.85 });
     for (let i = 0; i < 9; i++) turbine(b, -260 + i * 75 + rng.range(-20, 20), -1500 - ((i * 7) % 9) * 140, 110, { period: 4200, speed: 0.7 + rng.range(-0.1, 0.1), phase: rng.range(0, TAU) });
     const N = 1800;
-    turbine(b, 54, -620, 84, { period: N, speed: 0.85 });
-    b.at(-52, 0, -1260, { period: N });
+    turbine(b, 150, -620, 96, { period: N, speed: 0.85, detail: true });
+    b.at(-140, 0, -1260, { period: N });
     for (const s of [-1, 1]) b.quad([s * 7, 0, 0], [s * 7 + s, 0, 0], [s * 2.5, 44, 0], [s * 1.5, 44, 0], pal('wood.fence'));
     b.box(0, 44, 0, 10, 6, 10, pal('wood.natural'), { glow: 0.5 });
     b.gable(0, 50, 0, 10, 10, 3.5, pal('roof.terracotta'), 0.8);
-    billboard(b, 40, -1580, 16, 'siding.sky', N);
+    billboard(b, 128, -1580, 16, 'siding.sky', N);
   },
 
   // L3 sunset: downtown. A tower skyline silhouetted against the glow with
@@ -441,10 +488,10 @@ export const SKYLINES = {
     skyline(b, rng, { z: -2700, x0: -820, x1: 640, hmin: 90, hmax: 330, colors: ['siding.sky', 'siding.cream', 'masonry.brick', 'metal.aluminium', 'siding.lavender', 'trim.navy'] });
     town(b, rng, { x: 150, z: -1500, period: 3400, n: 10, blocks: 6, s: 1.8, spread: 80, y: 26 });
     const N = 2000;
-    b.at(-62, 0, -520, { period: N }); silos(b, 0, 0, 1.3);
-    billboard(b, 42, -980, 15, 'paint.gig_orange', N);
-    b.at(72, 0, -1480, { period: N }); church(b, 0, 0, 1.6);
-    b.at(-58, 0, -1820, { period: N }); waterTower(b, 0, 0, 1.4, 'siding.coral');
+    b.at(-165, 0, -520, { period: N }); silos(b, 0, 0, 1.25);
+    billboard(b, 126, -980, 15, 'paint.gig_orange', N);
+    b.at(160, 0, -1480, { period: N }); church(b, 0, 0, 1.6);
+    b.at(-145, 0, -1820, { period: N }); waterTower(b, 0, 0, 1.5, 'siding.coral');
   },
 
   // L4 rain: a mill town in the murk. A low wooded ridge, a works with
@@ -467,10 +514,10 @@ export const SKYLINES = {
     };
     works(-200, -1900, 0);
     works(120, -3600, 0);
-    pylons(b, { x: 46, z0: -150, every: 260, count: 6, period: 1560 });
+    pylons(b, { x: 135, z0: -150, every: 260, count: 6, period: 1560 });
     const N = 1560;
-    b.at(-62, 0, -700, { period: N }); smokestack(b, 0, 0, 96, 5);
-    b.at(-56, 0, -1280, { period: N }); waterTower(b, 0, 0, 1.4, 'metal.aluminium');
+    b.at(-170, 0, -700, { period: N }); smokestack(b, 0, 0, 104, 5.5);
+    b.at(-140, 0, -1280, { period: N }); waterTower(b, 0, 0, 1.5, 'metal.aluminium');
   },
 
   // L5 night: city lights. A great lit skyline with beacons and strobes, a
@@ -481,9 +528,9 @@ export const SKYLINES = {
     ferris(b, 120, -1500, 44);
     town(b, rng, { x: -120, z: -1800, period: 3600, n: 14, blocks: 4, s: 1.8, spread: 80, y: 30 });
     const N = 1900;
-    b.at(-62, 0, -620, { period: N }); mast(b, 0, 0, 125, { beacons: 4, strobe: true });
-    b.at(56, 0, -1120, { period: N }); waterTower(b, 0, 0, 1.4, 'siding.cream', true);
-    b.at(70, 0, -1640, { period: N }); mast(b, 0, 0, 100, { beacons: 3 });
+    b.at(-150, 0, -620, { period: N }); mast(b, 0, 0, 130, { beacons: 4, strobe: true });
+    b.at(135, 0, -1120, { period: N }); waterTower(b, 0, 0, 1.5, 'siding.cream', true);
+    b.at(165, 0, -1640, { period: N }); mast(b, 0, 0, 110, { beacons: 3 });
   },
 
   // L6 the mirror world: crystal spires on the horizon, islands floating over
@@ -500,14 +547,14 @@ export const SKYLINES = {
     town(b, rng, { x: -110, z: -1600, period: 3400, n: 12, blocks: 3, s: 1.7, spread: 80, y: 30, hill: mix('siding.teal', 'grass.shade', 0.5) });
     const N = 2000;
     // the mushroom water tower
-    b.at(52, 0, -700, { period: N, anim: [0, 0] });
+    b.at(132, 0, -700, { period: N, anim: [0, 0] });
     b.frustum(0, 0, 0, 3.5, 2.6, 30, pal('trim.cream'), { n: 10 });
     b.frustum(0, 28, 0, 6, 15, 6, pal('cloth.red'), { n: 12, top: false });
     b.frustum(0, 34, 0, 15, 0.01, 9, pal('cloth.red'), { n: 12, top: false });
     for (let k = 0; k < 5; k++) b.panel(Math.cos(k * 1.3) * 8, 37 + Math.sin(k * 2.1) * 1.5, 13.6 - Math.abs(Math.cos(k * 1.3)) * 4, 2.6, 2.6, pal('trim.white'));
-    floater(b, rng, -48, 52, -1250, 16, { period: N, bob: 3 });
+    floater(b, rng, -110, 62, -1250, 18, { period: N, bob: 3 });
     // the ring
-    b.at(56, 66, -1750, { period: N, anim: [1, 0.35] });
+    b.at(120, 72, -1750, { period: N, anim: [1, 0.35] });
     for (let i = 0; i < 18; i++) {
       const a0 = (i / 18) * TAU, a1 = ((i + 1) / 18) * TAU;
       const p = (a, r) => [Math.cos(a) * r, Math.sin(a) * r, 0];

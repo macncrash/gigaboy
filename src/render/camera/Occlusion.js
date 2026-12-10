@@ -70,7 +70,8 @@ const PARS_FRAGMENT = /* glsl */ `
 
 // Runs early in main() (clipping_planes_fragment), before any lighting work.
 // gbOcc[0] = (on, roadsideX, view dir xz packed below)
-// target i: gbOcc[1+2i] = (point.xyz, radius), gbOcc[2+2i] = (ymin, reach, strength, 0)
+// target i: gbOcc[1+2i] = (point.xyz, radius), gbOcc[2+2i] = (ymin, reach, strength, rim)
+// rim: the share of the radius the edge fades over (0 = the default thin 0.15 rim)
 const FRAGMENT = /* glsl */ `
 #if defined( USE_FOG ) && defined( GB_OCCLUDER )
 	if ( gbOcc[ 0 ].x > 0.5 && vGbOccX > gbOcc[ 0 ].y ) {
@@ -85,7 +86,7 @@ const FRAGMENT = /* glsl */ `
 			float along = dot( v, gbDir ); // > 0: this fragment is in front of the target
 			if ( along < 0.6 || along > b.y ) continue;
 			float off = length( v - along * gbDir ); // how far this line of sight passes from the target
-			float k = 1.0 - smoothstep( a.w * 0.85, a.w, off );
+			float k = 1.0 - smoothstep( a.w * ( 1.0 - ( b.w > 0.0 ? b.w : 0.15 ) ), a.w, off );
 			// fade in from the reach limit, so a hole never pops
 			k *= 1.0 - smoothstep( b.y * 0.75, b.y, along );
 			gbFade = max( gbFade, k * b.z );
@@ -190,7 +191,7 @@ export class Occlusion {
    * only occluders at most this far in front of the point are cut;
    * strength 0..1 (1 = a fully open core).
    */
-  keep(x, y, z, radius, { ymin = 1.35, reach = 18, strength = 1 } = {}) {
+  keep(x, y, z, radius, { ymin = 1.35, reach = 18, strength = 1, rim = 0 } = {}) {
     if (!this.data[0] || this._n >= OCC_TARGETS || !(strength > 0)) return this;
     const o = 4 + this._n * 8;
     const d = this.data;
@@ -201,6 +202,7 @@ export class Occlusion {
     d[o + 4] = ymin;
     d[o + 5] = reach;
     d[o + 6] = Math.min(1, strength);
+    d[o + 7] = rim;
     this._n++;
     return this;
   }

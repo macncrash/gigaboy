@@ -43,6 +43,7 @@ varying float vWrap;
 varying float vGlow;
 varying float vY;
 varying float vSeed;
+varying float vLand;
 void main() {
   vec3 local = position;
   vec3 nrm = normal;
@@ -56,6 +57,7 @@ void main() {
   }
   vec3 anc = aAnchor;
   vWrap = 0.0;
+  vLand = aPeriod > 0.0 ? 1.0 : 0.0;
   vec3 camL = uCamL;
   if ( aPeriod > 0.0 ) {
     float d = camL.z - anc.z;
@@ -82,11 +84,18 @@ void main() {
   vN = normalize( mat3( modelMatrix ) * nrm );
   vGlow = aGlow;
   gl_Position = projectionMatrix * viewMatrix * vec4( cameraPosition + rel, 1.0 );
+  // Z2: the whole landscape sits behind the real street in depth (a thin
+  // slice just inside the far plane, ordered by true distance on a log
+  // scale), so it can never draw over a real house, however far or high the
+  // camera; real geometry beyond ~190 m is in full fog anyway.
+  float kd = clamp( log( max( d3, 100.0 ) / 100.0 ) / log( 300.0 ), 0.0, 1.0 );
+  gl_Position.z = gl_Position.w * ( 1.0 - 1.2e-4 * ( 1.0 - kd ) - 2e-6 );
 }`;
 
 const FRAG = /* glsl */ `
 uniform vec3 uTint, uSunDir, uFogOut, uFogSunOut, uLampOut, uBeaconOut, uFlash;
-uniform float uFogGlow, uEmit, uTime, uSat, uLow, uHazeStart, uHazeL, uHazeMax;
+uniform float uFogGlow, uEmit, uTime, uSat, uLow, uHazeStart, uHazeL, uHazeMax, uNear, uFar;
+varying float vLand;
 varying vec3 vColor;
 varying vec3 vN;
 varying vec3 vView;
@@ -139,6 +148,10 @@ void main() {
   // the foot melts into the ground haze
   hz = mix( 1.0, hz, smoothstep( -18.0, 6.0, vY ) );
   hz = max( hz, vWrap );
+  // Z2: landmarks by the road are in the street's own air: at least the fog
+  // the houses get at that true distance (a little less, so they still read)
+  float fs = clamp( ( vDist - uNear ) / ( uFar - uNear ), 0.0, 1.0 );
+  hz = max( hz, vLand * fs * fs * ( 3.0 - 2.0 * fs ) * 0.8 );
   float s = max( dot( vView, uSunDir ), 0.0 );
   vec3 fogc = mix( uFogOut, uFogSunOut, uFogGlow * ( pow( s, 6.0 ) * 0.7 + pow( s, 32.0 ) * 0.3 ) );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, fogc, hz );

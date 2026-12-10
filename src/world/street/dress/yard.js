@@ -466,6 +466,7 @@ function frontBoundary(sc, ctx, S, units, hh) {
   }
   const open = (a, b) => gaps.every(([g0, g1]) => b < g0 || a > g1);
   const h0 = 0.82 + R.random() * 0.2;
+  const hedgeD = 0.95 + hash(p.seed >>> 0, 0x4ed9) * 0.2;
   const model = FRONT_MODEL[kind];
   const step = kind === 'picket' || kind === 'picket_gate' || kind === 'picket_broken' ? 2.07 : 2.04;
   let lastEnd = null;
@@ -486,7 +487,14 @@ function frontBoundary(sc, ctx, S, units, hh) {
       }
       lastEnd = c + 1.0;
     } else if (kind === 'hedge') {
-      sc.model(row, 'prop_hedge_2m', local(M, SL, c, 0, -0.4 + (R.random() - 0.5) * 0.08, R.random() < 0.5 ? 0 : Math.PI, 1.04, h0 + (R.random() - 0.5) * 0.12, 0.9 + R.random() * 0.25), { small: true });
+      // Z2: one clipped run, not a row of separate blocks: the pieces overlap
+      // (their tapered ends merge), one height and depth for the whole run
+      // (the same draws as before, so the rest of the dressing is unchanged)
+      const dz = (R.random() - 0.5) * 0.02;
+      R.random();
+      R.random();
+      R.random();
+      sc.model(row, 'prop_hedge_2m', local(M, SL, c, 0, -0.4 + dz, 0, 1.24, h0, hedgeD), { small: true });
     } else if (R.random() < 0.7) {
       sc.put(row, 'p:shrubs', local(M, SL, c + (R.random() - 0.5) * 0.4, 0, -0.45, R.random() < 0.5 ? 0 : Math.PI, 0.85 + R.random() * 0.3), { small: true });
     }

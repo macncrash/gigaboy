@@ -315,7 +315,7 @@ export function dressStrip(sc, ctx, poles) {
     for (let k = 0; k < n; k++) {
       const name = pick(things, R.random());
       const w = name === 'prop_bike_rack' ? 1.0 : 0.5;
-      const sx = spot(w, 1.3, 4);
+      const sx = spot(w, 1.35, 4); // (Z2: never in a porch's throw corridor / by its landing ring)
       if (sx == null) continue;
       const paint = name === 'prop_newsbox' ? { A: pc(pick(['hazard.red', 'door.navy', 'cloth.yellow', 'trim.forest', 'door.teal'], R.random())) } : undefined;
       sc.model(row, name, local(M, SL, sx, 0, STRIP, name === 'prop_bike_rack' ? Math.PI / 2 : (R.random() - 0.5) * 0.3), { paint, small: true, near: sc.clutter });

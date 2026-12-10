@@ -70,7 +70,7 @@ const ROOFS = {
   ranch: 'asphalt:6 weathered:4 charcoal:3 brown:2 black:1 cedar:1',
   cottage: 'cedar:3 asphalt:3 weathered:2 slate:2 moss:1 terracotta:1',
   modern: 'charcoal:3 black:3 weathered:2 galvanised:2',
-  flat: 'charcoal:3 black:3 weathered:2 asphalt:2',
+  flat: 'charcoal:3 black:2 weathered:2 asphalt:2 galvanised:2 slate:1', // (Z2: some light membrane / tin roofs, as seen from the iso view)
 };
 const expand = (spec, fmt) =>
   spec
@@ -147,9 +147,9 @@ export const DISTRICTS = {
   // a post-war ranch / split-level subdivision: wide lots, long blocks, builder tracts
   postwar: { house_ranch_a: 3, house_ranch_b: 3, house_ranch_c: 3, house_splitlevel_a: 2.5, house_splitlevel_b: 2.5, house_midcentury_a: 1.5, house_capecod_a: 1.5, house_modern_a: 0.6 },
   // a city main street: shops with flats over, brick apartments, terraces, the church, the garage
-  mainstreet: { shop_cafe_a: 3, shop_mixeduse_a: 3, shop_laundromat_a: 2, apt_brick_b: 2, apt_walkup_a: 2, house_rowhouse_b: 1.2, bldg_garage_a: 1, bldg_church_a: 0.8, apt_courtyard_a: 0.4, shop_corner_a: 0.3 },
+  mainstreet: { shop_cafe_a: 2.2, shop_mixeduse_a: 3, shop_laundromat_a: 1.6, apt_brick_b: 2, apt_walkup_a: 0.9, house_rowhouse_b: 1.2, house_rowhouse_c: 0.9, house_rowhouse_a: 0.6, bldg_garage_a: 1, bldg_church_a: 0.8, apt_courtyard_a: 0.7, shop_corner_a: 0.3 },
   // a working-class city block: shotguns, rowhouses, duplexes, walk-ups, a corner shop
-  urban: { house_shotgun_a: 4, house_rowhouse_c: 3, house_duplex_a: 3, house_rowhouse_a: 2, apt_walkup_a: 1.5, apt_courtyard_a: 1, house_rowhouse_b: 1, house_victorian_b: 1.2, house_foursquare_a: 0.8, shop_laundromat_a: 0.25, bldg_garage_a: 0.25, shop_corner_a: 0.3 },
+  urban: { house_shotgun_a: 4, house_rowhouse_c: 3, house_duplex_a: 3, house_rowhouse_a: 2, apt_walkup_a: 1, apt_courtyard_a: 1, house_rowhouse_b: 1, house_victorian_b: 1.2, house_foursquare_a: 0.8, shop_laundromat_a: 0.25, bldg_garage_a: 0.25, shop_corner_a: 0.3 },
   // a leafy street of big lots: farmhouses, colonials, Tudors, the odd modern house
   leafy: { house_colonial_a: 3, house_farmhouse_a: 2.5, house_tudor_a: 2.5, house_capecod_a: 2, house_victorian_a: 1.5, house_craftsman_b: 1.2, house_foursquare_a: 1.2, house_midcentury_a: 1, house_modern_a: 1, house_splitlevel_b: 0.6, bldg_church_a: 0.2 },
   // garden apartments and modern houses of the 50s-70s
@@ -170,7 +170,7 @@ export const CHARACTER = {
   bungalow: { yard: [1.0, 3.4], yardMin: 0.5, skew: 1.3, double: 0.05, shallow: 1, deep: 0.25, set: [2.8, 5.0], far: 0.12, park: 0.025, empty: 0.02, alley: 0.03, flag: 0.015, fence: 0.75, block: [6, 9], both: 0.6, terrace: 0, run: 1 },
   victorian: { yard: [0.7, 2.6], yardMin: 0.5, skew: 1.6, double: 0.04, shallow: 1, deep: 0.4, set: [3.2, 5.8], far: 0.08, park: 0.03, empty: 0.02, alley: 0.05, flag: 0.01, fence: 0.8, block: [6, 8], both: 0.6, terrace: 0, run: 1 },
   postwar: { yard: [2.2, 5.5], yardMin: 0.8, skew: 1, double: 0.04, shallow: 1, deep: 0.35, set: [3.4, 6.2], far: 0.22, park: 0.02, empty: 0.03, alley: 0, flag: 0.02, fence: 0.25, block: [8, 12], both: 0.4, terrace: 0.3, run: 3 },
-  mainstreet: { yard: [0.05, 0.7], yardMin: 0.05, skew: 2.2, double: 0, shallow: 0.15, deep: 0, set: [0, 0], far: 0, park: 0.02, empty: 0.04, alley: 0.07, flag: 0, fence: 0.1, block: [5, 7], both: 0.75, terrace: 0.25, run: 2 },
+  mainstreet: { yard: [0.05, 0.7], yardMin: 0.05, skew: 2.2, double: 0, shallow: 0.45, deep: 0, set: [0, 0], far: 0, park: 0.02, empty: 0.04, alley: 0.07, flag: 0, fence: 0.1, block: [5, 7], both: 0.75, terrace: 0.25, run: 2 },
   urban: { yard: [0.1, 1.5], yardMin: 0.1, skew: 1.8, double: 0.03, shallow: 1, deep: 0.08, set: [2.4, 3.6], far: 0, park: 0.025, empty: 0.05, alley: 0.06, flag: 0.02, fence: 0.5, block: [6, 8], both: 0.65, terrace: 0.55, run: 5 },
   leafy: { yard: [3.0, 7.5], yardMin: 1.5, skew: 1, double: 0.08, shallow: 1, deep: 0.45, set: [3.4, 6.2], far: 0.3, park: 0.04, empty: 0.01, alley: 0, flag: 0.04, fence: 0.45, block: [8, 11], both: 0.45, terrace: 0, run: 1 },
   garden: { yard: [1.4, 4.0], yardMin: 0.8, skew: 1.2, double: 0.03, shallow: 1, deep: 0.4, set: [3.0, 5.6], far: 0.1, park: 0.06, empty: 0.02, alley: 0.02, flag: 0.01, fence: 0.4, block: [7, 10], both: 0.5, terrace: 0, run: 1 },
@@ -189,6 +189,12 @@ const TERRACE = new Set(['house_rowhouse_a', 'house_rowhouse_b', 'house_rowhouse
 // Post-war builder tracts: the same model mirrored and recoloured, at most `run` in a row.
 const TRACT = new Set(['house_ranch_a', 'house_ranch_b', 'house_ranch_c', 'house_splitlevel_a', 'house_splitlevel_b', 'house_capecod_a']);
 const ONE_PER_LEVEL = new Set(['bldg_church_a']);
+// Z2: models that carry lettering (fascia names, OPEN signs, painted ghost
+// signs): never mirrored, or the words read backwards.
+export const LETTERED = new Set(['shop_cafe_a', 'shop_corner_a', 'shop_laundromat_a', 'shop_mixeduse_a', 'bldg_garage_a']);
+// Z2: how many of one model a side of one block may have (a terrace or tract
+// run is one); a shop or a garage is once per block, a house a few times.
+const BLOCK_CAP = (m) => (/^(shop_|bldg_)/.test(m) ? 1 : /^apt_/.test(m) ? 1 : 3);
 
 // Each level is its own kind of place (by mood preset, one per level): the
 // district it opens on and where its later blocks may go.
@@ -224,9 +230,13 @@ const BACK_FENCE = 16; // the usual back fence line (m behind the lot line)
 const DRIVE_LEN = 9; // the shortest driveway the scenery lays (m behind the setback)
 const CAR_GAP = 1.2; // the scenery parks a driveway car at least this far behind the setback
 const FIRST_ORDER_T = 6.5; // s at the fastest bike's cruise: the intro card (6 s of riding) is gone first
-const NEAR_CUSTOMERS = 0; // a customer stretch's share of landings and lot-line setbacks
+// A customer stretch's share of the district's landings and of its setbacks
+// (Z2: was 0, a ruler-straight building line; a little of both now, still in reach).
+const DEEP_CUSTOMERS = 0.45;
+const SET_CUSTOMERS = 0.4;
 const FALLBACK = 10; // m: a porch off the customer stretch is a customer only if the stretch has none this much later
-const WANT_CUSTOMERS = 12.6; // m: the porch rhythm along a customer stretch (one-sided streets: SEGMENT)
+const WANT_CUSTOMERS = 12.45; // m: the porch rhythm along a customer stretch (one-sided streets: SEGMENT)
+const WANT_JITTER = 3.4; // m: +- spread of the wanted porch gap (Z2: was 2.4, a 12.6 m metronome)
 const STRETCH = [200, 400]; // m: a customer stretch on a two-sided street (hand-overs at cross streets / rails)
 const CROSS_T = 1.1; // s: switching sides between two customers needs this long at the level's top base speed
 const AHEAD = 50; // plan the frontage this far past a row before handing it out
@@ -268,6 +278,7 @@ export class Plan {
     this.info = info;
     this.deliverSide = deliverSide;
     this.trains = !!level.trains;
+    this.bizarro = level.preset === 'bizarro_dusk'; // Z2: the mirror world's street has its oddities (Scenery)
     this.customersOnly = !!customersOnly && deliverSide == null;
     const v = topSpeed(level);
     this.firstOrderZ = -FIRST_ORDER_T * v;
@@ -471,6 +482,7 @@ export class Plan {
     if (p.kind === 'building') {
       S.run = S.last && S.last.model === p.model ? S.run + 1 : 1;
       S.last = p;
+      S.prevB = p;
       S.recent.push(p.model);
     } else {
       S.last = null;
@@ -492,6 +504,7 @@ export class Plan {
       S.afterBlocker = true;
       S.afterCross = !blk.row.rail;
       S.last = null;
+      S.prevB = null;
       S.run = 0;
       return;
     }
@@ -612,7 +625,7 @@ export class Plan {
     const deliverable = this.isDeliverable(side);
     const corner = !!S.afterBlocker || (blk && room < 26);
     // (before the first order the street keeps its district's own rhythm)
-    const want = rhythm && S.lastPorch != null && S.c < this.firstOrderZ + 30 ? clamp(this.want - 1.0 * S.debt + (r.random() + r.random() - 1) * 2.4, MIN_GAP, MAX_WANT) : null;
+    const want = rhythm && S.lastPorch != null && S.c < this.firstOrderZ + 30 ? clamp(this.want - 1.0 * S.debt + (r.random() + r.random() - 1) * WANT_JITTER, MIN_GAP, MAX_WANT) : null;
     // Side yard: a delivery rhythm keeps it tight (the rhythm decides);
     // otherwise the district's own, mostly near its minimum, sometimes a
     // double lot.
@@ -630,6 +643,7 @@ export class Plan {
     // Terraces and builder tracts: the run goes on with the same model, the
     // building attached (terrace) or a normal yard apart (tract).
     const prev = S.last;
+    const nb = prev ?? S.prevB ?? null; // Z2: the building before, even across an alley or a park
     let forced = null;
     if (prev && !S.afterBlocker && S.run < (prev.span === 2 ? Math.min(ch.run, 2) : ch.run) && r.random() < ch.terrace && (TERRACE.has(prev.model) || TRACT.has(prev.model)) && DISTRICTS[district][prev.model]) {
       forced = prev.model;
@@ -639,8 +653,15 @@ export class Plan {
     // directly across the street; the last few on this side are unlikely.
     const across = this._acrossOf(S);
     const hard = new Set(across.map((p) => p.model));
-    if (!forced && prev) hard.add(prev.model);
+    if (!forced && nb) hard.add(nb.model);
     for (const m of this._used) hard.add(m);
+    // Z2: no shop twice on one side of a block, a house at most a few times
+    const bid = this._meta(this.indexAt(S.c)).block;
+    if (S.blockId !== bid) {
+      S.blockId = bid;
+      S.blockCount = {};
+    }
+    if (!forced) for (const [m, n] of Object.entries(S.blockCount)) if (n >= BLOCK_CAP(m)) hard.add(m);
     const soft = new Set(S.recent.slice(-4).filter(Boolean));
     const table = forced ? { [forced]: 1 } : { ...DISTRICTS[district] };
     if (!forced && corner && r.random() < 0.65) for (const [m, w] of Object.entries(CORNER[district] ?? CORNER.default)) table[m] = (table[m] ?? 0) + w;
@@ -654,16 +675,17 @@ export class Plan {
       for (const [m, w0] of Object.entries(tbl)) {
         if (!(w0 > 0) || !this.info(m)?.box || ex.has(m)) continue;
         if (ONE_PER_LEVEL.has(m) && rhythm) continue;
-        let mirs = [1, -1];
+        let mirs = LETTERED.has(m) ? [1] : [1, -1];
         let flush = false;
         if (m === 'shop_corner_a') {
-          if (S.afterBlocker && S.afterCross) mirs = [side];
-          else if (blk && !blk.row.rail) {
-            mirs = [-side];
+          // (never mirrored: the +1 side's first lot past a corner, the -1 side's last before one)
+          if (S.afterBlocker && S.afterCross && side > 0) mirs = [1];
+          else if (blk && !blk.row.rail && side < 0) {
+            mirs = [1];
             flush = true;
           } else continue;
         }
-        if (forced && prev) mirs = TERRACE.has(m) ? [prev.mirror ? -1 : 1] : [prev.mirror ? 1 : -1];
+        if (forced && prev && !LETTERED.has(m)) mirs = TERRACE.has(m) ? [prev.mirror ? -1 : 1] : [prev.mirror ? 1 : -1];
         for (const mir of mirs) {
           const f = this._fit(S, m, mir, blk, yard, yardMin, want, rhythm, flush);
           if (!f) continue;
@@ -687,6 +709,7 @@ export class Plan {
     if (!pick) return null;
     const { m, mir, f } = pick;
     if (m !== forced) forced = null;
+    if (!forced) S.blockCount[m] = (S.blockCount[m] ?? 0) + 1;
     if (ONE_PER_LEVEL.has(m)) this._used.add(m);
     const I = this.info(m);
     const style = STYLES[m] ?? STYLES.far_house_a;
@@ -707,8 +730,9 @@ export class Plan {
     const t = r.random();
     // (a customer stretch keeps its targets near the sidewalk: fewer
     // landings, porches at the lot line, so the throw is not from the kerb lane)
-    const near = this.customersOnly && rhythm ? NEAR_CUSTOMERS : 1;
-    if (deliverable && t < ch.deep * near) {
+    const cust = this.customersOnly && rhythm;
+    const near = cust ? SET_CUSTOMERS : 1;
+    if (deliverable && t < ch.deep * (cust ? DEEP_CUSTOMERS : 1)) {
       if (deepMax >= ch.set[0]) {
         deep = true;
         setback = ch.set[0] + r.random() * (deepMax - ch.set[0]);
@@ -760,7 +784,7 @@ export class Plan {
     // Paint: weighted by the model's schemes, never the siding of the
     // building next door or directly across (a terrace / tract recolours).
     const avoid = new Set(across.map((p) => p.scheme[0]));
-    if (prev) avoid.add(prev.scheme[0]);
+    if (nb) avoid.add(nb.scheme[0]);
     let schemes = style.schemes.filter((s) => !avoid.has(s[0]));
     if (!schemes.length) schemes = style.schemes;
     const scheme = schemes[r.int(schemes.length)];
