@@ -326,14 +326,15 @@ export class Session {
     };
   }
 
-  // The next deliverable lot ahead of the rider (not used, not missed), or null.
+  // The next deliverable lot ahead of the rider (not used, not missed, no order
+  // already in the air on its way there), or null.
   nextLot() {
     const lots = this.street?.lots;
     const p = this.rider?.position;
     if (!lots || !p) return null;
     let best = null;
     for (const lot of lots) {
-      if (!lot.deliverable || lot.used || lot.missed || !lot.porch) continue;
+      if (!lot.deliverable || lot.used || lot.missed || lot.pending > 0 || !lot.porch) continue;
       if (lot.porch.z > p.z + 2) continue; // already level with or behind the rider
       if (!best || lot.porch.z > best.porch.z) best = lot;
     }
