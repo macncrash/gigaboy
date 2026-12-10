@@ -53,7 +53,7 @@ const DIP_C = 9; // damping (1/s): a small overshoot
 const DIP_HOP = -0.9; // impulse (m/s) when the bike is launched
 const DIP_LAND = -2.2; // impulse when it lands
 
-const KNOCK = { back: 0, height: -1.05, ahead: 3, lookY: 0.4, fov: 4, orbit: 0.75, dist: 5.2 };
+const KNOCK = { back: 0, height: -1.05, ahead: 3, lookY: 0.4, fov: 4, orbit: 0.45, dist: 5.2 };
 
 const SHAKE_ROLL = 0.05; // rad per metre of fx.cameraOffset.x
 const SHAKE_PITCH = 0.035; // rad per metre of fx.cameraOffset.y

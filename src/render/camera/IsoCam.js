@@ -23,7 +23,7 @@ const LEAD = 0.34; // look this far ahead of the rider (down the street), x the 
 // the rider sits in the lower part of the view with the road ahead above
 const SIDE_SHIFT = 1.6; // toward the delivery side on one-sided levels
 const BIAS_LAMBDA = 2;
-const KNOCK_ZOOM = 0.85; // wipe-out: punch in this much (1.85x) on the wreck
+const KNOCK_ZOOM = 1.1; // wipe-out: punch in this much (2.1x) on the wreck
 const KNOCK_CENTRE = 1; // ... and bring it this far toward the centre of the view
 
 export class IsoCam {

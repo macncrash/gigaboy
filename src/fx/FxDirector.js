@@ -84,6 +84,7 @@ const ISO_SIZE = 1.6; // particle size multiplier in the (distant, orthographic)
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _dir = new THREE.Vector3();
+const _hc = new THREE.Vector3(); // hazard contact point
 const UP = new THREE.Vector3(0, 1, 0);
 const BACK = new THREE.Vector3(0, 0, 1);
 
@@ -338,7 +339,15 @@ export class FxDirector {
 
   _onHazard(e) {
     const style = HAZARD_STYLE[e.kind] || 'bot';
-    const at = e.at || this._riderAt(0.4);
+    let at = e.at || this._riderAt(0.4);
+    // Burst at the point of contact, not at a vehicle's centre (which can be
+    // metres away — between the rider and the chase camera for a car alongside).
+    const rp = this.rider?.position;
+    if (at && rp && e.at) {
+      _hc.subVectors(e.at, rp).setY(0);
+      const d = _hc.length();
+      if (d > 0.7) at = _hc.multiplyScalar(0.7 / d).add(rp).setY(Math.max(0, e.at.y));
+    }
     if (at) {
       _v.copy(at);
       _v.y = Math.max(_v.y, 0) + 0.8;
