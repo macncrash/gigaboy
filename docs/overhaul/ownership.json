@@ -161,6 +161,49 @@
         "assets/**/house_splitlevel_a.*",
         "assets/blender/assets/*/_a9_*.py"
       ]
+    },
+    "F1": {
+      "owns": [
+        "src/world/Street.js",
+        "src/world/street/**",
+        "src/world/layout.js",
+        "src/gameplay/Trains.js",
+        "assets/blender/assets/**",
+        "assets/catalog/**",
+        "assets/glb/**",
+        "assets/previews/**"
+      ]
+    },
+    "F2": {
+      "owns": [
+        "src/render/camera/**",
+        "src/gameplay/Throws.js",
+        "src/gameplay/throws/**",
+        "src/ui/Hud.js",
+        "src/ui/bindings.js",
+        "src/styles/hud.css",
+        "src/fx/**",
+        "src/engine/Particles.js"
+      ]
+    },
+    "F3": {
+      "owns": [
+        "src/gameplay/Hazards.js",
+        "src/gameplay/hazards/**",
+        "src/gameplay/Pickups.js",
+        "src/core/Autopilot.js",
+        "src/core/Quality.js",
+        "src/render/Atmosphere.js",
+        "src/audio/**",
+        "src/ui/flow.js",
+        "src/ui/TouchControls.js",
+        "src/ui/screens/**",
+        "src/styles/base.css",
+        "src/styles/touch.css",
+        "src/styles/screens.css",
+        "index.html",
+        "src/main.js"
+      ]
     }
   }
 }
