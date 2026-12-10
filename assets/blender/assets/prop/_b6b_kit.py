@@ -158,7 +158,7 @@ class Kit:
               node=None):
         """Toy wheel: tyre cylinder + proud hub disc on both sides."""
         rot = (0, 90, 0) if axis == 'X' else (90, 0, 0)
-        self.cyl(f'{name}_t', r, w, loc, tyre, segs=segs, rot=rot, bevel=min(0.01, r * 0.15), node=node)
+        self.cyl(f'{name}_t', r, w, loc, tyre, segs=segs, rot=rot, bevel=0.01 if r >= 0.15 else 0.0, node=node)
         self.cyl(f'{name}_h', r * hub_r, w + 0.012, loc, hub, segs=max(6, segs - 2), rot=rot, node=node)
 
     def gable(self, name, x0, x1, y0, y1, z0, ridge, over=0.12, thick=0.06, mc=ROOF, node=None):

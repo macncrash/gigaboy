@@ -1,0 +1,14 @@
+{
+  "name": "prop_sandbox",
+  "kind": "static",
+  "size": [
+    1.6,
+    0.4,
+    1.6
+  ],
+  "tris": {
+    "lod0": 560
+  },
+  "maxKb": 14,
+  "placeholder_color": "#B8875A"
+}

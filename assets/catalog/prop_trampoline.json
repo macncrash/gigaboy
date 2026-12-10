@@ -1,0 +1,17 @@
+{
+  "name": "prop_trampoline",
+  "kind": "static",
+  "size": [
+    3.19,
+    1.07,
+    3.19
+  ],
+  "tris": {
+    "lod0": 770
+  },
+  "maxKb": 18,
+  "placeholder_color": "#2F3E66",
+  "paint": {
+    "A": "door.navy"
+  }
+}

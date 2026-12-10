@@ -1,0 +1,17 @@
+{
+  "name": "prop_swingset",
+  "kind": "static",
+  "size": [
+    5.88,
+    2.16,
+    1.66
+  ],
+  "tris": {
+    "lod0": 650
+  },
+  "maxKb": 14,
+  "placeholder_color": "#3F5B4A",
+  "paint": {
+    "A": "trim.forest"
+  }
+}

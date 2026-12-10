@@ -1,0 +1,17 @@
+{
+  "name": "prop_trike",
+  "kind": "static",
+  "size": [
+    0.57,
+    0.61,
+    0.85
+  ],
+  "tris": {
+    "lod0": 760
+  },
+  "maxKb": 17,
+  "placeholder_color": "#C8433A",
+  "paint": {
+    "A": "cloth.red"
+  }
+}
