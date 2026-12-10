@@ -26,9 +26,11 @@ export const LAWN_X = (LOT_LINE + GROUND_HALF) / 2;
 export const LAWN_W = GROUND_HALF - LOT_LINE;
 export const FAR_ROW_X = 36; // second row of (lod1) houses for depth
 
-// Ground strips are one long mesh per shift; 1200 m is plenty for any shift.
-export const ROAD_LEN = 800 * Z_SCALE;
-export const ROAD_MID = -ROAD_LEN / 2 + 90; // the ground starts 90 m behind the start line
+// Ground strips are one long mesh per shift, sized from the level: the
+// fastest vehicle boosting for the whole time limit, plus GROUND_MARGIN
+// (Street extends it if anyone ever gets further).
+export const GROUND_BEHIND = 90; // the ground starts this far behind the start line
+export const GROUND_MARGIN = 300;
 
 // Lots.
 export const HOUSE_SETBACK = 7.0; // placeholder houses only: + up to 0.9 jitter

@@ -5,7 +5,7 @@
 // each) with runtime canvas textures; disposed on reset.
 // The road surface is y = 0; everything outside the kerb sits KERB_H higher.
 import * as THREE from 'three';
-import { GROUND_HALF, KERB_H, KERB_W, LOT_LINE, ROAD_HALF, ROAD_LEN, ROAD_MID, SIDEWALK_IN, STREET_W } from '../layout.js';
+import { GROUND_HALF, KERB_H, KERB_W, LOT_LINE, ROAD_HALF, SIDEWALK_IN, STREET_W } from '../layout.js';
 import { disposeObject3D } from '../../engine/dispose.js';
 import { paletteColor } from '../../render/MaterialLibrary.js';
 import { Rng } from '../../core/Rng.js';
@@ -224,14 +224,17 @@ export class Ground {
   constructor(root) {
     this.root = root;
     this.meshes = [];
+    this.zNear = 0;
+    this.zFar = 0;
   }
 
-  /** plan: the street plan (cross streets). Optional. */
-  build(plan = null) {
+  /** plan: the street plan (cross streets, rail corridors). Covers world z from zA down to zB. */
+  build(plan = null, zA = 90, zB = -1110) {
     this.reset();
-    const zA = ROAD_MID + ROAD_LEN / 2;
-    const zB = ROAD_MID - ROAD_LEN / 2;
+    this.zNear = zA;
+    this.zFar = zB;
     const crosses = plan ? plan.crossings(zA, zB) : [];
+    const rails = plan?.rails ? plan.rails(zA, zB) : [];
     const cutFor = (side, half) => crosses.filter((c) => c.sides.includes(side)).map((c) => [c.z + half, c.z - half]);
     const std = (opts) => new THREE.MeshStandardMaterial({ roughness: 0.95, ...opts });
     const add = (q, material, name) => {
@@ -283,7 +286,8 @@ export class Ground {
     }
     // cross-street boxes and crosswalks over the main road
     for (const c of crosses) this._mainDecals(decal, c);
-    this._roadDecals(decal, zA, zB, crosses, plan);
+    for (const r of rails) this._railDecals(decal, r.z);
+    this._roadDecals(decal, zA, zB, [...crosses, ...rails], plan);
 
     const roadMat = std({ map: roadTexture() });
     add(road, roadMat, 'road');
@@ -313,6 +317,32 @@ export class Ground {
     }
   }
 
+  // The rail corridor: a crossing panel over the road, a ballast bed and a
+  // rough verge out through the yards on both sides, the sidewalk crossing
+  // the line on its own panel. The rails and ties themselves are Trains'.
+  _railDecals(q, z) {
+    const uv = (x, zz) => [x / 3, zz / 3];
+    const ballast = new THREE.Color().lerpColors(paletteColor('concrete.foundation'), paletteColor('asphalt.gutter'), 0.45);
+    const verge = new THREE.Color().lerpColors(paletteColor('grass.dry'), paletteColor('grass.lawn'), 0.35);
+    const panel = paletteColor('concrete.foundation');
+    q.rect(-ROAD_HALF, ROAD_HALF, z + 1.5, z - 1.5, 0.003, uv, panel);
+    for (const side of [-1, 1]) {
+      const sx = (x) => side * x;
+      const FAR = 75;
+      q.rect(sx(ROAD_HALF + KERB_W), sx(SIDEWALK_IN), z + 1.9, z - 1.9, KERB_H + 0.007, uv, ballast);
+      q.rect(sx(SIDEWALK_IN), sx(LOT_LINE), z + 1.5, z - 1.5, KERB_H + 0.007, uv, panel);
+      q.rect(sx(LOT_LINE), sx(FAR), z + 2.1, z - 2.1, KERB_H + 0.007, uv, ballast);
+      for (const e of [-1, 1]) q.rect(sx(LOT_LINE), sx(FAR), z + e * 2.1, z + e * 4.9, KERB_H + 0.005, uv, verge);
+    }
+    // stop lines and the white X ahead of the crossing, both directions
+    const white = paletteColor('asphalt.line_white');
+    for (const e of [-1, 1]) {
+      const zs = z + e * 4.2;
+      const x0 = e > 0 ? 0.25 : -ROAD_HALF + 0.6;
+      q.rect(x0, x0 + ROAD_HALF - 0.85, zs + 0.2, zs - 0.2, 0.006, uv, white);
+    }
+  }
+
   _crossDecals(q, side, z) {
     const white = paletteColor('asphalt.line_white');
     const uv = (x, zz) => [x / 4, zz / 4];
@@ -326,25 +356,25 @@ export class Ground {
 
   // Manholes, patches and drains, deterministic per plan.
   _roadDecals(q, zA, zB, crosses, plan) {
-    const r = new Rng((plan?.rng?.seed ?? 7) ^ 0x9e3779b9);
+    const r = new Rng((plan?.seed ?? 7) ^ 0x9e3779b9);
     const uv = (x, z) => [x / 3, z / 3];
     const near = (z, pad) => crosses.some((c) => Math.abs(c.z - z) < ROAD_HALF + pad);
     const metal = paletteColor('metal.steel');
-    const rim = paletteColor('asphalt.gutter');
-    const patch = paletteColor('asphalt.patch');
+    const rim = new THREE.Color().lerpColors(paletteColor('asphalt.base'), paletteColor('concrete.foundation'), 0.35);
+    const lid = new THREE.Color().lerpColors(paletteColor('metal.steel'), paletteColor('asphalt.base'), 0.35);
+    // Patches: a shade off the asphalt, never a black hole.
+    const patch = new THREE.Color().lerpColors(paletteColor('asphalt.base'), paletteColor('asphalt.patch'), 0.45);
     for (let z = zA - 20; z > zB; z -= 26 + r.random() * 40) {
       if (near(z, 3)) continue;
       const x = (r.random() - 0.5) * 3.6;
-      // manhole: rim + cover (octagons approximated by two crossed squares)
-      for (const rot of [0, Math.PI / 4]) {
-        this._disc(q, x, z, 0.42, 0.005, rim, rot);
-        this._disc(q, x, z, 0.36, 0.006, metal, rot);
-      }
+      // manhole: a round rim and cover
+      this._round(q, x, z, 0.46, 0.005, rim, 14);
+      this._round(q, x, z, 0.38, 0.006, lid, 14);
     }
-    for (let z = zA - 10; z > zB; z -= 18 + r.random() * 30) {
+    for (let z = zA - 10; z > zB; z -= 22 + r.random() * 36) {
       if (near(z, 2)) continue;
-      const w = 0.8 + r.random() * 2.2;
-      const d = 0.8 + r.random() * 3;
+      const w = 0.7 + r.random() * 1.6;
+      const d = 0.8 + r.random() * 2.2;
       const x = (r.random() - 0.5) * (STREET_W - w - 1);
       q.rect(x - w / 2, x + w / 2, z, z - d, 0.003, uv, patch);
     }
@@ -356,11 +386,15 @@ export class Ground {
     void zB;
   }
 
-  _disc(q, x, z, r, y, color, rot) {
-    const c = Math.cos(rot) * r;
-    const s = Math.sin(rot) * r;
-    const P = [[x - c + s, y, z + s + c], [x + c + s, y, z - s + c], [x + c - s, y, z - s - c], [x - c - s, y, z + s - c]];
-    q.quad(P[0], P[1], P[2], P[3], [0, 1, 0], P.map((p) => [p[0], p[2]]), color);
+  /** A flat n-gon (fan of degenerate quads). */
+  _round(q, x, z, r, y, color, n) {
+    for (let i = 0; i < n; i += 2) {
+      const a = (k) => (k / n) * Math.PI * 2;
+      const P = (k) => [x + Math.cos(a(k)) * r, y, z - Math.sin(a(k)) * r];
+      const C = [x, y, z];
+      const pts = [C, P(i), P(i + 1), P(i + 2)];
+      q.quad(pts[0], pts[1], pts[2], pts[3], [0, 1, 0], pts.map((p) => [p[0], p[2]]), color);
+    }
   }
 
   reset() {
