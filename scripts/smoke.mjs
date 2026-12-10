@@ -99,6 +99,10 @@ async function playLevel(page, level, camera) {
     hits,
     hitKinds,
     stars: st.stars,
+    missed: st.missed,
+    windows: st.windows,
+    penalties: +(+st.penalties).toFixed(2),
+    doubleCounted: st.doubleCounted,
     score: Math.round(st.score),
     maxDrawCalls: calls,
     maxTriangles: tris,
@@ -119,9 +123,10 @@ try {
       report.runs.push(r);
       console.log(
         `  L${level} ${r.success ? 'PASS' : 'FAIL'} reason=${r.reason} ${r.delivered}/${r.target} ` +
-          `t=${r.duration}s hits=${r.hits}${JSON.stringify(r.hitKinds)} stars=${r.stars} calls=${r.maxDrawCalls} tris=${r.maxTriangles}`
+          `t=${r.duration}s hits=${r.hits}${JSON.stringify(r.hitKinds)} stars=${r.stars} missed=${r.missed} windows=${r.windows} penalties=${r.penalties} calls=${r.maxDrawCalls} tris=${r.maxTriangles}`
       );
       if (r.nan) fail(`L${level}/${camera}: NaN in game state`);
+      if (r.doubleCounted) fail(`L${level}/${camera}: ${r.doubleCounted} order(s) both charged as missed and paid as delivered`);
       if (!r.success) {
         const m = `L${level}/${camera}: did not complete (reason=${r.reason}, ${r.delivered}/${r.target}, stars=${r.stars})`;
         if (warnLevels.has(level)) warn(m);

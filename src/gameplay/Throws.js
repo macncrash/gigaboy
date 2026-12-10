@@ -139,12 +139,20 @@ export class Throws {
     this.aimSide = side;
     const p = this.rider.position;
     this._solve(side, p.x, p.z, _hit);
+    // The lot this lob is already going to land on must not be written off as
+    // a missed order while the item is still in the air.
+    const bound = _hit.riser ? null : this.landingTarget(_hit.point);
+    const pending = bound && bound.result !== 'miss' && bound.result !== 'window' ? bound.lot : null;
+    if (pending) pending.pending = (pending.pending || 0) + 1;
     this.flight.launch({
       traj: this._traj,
       hit: _hit,
       side,
       hand: (out) => this.rider.handWorld?.(side, out) ?? null,
-      onLand: (it) => this._onLand(it),
+      onLand: (it) => {
+        if (pending) pending.pending--;
+        return this._onLand(it);
+      },
     });
     this.bus.emit(EV.THROW, { side, at: new THREE.Vector3(p.x, this._traj.s.y, p.z) });
     return true;
@@ -210,7 +218,7 @@ export class Throws {
     out.lot = null;
     out.quality = null;
     for (const lot of this.street.lots) {
-      if (lot.used || !lot.deliverable) continue;
+      if (lot.used || lot.missed || !lot.deliverable) continue;
       out.lot = lot;
       if (lot.mailbox && zoneDist(pos.x, pos.z, lot.mailbox) < MAILBOX_R) {
         out.result = 'bonus';

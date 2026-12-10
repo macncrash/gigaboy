@@ -63,26 +63,27 @@ try {
   }
 
   if (args.grid && written.length) {
-    const sheet = path.join(outDir, 'contact-sheet.png');
+    const sheet = path.join(outDir, 'contact-sheet.jpg');
     const page = await browser.newPage();
-    const imgs = written.map((f) => ({
-      label: path.basename(f, '.png'),
-      src: `data:image/png;base64,${readFileSync(f).toString('base64')}`,
-    }));
-    const data = await page.evaluate(async (imgs) => {
-      const cols = Math.min(4, imgs.length);
-      const cw = 480;
-      const ch = 300;
-      const rows = Math.ceil(imgs.length / cols);
+    // One image per call: a single message with every PNG in it can exceed
+    // what the browser connection carries and close the page.
+    const cols = Math.min(4, written.length);
+    const cw = 480;
+    const ch = 300;
+    await page.evaluate((cols, cw, ch, n) => {
       const c = document.createElement('canvas');
       c.width = cols * cw;
-      c.height = rows * (ch + 22);
+      c.height = Math.ceil(n / cols) * (ch + 22);
       const g = c.getContext('2d');
       g.fillStyle = '#111';
       g.fillRect(0, 0, c.width, c.height);
-      for (let i = 0; i < imgs.length; i++) {
+      window.__sheet = { c, g };
+    }, cols, cw, ch, written.length);
+    for (let i = 0; i < written.length; i++) {
+      await page.evaluate(async (i, label, src, cols, cw, ch) => {
+        const { g } = window.__sheet;
         const im = new Image();
-        im.src = imgs[i].src;
+        im.src = src;
         await im.decode();
         const s = Math.min(cw / im.width, ch / im.height);
         const x = (i % cols) * cw;
@@ -90,10 +91,10 @@ try {
         g.drawImage(im, x + (cw - im.width * s) / 2, y, im.width * s, im.height * s);
         g.fillStyle = '#eee';
         g.font = '14px sans-serif';
-        g.fillText(imgs[i].label, x + 6, y + ch + 16);
-      }
-      return c.toDataURL('image/png').split(',')[1];
-    }, imgs);
+        g.fillText(label, x + 6, y + ch + 16);
+      }, i, path.basename(written[i], '.png'), `data:image/png;base64,${readFileSync(written[i]).toString('base64')}`, cols, cw, ch);
+    }
+    const data = await page.evaluate(() => window.__sheet.c.toDataURL('image/jpeg', 0.85).split(',')[1]);
     writeFileSync(sheet, Buffer.from(data, 'base64'));
     await page.close();
     console.log(sheet);

@@ -66,6 +66,21 @@ export function installDebug({ game, audio, flow }) {
   });
   game.bus.on(EV.SHIFT_END, (e) => (result = { success: e.success, reason: e.reason }));
 
+  // Order bookkeeping the smoke test asserts on: one lot must never be both
+  // charged as a missed order and paid as a delivery.
+  const ledger = { delivered: new Set(), missed: new Set(), both: 0, windows: 0 };
+  game.bus.on(EV.DELIVERY, (e) => {
+    if (e.result === 'window') return void ledger.windows++;
+    if (e.lotId == null) return;
+    if (ledger.missed.has(e.lotId)) ledger.both++;
+    ledger.delivered.add(e.lotId);
+  });
+  game.bus.on(EV.ORDER_MISSED, (e) => {
+    if (e.lotId == null) return;
+    if (ledger.delivered.has(e.lotId)) ledger.both++;
+    ledger.missed.add(e.lotId);
+  });
+
   // Input override: while the harness drives, the game reads these intents.
   const input = game.input;
   const origSteer = input.steerAxis.bind(input);
@@ -158,6 +173,10 @@ export function installDebug({ game, audio, flow }) {
       result = null;
       nan = false;
       events.length = 0;
+      ledger.delivered.clear();
+      ledger.missed.clear();
+      ledger.both = 0;
+      ledger.windows = 0;
       flow.startLevel(level - 1, vehicle);
       audio?.stopMusic(); // no background timers during harness runs
       started = true;
@@ -252,6 +271,10 @@ export function installDebug({ game, audio, flow }) {
         score: s.score ?? 0,
         ammo: s.ammo ?? 0,
         time: s.time ?? 0,
+        missed: s.missed ?? 0,
+        penalties: s.penalties ?? 0,
+        windows: ledger.windows,
+        doubleCounted: ledger.both,
         riderState: game.rider.down ? 'down' : 'riding',
         camera: game.cameras.mode,
         ended: started && !game.running,

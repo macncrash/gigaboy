@@ -115,7 +115,11 @@ export class Lots {
   // A deliverable house that slips behind you undelivered is a missed order.
   checkMissed(pz, onMissed) {
     for (const lot of this.lots) {
-      if (lot.deliverable && !lot.used && !lot.missed && lot.slotZ > pz + MISSED_BEHIND) {
+      if (!lot.deliverable || lot.used || lot.missed || lot.pending) continue;
+      // Measured from the lot's own targets (they sit anywhere in the slot),
+      // and never while a thrown order is still in the air on its way there.
+      const z = lot.porch ? Math.min(lot.porch.z, lot.mailbox?.z ?? lot.porch.z) : lot.slotZ;
+      if (z > pz + MISSED_BEHIND) {
         lot.missed = true;
         onMissed?.(lot);
       }
