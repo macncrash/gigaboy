@@ -7,9 +7,12 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { unpack, CATALOG } from './pack.js';
 import { materials } from '../render/MaterialLibrary.js';
+import { buildShadowProxies } from './shadowProxy.js';
+import { yieldTask } from './schedule.js';
 
 const RESERVED = /^(lod[01]|wheel_\w+|steer_pivot|crank|pedal_[LR]|rotor_\w+|boom_pivot|lid|flag|beacon|window_pane(_2)?|lamp_[LR]|door_\w+|boom|glow_\w+|var_\w+|head)$/;
 const records = new Map(); // name -> { scene, clips, skinned, anchors, colliders, tris }
+const SLICE_MS = 40; // longest stretch of GLB parsing between yields
 
 function process(name, gltf) {
   const scene = gltf.scene;
@@ -46,16 +49,25 @@ function process(name, gltf) {
 export const glbs = {
   catalog: CATALOG,
 
+  // Parsing ~180 GLBs is a few hundred ms of main-thread work on a laptop and
+  // several seconds on a slow phone. Parsed one after another with a yield to
+  // the event loop every SLICE_MS, so no single task blocks the page (the
+  // loading card animates, input is not dead) — same total work, same result.
   async loadAll(onProgress) {
-    const buffers = unpack();
+    const buffers = await unpack();
     await MeshoptDecoder.ready;
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     let done = 0;
-    await Promise.all([...buffers].map(async ([name, buf]) => {
+    let slice = performance.now();
+    for (const [name, buf] of buffers) {
       const gltf = await loader.parseAsync(buf, '');
       records.set(name, process(name, gltf));
       onProgress?.(++done / buffers.size);
-    }));
+      if (performance.now() - slice > SLICE_MS) {
+        await yieldTask();
+        slice = performance.now();
+      }
+    }
     return records.size;
   },
 
@@ -68,6 +80,12 @@ export const glbs = {
   instance(name, opts = {}) {
     const rec = records.get(name);
     if (!rec) return null;
+    // Merged depth-only stand-ins for the shadow pass (see shadowProxy.js),
+    // built the first time a model is instanced.
+    if (!rec.proxied) {
+      rec.proxied = true;
+      buildShadowProxies(name, rec.scene);
+    }
     const obj = rec.skinned ? SkeletonUtils.clone(rec.scene) : rec.scene.clone();
     const paint = { ...(CATALOG[name]?.paint ?? {}), ...(opts.paint ?? {}) };
     const nodes = {};

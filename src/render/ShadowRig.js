@@ -12,6 +12,7 @@
 //                            street slice the camera can see — so no texels
 //                            are spent on lawn nobody looks at
 import * as THREE from 'three';
+import { MAIN_BIT, setShadowPass } from '../assets/shadowProxy.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const _p = new THREE.Vector3();
@@ -109,4 +110,47 @@ export class ShadowRig {
     this.light.position.copy(this.focus).addScaledVector(this.dir, this._lift);
     this.light.target.updateMatrixWorld();
   }
+}
+
+// ---------------------------------------------------------------------------
+// The shadow pass around WebGLShadowMap.render (installed once by main.js).
+//
+//  - Shadow proxies (assets/shadowProxy.js) stand in for dynamic models: the
+//    real meshes live on MAIN_LAYER, which every rendering camera sees and
+//    the shadow pass (which tests objects against the MAIN camera's layers)
+//    does not; proxies are Meshes only while the pass runs.
+//  - When the tier no longer wants shadows (a runtime step-down to low; the
+//    lit programs keep their shadow code, toggling it would recompile them
+//    all), the map is cleared instead of drawn: no casters, no shadow draws.
+//  - renderer.shadowMap.gbCalls: draw calls of the last shadow pass
+//    (three resets info.render right after it, so it is counted here).
+const EMPTY = new THREE.Scene();
+
+export function installShadowPass(renderer, quality) {
+  const sm = renderer.shadowMap;
+  if (sm.gbWrapped) return;
+  sm.gbWrapped = true;
+  sm.gbCalls = 0;
+  const shadowRender = sm.render;
+  sm.render = function (lights, scene, camera) {
+    const info = renderer.info.render;
+    const before = info.calls;
+    const mask = camera.layers.mask;
+    camera.layers.mask = mask & ~MAIN_BIT;
+    setShadowPass(true);
+    try {
+      shadowRender.call(this, lights, quality && quality.shadows === false ? EMPTY : scene, camera);
+    } finally {
+      setShadowPass(false);
+      camera.layers.mask = mask | MAIN_BIT;
+    }
+    sm.gbCalls = info.calls - before;
+  };
+  // Objects are culled against the camera's layers BEFORE the shadow pass:
+  // every camera must see MAIN_LAYER from its first frame.
+  const render = renderer.render;
+  renderer.render = function (scene, camera) {
+    if (camera && !(camera.layers.mask & MAIN_BIT)) camera.layers.mask |= MAIN_BIT;
+    return render.call(this, scene, camera);
+  };
 }

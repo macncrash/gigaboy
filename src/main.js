@@ -13,6 +13,8 @@ import { Game } from './game/Game.js';
 import { AudioEngine } from './audio/AudioEngine.js';
 import { bindAudio } from './audio/bindings.js';
 import { mountFlow } from './ui/flow.js';
+import { installShadowPass } from './render/ShadowRig.js';
+import { yieldTask } from './assets/schedule.js';
 
 let booted = false;
 
@@ -63,7 +65,14 @@ window.addEventListener('unhandledrejection', (e) => showBootError(e.reason));
 async function boot() {
   if (!hasWebGL()) throw Object.assign(new Error('WebGL is not available'), { code: 'webgl' });
   await assets.loadAll();
+  await yieldTask(); // let the loading card paint between the big steps (slow phones)
   const game = new Game(document.getElementById('game-canvas'), { assets });
+  installShadowPass(game.renderer.three, game.quality); // shadow proxies + a step-down that sheds the shadow pass
+  // Production: no synchronous program-status query after every shader compile
+  // (a stall per program on the first frames). The harness keeps the check so
+  // smoke runs still report shader errors.
+  if (!(import.meta.env.DEV || import.meta.env.MODE === 'harness')) game.renderer.three.debug.checkShaderErrors = false;
+  await yieldTask();
   const audio = new AudioEngine();
   bindAudio(game.bus, audio);
   audio.attach?.({ time: game.time, hazards: game.hazards }); // true slow-motion scale + live hazard positions for the loops
