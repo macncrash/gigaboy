@@ -1,0 +1,43 @@
+{
+  "name": "bldg_garage_a",
+  "kind": "static",
+  "lots": 1,
+  "size": [
+    13.2,
+    7.4,
+    17.1
+  ],
+  "tris": {
+    "lod0": 7000,
+    "lod1": 1400
+  },
+  "maxKb": 130,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane",
+    "door_roll"
+  ],
+  "variants": [
+    "var_car_blocks",
+    "var_sign_pole",
+    "var_tyres_b",
+    "var_drums",
+    "var_ac"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porchlight": null,
+    "karen": null,
+    "driveway": null
+  },
+  "paint": {
+    "A": "siding.butter",
+    "B": "trim.navy",
+    "C": "roof.charcoal"
+  },
+  "placeholder_color": "#D9C27A"
+}
