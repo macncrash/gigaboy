@@ -1,0 +1,14 @@
+{
+  "name": "prop_hose_reel",
+  "kind": "static",
+  "size": [
+    0.88,
+    0.87,
+    1.37
+  ],
+  "tris": {
+    "lod0": 610
+  },
+  "maxKb": 14,
+  "placeholder_color": "#6E9E3E"
+}

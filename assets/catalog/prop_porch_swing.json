@@ -1,0 +1,17 @@
+{
+  "name": "prop_porch_swing",
+  "kind": "static",
+  "size": [
+    2.5,
+    2.14,
+    1.53
+  ],
+  "tris": {
+    "lod0": 750
+  },
+  "maxKb": 18,
+  "placeholder_color": "#B8875A",
+  "paint": {
+    "A": "cloth.teal"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "prop_firepit",
+  "kind": "static",
+  "size": [
+    1.91,
+    0.44,
+    1.73
+  ],
+  "tris": {
+    "lod0": 470
+  },
+  "maxKb": 11,
+  "placeholder_color": "#B8B0A2"
+}

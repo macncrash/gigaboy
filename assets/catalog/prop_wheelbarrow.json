@@ -1,0 +1,20 @@
+{
+  "name": "prop_wheelbarrow",
+  "kind": "static",
+  "size": [
+    0.7,
+    0.71,
+    1.59
+  ],
+  "tris": {
+    "lod0": 460
+  },
+  "maxKb": 16,
+  "placeholder_color": "#E24A3B",
+  "variants": [
+    "var_load"
+  ],
+  "paint": {
+    "A": "hazard.red"
+  }
+}

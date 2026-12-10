@@ -1,0 +1,17 @@
+{
+  "name": "prop_grill",
+  "kind": "static",
+  "size": [
+    0.7,
+    0.96,
+    0.68
+  ],
+  "tris": {
+    "lod0": 540
+  },
+  "maxKb": 15,
+  "placeholder_color": "#33303A",
+  "paint": {
+    "A": "cloth.black"
+  }
+}
