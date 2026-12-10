@@ -33,7 +33,7 @@ export function gbAssets({ dir = process.env.GB_GLB_DIR || 'assets/glb', catalog
       if (fs.existsSync(c)) for (const f of fs.readdirSync(c).filter((f) => f.endsWith('.json')).sort()) {
         this.addWatchFile(path.join(c, f));
         const j = JSON.parse(fs.readFileSync(path.join(c, f), 'utf8'));
-        cat[j.name] = { kind: j.kind ?? 'static', size: j.size, paint: j.paint, placeholder_color: j.placeholder_color, ...(j.lots ? { lots: j.lots } : {}) };
+        cat[j.name] = { kind: j.kind ?? 'static', size: j.size, paint: j.paint, placeholder_color: j.placeholder_color, ...(j.lots ? { lots: j.lots } : {}), ...(j.variants ? { variants: j.variants } : {}) };
       }
       const pack = zlib.deflateRawSync(Buffer.concat(bufs), { level: 9 }).toString('base64');
       return `export const PACK=${JSON.stringify(pack)};\nexport const INDEX=${JSON.stringify(index)};\nexport const CATALOG=${JSON.stringify(cat)};\n`;

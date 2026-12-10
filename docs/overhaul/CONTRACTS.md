@@ -422,3 +422,24 @@ end(success, reason)  trains()  assets()  view()  flow
 ```
 
 Scripts: `node scripts/shot.mjs`, `node scripts/smoke.mjs` (see CONTRIBUTING).
+
+## Added for wave 2
+
+- **Variant parts.** A model may carry optional top-level part nodes named
+  `var_<what>` (inside `lod0`), listed in its catalogue entry as
+  `"variants": ["var_dormer", …]`. They survive optimisation, appear in
+  `userData.gb.nodes`, and `assets.info(name).variants` lists them. The model
+  must look complete with any subset shown. The street picks a stable random
+  subset per lot.
+- **Prefixes** `shop_` and `bldg_` are buildings (same local frame and anchors
+  as `house_`/`apt_`, up to 7 materials).
+- **Occlusion is opt-in** (F2): only materials passed through
+  `occluderVariant()` / `markOccluder()` (`render/camera/Occlusion.js`) compile
+  the cut-out; the street's non-flat batches do. Kept points are the rider and
+  the next order's porch.
+- **Throw side** (F2): steering picks the side; with the stick neutral on a
+  two-sided street the throw goes to the side of the next open order. Event
+  `throw:aim { side, nextSide, fixed, invert }` drives the HUD chip.
+- **Lots** (F1): `lot.raiseFlag()` → mailbox slot world position; `lot.pending`
+  counts orders in the air; the plan owns rail corridors (`plan.rails()`),
+  cross streets and per-side parcels; `features.customersOnly`.

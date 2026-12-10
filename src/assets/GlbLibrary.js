@@ -8,7 +8,7 @@ import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { unpack, CATALOG } from './pack.js';
 import { materials } from '../render/MaterialLibrary.js';
 
-const RESERVED = /^(lod[01]|wheel_\w+|steer_pivot|crank|pedal_[LR]|rotor_\w+|boom_pivot|lid|flag|beacon|window_pane(_2)?|lamp_[LR]|door_\w+|boom|glow_\w+)$/;
+const RESERVED = /^(lod[01]|wheel_\w+|steer_pivot|crank|pedal_[LR]|rotor_\w+|boom_pivot|lid|flag|beacon|window_pane(_2)?|lamp_[LR]|door_\w+|boom|glow_\w+|var_\w+|head)$/;
 const records = new Map(); // name -> { scene, clips, skinned, anchors, colliders, tris }
 
 function process(name, gltf) {

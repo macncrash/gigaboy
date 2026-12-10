@@ -204,6 +204,95 @@
         "index.html",
         "src/main.js"
       ]
+    },
+    "B1": {
+      "owns": [
+        "assets/**/char_karen.*",
+        "assets/**/char_dog.*",
+        "assets/**/char_kid_a.*",
+        "assets/**/char_jogger.*",
+        "assets/**/char_ped_*.*",
+        "assets/**/fx_bird.*",
+        "assets/**/anim_npc.*",
+        "assets/**/veh_euni.*",
+        "assets/**/anim_rider_euni.*",
+        "assets/blender/assets/*/_b1_*.py"
+      ]
+    },
+    "B3": {
+      "owns": [
+        "src/render/Atmosphere.js",
+        "src/render/presets.js",
+        "src/render/Sky.js",
+        "src/render/ShadowRig.js",
+        "src/render/MaterialLibrary.js",
+        "src/render/atmosphere/**",
+        "src/render/*.js",
+        "src/world/street/Ground.js",
+        "src/world/street/Scenery.js",
+        "src/world/street/Batcher.js"
+      ]
+    },
+    "B4": {
+      "owns": [
+        "src/fx/**",
+        "src/engine/Particles.js",
+        "src/world/Rider.js",
+        "src/world/rider/**",
+        "src/render/camera/**",
+        "src/core/Time.js",
+        "src/gameplay/Breakables.js",
+        "assets/**/anim_rider_ebike.*",
+        "assets/**/anim_rider_moped.*"
+      ]
+    },
+    "B5": {
+      "owns": [
+        "src/ui/**",
+        "src/styles/**",
+        "index.html",
+        "src/main.js",
+        "src/game/Attract.js",
+        "src/game/Game.js"
+      ]
+    },
+    "B6a": {
+      "owns": [
+        "assets/**/house_bungalow_*.*",
+        "assets/**/house_capecod_a.*",
+        "assets/**/house_ranch_b.*",
+        "assets/**/house_ranch_c.*",
+        "assets/**/house_farmhouse_a.*",
+        "assets/**/house_splitlevel_b.*",
+        "assets/**/house_midcentury_a.*",
+        "assets/**/house_shotgun_a.*",
+        "assets/blender/assets/*/_b6a_*.py"
+      ]
+    },
+    "B6c": {
+      "owns": [
+        "assets/**/shop_*.*",
+        "assets/**/apt_brick_b.*",
+        "assets/**/apt_courtyard_a.*",
+        "assets/**/house_rowhouse_b.*",
+        "assets/**/house_rowhouse_c.*",
+        "assets/**/bldg_*.*",
+        "assets/blender/assets/*/_b6c_*.py"
+      ]
+    },
+    "B6b": {
+      "owns": [
+        "assets/**/prop_*.*",
+        "assets/blender/assets/*/_b6b_*.py"
+      ]
+    },
+    "B6d": {
+      "owns": [
+        "assets/**/prop_*.*",
+        "assets/**/tree_*.*",
+        "assets/**/veh_*.*",
+        "assets/blender/assets/*/_b6d_*.py"
+      ]
     }
   }
 }

@@ -70,7 +70,8 @@ export const assets = {
     return glbs.has(name) ? glbs.parts(name, lod) : [];
   },
 
-  /** Catalogue facts for `name`: { kind, size: [w, h, d], paint, lots? } (lots = 15 m slots a building spans). */
+  /** Catalogue facts for `name`: { kind, size: [w, h, d], paint, lots?, variants? } (lots = 15 m slots a building
+   *  spans; variants = optional `var_*` part nodes the street may show or hide per instance). */
   info(name) {
     return glbs.catalog[name] ?? null;
   },
