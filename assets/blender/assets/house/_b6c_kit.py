@@ -40,11 +40,11 @@ FONT = {
     'C': ('.##', '#..', '#..', '#..', '.##'), 'D': ('##.', '#.#', '#.#', '#.#', '##.'),
     'E': ('###', '#..', '##.', '#..', '###'), 'F': ('###', '#..', '##.', '#..', '#..'),
     'G': ('.##', '#..', '#.#', '#.#', '.##'), 'H': ('#.#', '#.#', '###', '#.#', '#.#'),
-    'I': ('###', '.#.', '.#.', '.#.', '###'), 'K': ('#.#', '#.#', '##.', '#.#', '#.#'),
+    'I': ('###', '.#.', '.#.', '.#.', '###'), 'K': ('#.#', '##.', '#..', '##.', '#.#'),
     'L': ('#..', '#..', '#..', '#..', '###'), 'M': ('#.#', '###', '###', '#.#', '#.#'),
     'N': ('##.', '#.#', '#.#', '#.#', '#.#'), 'O': ('###', '#.#', '#.#', '#.#', '###'),
     'P': ('##.', '#.#', '##.', '#..', '#..'), 'R': ('##.', '#.#', '##.', '#.#', '#.#'),
-    'S': ('.##', '#..', '.#.', '..#', '##.'), 'T': ('###', '.#.', '.#.', '.#.', '.#.'),
+    'S': ('###', '#..', '###', '..#', '###'), 'T': ('###', '.#.', '.#.', '.#.', '.#.'),
     'U': ('#.#', '#.#', '#.#', '#.#', '###'), 'W': ('#.#', '#.#', '###', '###', '#.#'),
     'Y': ('#.#', '#.#', '.#.', '.#.', '.#.'), 'Z': ('###', '..#', '.#.', '#..', '###'),
     'V': ('#.#', '#.#', '#.#', '#.#', '.#.'), 'X': ('#.#', '#.#', '.#.', '#.#', '#.#'),
@@ -160,7 +160,7 @@ def shopfront(name, x0, x1, y, z0=0.0, h=3.0, door=None, door_w=1.0, recess=0.9,
             p.append(box(f'{name}_tg{bi}', (b - a, 0.03, transom - 0.05), ((a + b) / 2, y - 0.02, zt + transom / 2),
                          mc=glass, open=('+y',)))
         else:
-            nt = max(2, round((b - a) / 0.7))
+            nt = max(2, round((b - a) / 1.0))
             tw = (b - a) / nt
             for k in range(nt):
                 p.append(box(f'{name}_tg{bi}{k}', (tw - 0.07, 0.02, transom - 0.12),
@@ -443,11 +443,8 @@ def bench(name, at, face, w=1.6, mc=('M_Base', 'wood.natural'), frame=STEEL, lod
     M = F(at, face)
     if lod:
         return [box(f'{name}_seat', (w, 0.45, 0.08), (0, -0.25, 0.45), M, mc)]
-    p = []
-    for k in range(3):
-        p.append(box(f'{name}_sl{k}', (w, 0.12, 0.04), (0, -0.08 - k * 0.15, 0.45), M, mc, bevel=0.008))
-    for k in range(2):
-        p.append(box(f'{name}_bk{k}', (w, 0.04, 0.1), (0, -0.02, 0.62 + k * 0.16), M, mc, bevel=0.008, rot=(-8, 0, 0)))
+    p = [box(f'{name}_seat', (w, 0.42, 0.05), (0, -0.23, 0.45), M, mc, bevel=0.01),
+         box(f'{name}_bk', (w, 0.04, 0.28), (0, -0.03, 0.7), M, mc, bevel=0.01, rot=(-8, 0, 0))]
     for k in (-1, 1):
         x = k * (w / 2 - 0.12)
         p.append(K.prism(f'{name}_end{k}', [(0.0, 0.85), (-0.04, 0.85), (-0.06, 0.43), (-0.42, 0.43), (-0.4, 0.0),
@@ -639,8 +636,7 @@ def bins(name, at, n=2, colors=('foliage.pine', 'cloth.denim'), lod=0):
         p.append(box(f'{name}_b{i}', (0.58, 0.7, 0.95), (bx, y, z + 0.5), mc=('M_Base', colors[i % len(colors)]),
                      bevel=0 if lod else 0.04, open=('-z',)))
         if not lod:
-            p.append(box(f'{name}_l{i}', (0.62, 0.76, 0.06), (bx, y - 0.02, z + 1.0), mc=('M_Base', colors[i % len(colors)]),
-                         bevel=0.02))
+            p.append(box(f'{name}_l{i}', (0.62, 0.76, 0.06), (bx, y - 0.02, z + 1.0), mc=('M_Base', colors[i % len(colors)])))
             for k in (-1, 1):
                 p.append(K.cyl(f'{name}_w{i}{k}', 0.09, 0.06, (bx + k * 0.25, y + 0.33, z + 0.09), mc=RUBBER, segs=6,
                                rot=(0, 90, 0)))
@@ -834,4 +830,57 @@ def mansard(name, x0, x1, y0, y1, z, h=2.0, inset=0.9, eave=0.25, mc=K.ROOF, dec
                  mc=deck))
     p += K.trim_ring(f'{name}_curb', x0 + inset, x1 - inset, y0 + inset, y1 - inset, z + h, z + h + 0.14, out=0.08,
                      mc=curb, bevel=0 if lod else 0.012)
+    return p
+
+
+def fire_escape(name, x0, x1, levels, depth=1.05, mc=STEEL, ladder=True, lod=0):
+    """Light fire escape in a local front frame (wall line y=0, platforms
+    toward -y): per level a slab, a three-post railing with top and middle
+    rails and side returns, two brackets; a stair flight between levels and
+    a drop ladder under the lowest. ~1/3 the triangles of _a8_kit's."""
+    p = []
+    L = x1 - x0
+    cx = (x0 + x1) / 2
+    yf = -depth
+    for li, z in enumerate(levels):
+        p.append(box(f'{name}_pl{li}', (L, depth, 0.06), (cx, -depth / 2, z - 0.03), mc=mc, open=('+y',)))
+        if lod:
+            p.append(box(f'{name}_rl{li}', (L, 0.04, 0.9), (cx, yf, z + 0.45), mc=mc, open=('-z',)))
+            continue
+        for k, zz in enumerate((0.95, 0.5)):
+            p.append(box(f'{name}_rf{li}{k}', (L + 0.04, 0.05, 0.05), (cx, yf, z + zz), mc=mc))
+            for s, xx in enumerate((x0, x1)):
+                p.append(box(f'{name}_rs{li}{k}{s}', (0.05, depth, 0.05), (xx, -depth / 2, z + zz), mc=mc, open=('+y',)))
+        for k, xx in enumerate((x0, cx, x1)):
+            p.append(box(f'{name}_po{li}{k}', (0.05, 0.05, 0.95), (xx, yf, z + 0.475), mc=mc, open=('-z', '+z')))
+        for k, xx in enumerate((x0 + 0.3, x1 - 0.3)):
+            p.append(box(f'{name}_br{li}{k}', (0.05, 0.05, 1.0), (xx, -depth * 0.45, z - 0.45), mc=mc,
+                         rot=(-38, 0, 0)))
+    for li in range(len(levels) - 1):
+        za, zb = levels[li], levels[li + 1]
+        run = min(L - 0.9, (zb - za) * 0.95)
+        right = li % 2 == 0
+        sx0 = x0 + 0.35 if right else x1 - 0.35
+        sx1 = sx0 + run if right else sx0 - run
+        sy = -depth * 0.55
+        Ls = math.hypot(run, zb - za)
+        ang = math.degrees(math.atan2(zb - za, run)) * (1 if right else -1)
+        p.append(box(f'{name}_st{li}', (Ls, 0.6, 0.05), ((sx0 + sx1) / 2, sy, (za + zb) / 2), mc=mc, rot=(0, -ang, 0)))
+        if not lod:
+            p.append(box(f'{name}_sr{li}', (Ls, 0.04, 0.04), ((sx0 + sx1) / 2, sy - 0.32, (za + zb) / 2 + 0.85), mc=mc,
+                         rot=(0, -ang, 0)))
+            nt = 5
+            for t in range(1, nt):
+                u = t / nt
+                p.append(box(f'{name}_tr{li}{t}', (0.06, 0.6, 0.04), (sx0 + (sx1 - sx0) * u, sy, za + (zb - za) * u + 0.04),
+                             mc=mc, open=('-z',)))
+    if ladder and levels and not lod:
+        z = levels[0]
+        lx, ly = x1 - 0.6, yf + 0.15
+        lz0 = max(0.9, z - 2.6)
+        hl = z - lz0 + 0.9
+        for k in (-1, 1):
+            p.append(box(f'{name}_lad{k}', (0.05, 0.05, hl), (lx + k * 0.22, ly, lz0 + hl / 2), mc=mc))
+        for r in range(4):
+            p.append(box(f'{name}_rung{r}', (0.44, 0.03, 0.03), (lx, ly, lz0 + 0.2 + r * (hl - 0.4) / 3), mc=mc))
     return p

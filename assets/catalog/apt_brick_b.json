@@ -1,0 +1,46 @@
+{
+  "name": "apt_brick_b",
+  "kind": "static",
+  "lots": 2,
+  "size": [
+    28.2,
+    15.7,
+    16.0
+  ],
+  "tris": {
+    "lod0": 9000,
+    "lod1": 1800
+  },
+  "maxKb": 170,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane",
+    "window_pane_2"
+  ],
+  "variants": [
+    "var_fire_escape_b",
+    "var_ac",
+    "var_satdish",
+    "var_laundry",
+    "var_scaffold"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porch_2": null,
+    "door_2": null,
+    "window_2": null,
+    "mailbox_2": null,
+    "porchlight": null,
+    "karen": null
+  },
+  "paint": {
+    "A": "siding.cream",
+    "B": "trim.forest",
+    "C": "roof.charcoal"
+  },
+  "placeholder_color": "#B9654A"
+}
