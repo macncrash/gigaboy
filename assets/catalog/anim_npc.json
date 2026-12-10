@@ -1,7 +1,7 @@
 {
   "name": "anim_npc",
   "kind": "animlib",
-  "maxKb": 80,
+  "maxKb": 96,
   "clips": [
     "rest",
     "idle",
@@ -16,6 +16,8 @@
     "cheer",
     "dodge_jump",
     "water_lawn",
-    "drag_bin"
+    "drag_bin",
+    "sit",
+    "catch"
   ]
 }

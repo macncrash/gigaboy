@@ -1,0 +1,38 @@
+{
+  "name": "char_ped_a",
+  "kind": "skinned",
+  "size": [
+    0.6,
+    1.7,
+    0.45
+  ],
+  "tris": {
+    "lod0": 2500
+  },
+  "maxKb": 45,
+  "bones": [
+    "hips",
+    "spine",
+    "chest",
+    "neck",
+    "head",
+    "upper_arm_L",
+    "forearm_L",
+    "hand_L",
+    "thigh_L",
+    "shin_L",
+    "foot_L",
+    "upper_arm_R",
+    "forearm_R",
+    "hand_R",
+    "thigh_R",
+    "shin_R",
+    "foot_R"
+  ],
+  "paint": {
+    "A": "trim.forest",
+    "B": "trim.navy",
+    "skin": "skin.b"
+  },
+  "placeholder_color": "#FF8A2B"
+}
