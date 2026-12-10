@@ -36,23 +36,33 @@ export const TIERS = {
 export const TIER_ORDER = ['low', 'medium', 'high'];
 
 // Automatic step-down: if the MEDIAN frame interval over a WINDOW of wall time
-// stays above BUDGET_MS, drop one tier. (The median ignores the odd long task
-// on the main thread, which a lower tier would not fix anyway.) Frames right
-// after a change (resize, upload) are ignored for GRACE seconds, and the tier
-// never steps back up by itself, so it cannot oscillate.
+// stays above BUDGET_MS, drop one tier — or straight to the bottom when it is
+// more than twice the budget (a phone at 5-15 fps cannot wait for two
+// windows). The median ignores the odd long task on the main thread, which a
+// lower tier would not fix anyway. Frames right after a change (resize,
+// upload) are ignored for GRACE seconds, and the tier never steps back up by
+// itself, so it cannot oscillate.
+//
+// Only intervals over HITCH_MS are thrown away (a tab switch, a breakpoint, a
+// window drag): a weak GPU's 100-400 ms frames are exactly what must count.
 //
 // A device that simply presents at 30 Hz (iOS Low Power Mode, a 30 Hz
-// display, a browser throttling a background-ish tab) shows the same slow
-// intervals as a weak GPU. Interval timing alone cannot tell them apart, so
-// every step-down is a TRIAL: if the next window is not clearly faster
+// display) shows slow intervals too, but they are LOCKED: nearly all of them
+// sit on one refresh multiple (~33 ms). A window like that is not a reason to
+// step down (30 fps steady plays fine; a GPU-bound device usually jitters
+// between refresh multiples). Anything slower than LOCK_MAX_MS still steps.
+// Every step-down is also a TRIAL: if the next window is not clearly faster
 // (TRIAL_GAIN), the slowness was not ours, the previous tier comes back and
 // automatic stepping stops for the session (`capped`).
 const BUDGET_MS = 1000 / 45;
-const WINDOW_S = 3;
-const GRACE_S = 2.5;
-const MIN_FRAMES = 40;
-const HITCH_MS = 250; // a tab switch / breakpoint, not a slow GPU
+const WINDOW_S = 2;
+const GRACE_S = 1;
+const MIN_FRAMES = 30; // at >= 1.5x budget a short window is enough
+const HITCH_MS = 1000; // a tab switch / breakpoint, not a slow GPU
 const TRIAL_GAIN = 0.85; // a real step-down must cut the median interval by 15 %+
+const LOCK_TOL_MS = 2.5; // "locked": within this of the median ...
+const LOCK_SHARE = 0.85; // ... for this share of the window's frames
+const LOCK_MAX_MS = 36; // a lock slower than ~28 fps is still too slow
 
 const rank = (t) => TIER_ORDER.indexOf(t);
 
@@ -61,12 +71,21 @@ export function detectTier(env = globalThis) {
   const nav = env.navigator || {};
   const ua = nav.userAgent || '';
   const cores = nav.hardwareConcurrency || 4;
-  const mem = nav.deviceMemory || 8; // Chrome only; others report nothing
+  const memKnown = nav.deviceMemory > 0; // Chrome only; others report nothing
+  const mem = memKnown ? nav.deviceMemory : 8;
   const dpr = env.devicePixelRatio || 1;
   const coarse = typeof env.matchMedia === 'function' && env.matchMedia('(pointer: coarse)').matches;
   // iPadOS reports a desktop UA; touch points + a coarse pointer give it away.
+  const apple = /iPhone|iPad|iPod|Macintosh/i.test(ua);
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (coarse && (nav.maxTouchPoints || 0) > 1);
-  if (mobile) return cores >= 6 && mem >= 4 ? 'medium' : 'low';
+  if (mobile) {
+    // Apple phones/tablets with 6+ cores have strong GPUs. Elsewhere a phone
+    // that hides its memory (Firefox, other engines) and drives a very dense
+    // screen is usually a budget Android with 8 slow cores: start low (the
+    // automatic step-down never steps back UP).
+    if (!memKnown && !apple && dpr >= 2.6) return 'low';
+    return cores >= 6 && mem >= 4 ? 'medium' : 'low';
+  }
   if (cores <= 2 || mem <= 2) return 'low';
   // Small laptops with very dense screens pay heavily for pixel ratio 2.
   if (cores <= 4 || (dpr > 2 && cores <= 6)) return 'medium';
@@ -155,11 +174,22 @@ export class Quality {
     }
     this._ms.push(ms);
     this._wall += s;
-    if (this._wall < WINDOW_S) return false;
-    const n = this._ms.length;
-    const med = n ? this._ms.sort((a, b) => a - b)[n >> 1] : 0;
+    if (this._wall < WINDOW_S) {
+      // Under ~15 fps half a window is plenty: decide early.
+      if (this._wall < WINDOW_S / 2 || this._ms.length < 5) return false;
+      const sorted = this._ms.slice().sort((a, b) => a - b);
+      if (!(sorted[sorted.length >> 1] > BUDGET_MS * 3)) return false;
+    }
+    const list = this._ms;
+    const n = list.length;
+    list.sort((a, b) => a - b);
+    const med = list[n >> 1];
+    let near = 0;
+    for (let i = 0; i < n; i++) if (Math.abs(list[i] - med) <= LOCK_TOL_MS) near++;
+    const locked = near >= n * LOCK_SHARE && med <= LOCK_MAX_MS;
     this._wall = 0;
     this._ms = [];
+    this.last = { med, n, locked }; // debug / harness
     if (n < MIN_FRAMES && med < BUDGET_MS * 1.5) return false;
     const trial = this._trial;
     if (trial) {
@@ -172,9 +202,10 @@ export class Quality {
         return false;
       }
     }
-    if (!(med > BUDGET_MS)) return false;
+    if (!(med > BUDGET_MS) || locked) return false;
     const from = this.tier;
-    if (!this.stepDown()) return false;
+    if (med > BUDGET_MS * 2 && rank(this.tier) > 0) this.set(TIER_ORDER[0]);
+    else if (!this.stepDown()) return false;
     this._trial = { from, med };
     return true;
   }
