@@ -1,0 +1,14 @@
+{
+  "name": "prop_no_parking_sign",
+  "kind": "static",
+  "size": [
+    0.32,
+    2.53,
+    0.11
+  ],
+  "tris": {
+    "lod0": 500
+  },
+  "maxKb": 8,
+  "placeholder_color": "#F4EFE6"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "prop_stop_sign",
+  "kind": "static",
+  "size": [
+    0.76,
+    2.88,
+    0.11
+  ],
+  "tris": {
+    "lod0": 400
+  },
+  "maxKb": 8,
+  "placeholder_color": "#E24A3B"
+}

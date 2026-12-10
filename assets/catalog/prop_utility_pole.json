@@ -1,0 +1,24 @@
+{
+  "name": "prop_utility_pole",
+  "kind": "static",
+  "size": [
+    2.4,
+    10.32,
+    1.18
+  ],
+  "tris": {
+    "lod0": 500
+  },
+  "maxKb": 14,
+  "variants": [
+    "var_transformer"
+  ],
+  "anchors": {
+    "wire_L": null,
+    "wire_R": null,
+    "wire_C": null,
+    "cable": null,
+    "drop": null
+  },
+  "placeholder_color": "#6B4A35"
+}

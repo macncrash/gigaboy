@@ -1,0 +1,14 @@
+{
+  "name": "prop_electrical_box",
+  "kind": "static",
+  "size": [
+    1.2,
+    1.13,
+    0.82
+  ],
+  "tris": {
+    "lod0": 500
+  },
+  "maxKb": 10,
+  "placeholder_color": "#3F5B4A"
+}
