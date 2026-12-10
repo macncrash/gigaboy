@@ -1,0 +1,42 @@
+{
+  "name": "house_capecod_a",
+  "kind": "static",
+  "lots": 1,
+  "size": [
+    11.48,
+    8.11,
+    11.06
+  ],
+  "tris": {
+    "lod0": 7000,
+    "lod1": 1400
+  },
+  "maxKb": 130,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porchlight": null,
+    "karen": null,
+    "driveway": null
+  },
+  "paint": {
+    "A": "siding.cream",
+    "B": "trim.navy",
+    "C": "roof.charcoal"
+  },
+  "placeholder_color": "#9DB38A",
+  "variants": [
+    "var_dormers",
+    "var_rear_dormer",
+    "var_shutters",
+    "var_sunroom",
+    "var_chimney"
+  ]
+}

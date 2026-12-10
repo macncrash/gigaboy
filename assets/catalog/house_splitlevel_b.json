@@ -1,0 +1,42 @@
+{
+  "name": "house_splitlevel_b",
+  "kind": "static",
+  "lots": 1,
+  "size": [
+    12.32,
+    7.52,
+    15.09
+  ],
+  "tris": {
+    "lod0": 7000,
+    "lod1": 1400
+  },
+  "maxKb": 130,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porchlight": null,
+    "karen": null,
+    "driveway": null
+  },
+  "paint": {
+    "A": "siding.sky",
+    "B": "trim.white",
+    "C": "roof.slate"
+  },
+  "placeholder_color": "#9DB38A",
+  "variants": [
+    "var_deck",
+    "var_shutters",
+    "var_ac",
+    "var_satdish",
+    "var_boxes"
+  ]
+}

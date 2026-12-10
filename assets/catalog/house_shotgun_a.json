@@ -1,0 +1,42 @@
+{
+  "name": "house_shotgun_a",
+  "kind": "static",
+  "lots": 1,
+  "size": [
+    8.29,
+    9.42,
+    16.46
+  ],
+  "tris": {
+    "lod0": 7000,
+    "lod1": 1400
+  },
+  "maxKb": 130,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porchlight": null,
+    "karen": null,
+    "driveway": null
+  },
+  "paint": {
+    "A": "siding.coral",
+    "B": "trim.white",
+    "C": "roof.charcoal"
+  },
+  "placeholder_color": "#9DB38A",
+  "variants": [
+    "var_camelback",
+    "var_shutters",
+    "var_porch_rail",
+    "var_ac",
+    "var_ferns"
+  ]
+}
