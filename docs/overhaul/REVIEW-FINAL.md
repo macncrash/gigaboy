@@ -19,3 +19,21 @@ MINOR
 13. [V] A suburban post mailbox stands on the L2 commercial sidewalk in front of the laundromat; a newsbox sits right at the landing ring.
 SOUND: house variety (24 houses + 10 city buildings, distinct silhouettes), palette consistent, no foot sliding on 12 rigs (1–5%), customers wave, night pools + wet road, no dither in chase, wires/poles/canopies never cover rider or arc, markers legible in all moods, skyline approaches, phone portrait landing ring on screen, Gazette menus strong.
 NOT CHECKED: real phone GPUs, real-time motion, sound, crash/glass in isolation.
+
+## New player — evidence under scratchpad/rv1/ (play.mjs, p/*.log, f/frames/*)
+Verdict: looks good in motion, menus read as finished, throwing is still physical. Biggest problem: level 5 and up cannot be passed by a human with ordinary timing; second, small HUD/camera lies.
+MAJOR
+1. L5 (and 4/6) is a bot-only time trial. Perfect autopilot L5: 38/38 at 90.1 s of 95 (94.7 s never boosting), still missing 8–10 orders. With a human-ish model (hazards known 0.5 s late, throws 0–100 ms late): L5 passes one seed at 90.5 s and fails the other 37/38; L6 27/30 and 23/30; L4 passes at 88–94 s. Throw window ≈ 0.34 s at L5 speed; the player must land ~80% of every order offered. **Level targets and time limits are the owner's hand-tuned numbers — do not change them without him; make it fairer by other means and put the numbers in front of him.**
+2. [V: `ui/bindings.js` life 1300] Hazard warnings expire (1.3 s) long before the hazard arrives (leads up to 4–4.8 s) and are replaced by lesser ones: L4 left kerb "CYBERTRUCK AHEAD" at 2.2 s, replaced by "MINIVAN AHEAD" at 4.5 s, death at 6.3 s. Fix: keep the chip until the hazard passes / for its lead; a fatal one is never displaced.
+3. One-hit kill in the first 6–10 s of L3/L4/L5 for a player hugging a kerb (cybertruck settles at x 2.0, half-width 0.95; lane edge 3.2 leaves no room on that side); at night it is indistinguishable from other headlights on arrival. Fix: no fatal hazard in the first ~15 s; amber flashers until it passes; leave a rideable gap on the kerb side.
+4. [V: smoke shows the bot nipped twice on L1] The dog is a near-guaranteed hit, even on level 1: bot nipped 2 of 3 (L1), 2 of 5 (L4), 2 of 6 (L6); always-boosting still nipped once. It nips from behind the camera after its chip has expired; on L1 only a boost outruns it and nothing says so. Fix: no dog on L1 (or slower than base speed there), a rear cue (bark arrow), chip stays while it chases, steering away should also shake it.
+5. [V: smoke misses 5/4/4/7/8/14] "Customers only" still cannot give a clean run: the perfect bot misses 4–14 per level; orders come every 1.06–1.48 s against a bag of 5, misses cluster at restocks. Fix: an order only counts as missed if the rider had something to throw (or space customers/crates to the bag size).
+MINOR
+6. Parcel van parked by a level crossing fills ~45% of the chase view for 2+ s (same as art finding 5). Fix: vehicles in the occlusion cut / no parked van in the stop zone before a crossing.
+7. Side chip wording "order is left · hold [A] RIGHT >" reads as one instruction (`Hud.js:247-248`).
+8. Cash floaters overprint; train death toast says "-$0"; Gazette deck breaks "–" from "$16.00"; pad toast overlaps the Controls header.
+9. Name screen: Esc drops focus to body without going back; arrows trapped in the text field.
+10. Iso on dusk/night: rider ~25 px, wires cross it, murky. features.js comment still says portrait phones always chase.
+INFO: `start({seed})` does not change a run (streets come from the level) — fine, but the option is dead.
+SOUND: intro card glyphs right on keyboard / PlayStation pad / phone; keyboard-only and pad-only flows have no dead ends; telegraph leads ≥ 2.9 s for every hazard (drone ring 2.66 s); no double counting; "BUMP!" pops at the rider now; no z-fighting or floating cars.
+NOT CHECKED: audio, real touch/phone GPU, symmetric timing error, each crash type as sequences.
