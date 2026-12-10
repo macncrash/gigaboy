@@ -1,0 +1,29 @@
+{
+  "name": "veh_truck_work",
+  "kind": "static",
+  "size": [
+    2.15,
+    2.13,
+    6.06
+  ],
+  "tris": {
+    "lod0": 3300
+  },
+  "maxKb": 50,
+  "nodes": [
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR"
+  ],
+  "anchors": {
+    "headlight_L": null,
+    "headlight_R": null,
+    "taillight_L": null,
+    "taillight_R": null
+  },
+  "paint": {
+    "A": "paint.van"
+  },
+  "placeholder_color": "#EDEDED"
+}

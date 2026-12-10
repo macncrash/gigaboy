@@ -1,0 +1,21 @@
+{
+  "name": "veh_bicycle_parked",
+  "kind": "static",
+  "size": [
+    0.6,
+    1.22,
+    1.73
+  ],
+  "tris": {
+    "lod0": 2500
+  },
+  "maxKb": 30,
+  "nodes": [
+    "wheel_front",
+    "wheel_rear"
+  ],
+  "paint": {
+    "A": "door.red"
+  },
+  "placeholder_color": "#C2453D"
+}

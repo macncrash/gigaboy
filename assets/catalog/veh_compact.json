@@ -1,0 +1,29 @@
+{
+  "name": "veh_compact",
+  "kind": "static",
+  "size": [
+    1.87,
+    1.56,
+    3.67
+  ],
+  "tris": {
+    "lod0": 3000
+  },
+  "maxKb": 50,
+  "nodes": [
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR"
+  ],
+  "anchors": {
+    "headlight_L": null,
+    "headlight_R": null,
+    "taillight_L": null,
+    "taillight_R": null
+  },
+  "paint": {
+    "A": "siding.mint"
+  },
+  "placeholder_color": "#A8D5BF"
+}

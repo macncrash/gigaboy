@@ -1,0 +1,29 @@
+{
+  "name": "veh_wagon",
+  "kind": "static",
+  "size": [
+    1.95,
+    1.48,
+    4.87
+  ],
+  "tris": {
+    "lod0": 3000
+  },
+  "maxKb": 50,
+  "nodes": [
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR"
+  ],
+  "anchors": {
+    "headlight_L": null,
+    "headlight_R": null,
+    "taillight_L": null,
+    "taillight_R": null
+  },
+  "paint": {
+    "A": "siding.sky"
+  },
+  "placeholder_color": "#8FB8D4"
+}
