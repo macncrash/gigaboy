@@ -41,15 +41,16 @@ export function bindUi(bus, { hud, project, aim }) {
     on(EV.THROW, () => hud.hideIntro(true)), // first throw: the player has it
     on(EV.THROW_AIM, (e) => hud.aim?.(e)),
 
-    // One pop per delivery, at the porch deck (under its pin, which turns
-    // into the check); mailbox / bullseye / cash-x2 are folded into it.
+    // One pop per delivery, just below the porch deck (clear of its pin,
+    // which turns into the check and rises); mailbox / bullseye / cash-x2 are
+    // folded into it.
     on(EV.DELIVERY, (e) => {
       if (e.result === 'window') return hud.toast(`WINDOW SMASHED  −$${e.cost ?? ''}`, 'bad', { icon: '💥', key: 'window' });
       if (e.result !== 'perfect' && e.result !== 'bonus') return;
       const p = pos(e.at);
       const tag = e.result === 'bonus' ? '📬 ' : e.bullseye ? '🎯 ' : '';
       const mult = e.cashMult > 1 ? ` ×${e.cashMult}` : '';
-      hud.pop(`${tag}+${money(e.total)}${mult}`, 'good', p.x, p.y - 20, e.result === 'bonus' || !!e.bullseye);
+      hud.pop(`${tag}+${money(e.total)}${mult}`, 'good', p.x, p.y + 26, e.result === 'bonus' || !!e.bullseye);
     }),
     on(EV.MISS, (e) => {
       const why = MISS_TEXT[e.reason ?? e.kind ?? e.type];

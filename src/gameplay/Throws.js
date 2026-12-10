@@ -33,7 +33,6 @@ const WINDOW_HALF_Z = 1.1 * Z_SCALE;
 const SIDE_DEADBAND = 0.3; // |x| under this counts as the centre line
 const STEER_DEADBAND = 0.05;
 const AIM_AHEAD = 34; // the arc is at full strength while an open porch is this close
-const NEUTRAL_AHEAD = 1; // the neutral-stick side follows open orders down to this far behind the rider (m)
 
 const _hit = newHit();
 const _hit2 = newHit();
@@ -106,18 +105,12 @@ export class Throws {
     return this.aimSide;
   }
 
-  // Side of the nearest order ahead that is still open and has nothing in
-  // the air toward it (0 = none).
+  // Side of the next open order — the one the orange ring and the big pin
+  // single out (Targets.next: nearest ahead, nothing already in the air
+  // toward it); 0 = none.
   _nextOpenSide() {
-    const lots = this.street.lots;
-    const rz = this.rider.position?.z ?? 0;
-    let best = null;
-    for (const lot of lots) {
-      if (!lot.deliverable || lot.used || lot.missed || lot.pending > 0 || !lot.porch) continue;
-      if (lot.porch.z > rz + NEUTRAL_AHEAD) continue;
-      if (!best || lot.porch.z > best.porch.z) best = lot;
-    }
-    return best ? Math.sign(best.porch.x) || best.side || 0 : 0;
+    const next = this.targets.next;
+    return next?.porch ? Math.sign(next.porch.x) || next.side || 0 : 0;
   }
 
   // Porch decks near the landing area (any lot with a porch: a delivered
@@ -205,8 +198,7 @@ export class Throws {
 
   // Tell the HUD when the throw side (or the next order's side) changes.
   _sendAim() {
-    const next = this.targets.next;
-    this.nextSide = next?.porch ? Math.sign(next.porch.x) || next.side || 0 : 0;
+    this.nextSide = this._nextOpenSide();
     const key = `${this.aimSide}|${this.nextSide}`;
     if (key === this._sentAim) return;
     this._sentAim = key;

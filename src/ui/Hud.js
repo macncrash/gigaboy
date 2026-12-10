@@ -190,6 +190,8 @@ export class Hud {
     this._top = this.$.time.getBoundingClientRect().bottom;
     // (the left column's toasts come and go: measure down to the power-ups)
     this._sideBottom = Math.max(this.$.pu.getBoundingClientRect().bottom, this._boostEl.getBoundingClientRect().bottom, this._rightEl.getBoundingClientRect().bottom);
+    // ... and the left column with its toasts, for the edge arrow
+    this._leftBottom = Math.max(this._leftEl.getBoundingClientRect().bottom, this.$.toasts.getBoundingClientRect().bottom);
     // Next deliverable house: remembered for the per-frame edge indicator.
     const n = s.next;
     if (n?.pos) {
@@ -252,7 +254,8 @@ export class Hud {
   // nearest edge (arrow pointing out) when it is not.
   _placeNext() {
     const el = this.$.next;
-    if (!this._next || !this.project) {
+    // (a porch level with the rider is being passed, not a place to go)
+    if (!this._next || !this.project || this._next.dist < 3) {
       if (this._last.nextShow !== false) {
         this._last.nextShow = false;
         el.classList.remove('show');
@@ -277,7 +280,7 @@ export class Hud {
       x = p.x;
       y = p.y;
       // Keep clear of the bar's side clusters near the corners.
-      const minY = (x < 230 || x > W - 230 ? this._sideBottom || top : top) + EDGE;
+      const minY = (x < 360 ? Math.max(this._leftBottom || 0, this._sideBottom || top) : x > W - 230 ? this._sideBottom || top : top) + EDGE;
       const maxY = H * 0.78;
       if (x < EDGE || x > W - EDGE || y < minY || y > maxY) {
         off = true;
@@ -367,8 +370,8 @@ export class Hud {
     for (let k = 0; k < POP_MAX; k++) {
       const hit = this._pops.find((p) => Math.abs(p.x - px) < (phone ? 80 : 110) && Math.abs(p.y - py) < step);
       if (!hit) break;
-      py = Math.max(top, hit.y - step);
-      if (py === top && hit.y - step < top) py = hit.y + step; // no room above: go below
+      // stack downward: above the porch is its pin (the check rising away)
+      py = Math.min(H * 0.8, hit.y + step);
     }
     while (this._pops.length >= POP_MAX) this._pops.shift().el.remove();
     const f = document.createElement('div');

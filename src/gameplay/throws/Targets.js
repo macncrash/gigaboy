@@ -117,6 +117,7 @@ attribute float aSize;
 attribute float aAlpha;
 attribute float aCell;
 uniform float uScale;
+uniform float uMax;
 varying float vAlpha;
 varying float vCell;
 #include <common>
@@ -128,7 +129,7 @@ void main() {
   // size so a pin still reads from far down the street. Orthographic: a
   // fixed world size, larger (the iso view is zoomed out).
   float w = isPerspectiveMatrix( projectionMatrix ) ? clamp( -mvPosition.z, 0.1, ${PIN_HOLD}.0 ) : ${PIN_ISO};
-  gl_PointSize = aAlpha > 0.0 ? clamp( aSize * projectionMatrix[ 1 ][ 1 ] * uScale / w, 6.0, 160.0 ) : 0.0;
+  gl_PointSize = aAlpha > 0.0 ? clamp( aSize * projectionMatrix[ 1 ][ 1 ] * uScale / w, 6.0, uMax ) : 0.0;
   // Depth: pulled ${PIN_DEPTH_PULL} m toward the camera, so the pin's own porch roof or a
   // street tree right behind it never hides it, but a train or a house in front does.
   vec4 mvD = mvPosition;
@@ -269,6 +270,7 @@ export class Targets {
           gbFog: FOG_UNIFORM,
           uMap: { value: this.atlas },
           uScale: { value: 360 },
+          uMax: { value: 64 }, // px: a pin right beside the camera never fills the screen
         },
         transparent: true,
         depthWrite: false,
@@ -283,6 +285,7 @@ export class Targets {
     this.pins.onBeforeRender = (renderer) => {
       renderer.getDrawingBufferSize(size);
       this.pins.material.uniforms.uScale.value = size.y * 0.5;
+      this.pins.material.uniforms.uMax.value = Math.max(24, size.y * 0.09);
     };
     scene.add(this.pins);
   }
