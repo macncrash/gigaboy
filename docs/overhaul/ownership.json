@@ -293,6 +293,62 @@
         "assets/**/veh_*.*",
         "assets/blender/assets/*/_b6d_*.py"
       ]
+    },
+    "S1a": {
+      "owns": [
+        "src/world/street/plan.js",
+        "src/world/street/Lots.js",
+        "src/game/features.js",
+        "scripts/harness/scenarios/s1a.mjs"
+      ]
+    },
+    "S1b": {
+      "owns": [
+        "src/world/street/Scenery.js",
+        "src/world/street/kit.js",
+        "src/world/street/Ground.js",
+        "src/world/street/Batcher.js",
+        "src/world/street/dress/**",
+        "scripts/harness/scenarios/s1b.mjs"
+      ]
+    },
+    "B2": {
+      "owns": [
+        "src/world/ambient/**",
+        "src/world/street/Ambient.js",
+        "src/world/street/ambient/**",
+        "src/gameplay/hazards/dog.js",
+        "src/gameplay/hazards/karen.js",
+        "src/gameplay/hazards/dog*.js",
+        "src/gameplay/hazards/karen*.js",
+        "src/game/features.js",
+        "src/core/events.js",
+        "scripts/harness/scenarios/b2.mjs"
+      ]
+    },
+    "G": {
+      "owns": [
+        "src/online/**",
+        "src/profile/**",
+        "src/input/**",
+        "src/ui/screens/**",
+        "src/ui/flow.js",
+        "src/ui/Hud.js",
+        "src/ui/bindings.js",
+        "src/styles/**",
+        "src/game/features.js",
+        "src/core/events.js",
+        "scripts/harness/scenarios/g.mjs",
+        "scripts/harness/mock-score-server.mjs"
+      ]
+    },
+    "B7": {
+      "owns": [
+        "src/audio/**",
+        "src/engine/Audio.js",
+        "src/game/features.js",
+        "scripts/harness/scenarios/b7.mjs"
+      ]
     }
   }
 }
