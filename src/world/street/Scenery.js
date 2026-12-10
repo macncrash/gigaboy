@@ -247,21 +247,34 @@ export class Scenery {
     this.emit = emit;
     this.twoSided = twoSided;
     this._flags.length = 0;
-    // The quality tier decides how much small clutter is placed and how far.
-    // (Street does not pass the Quality in; read the game's, else detect.)
+    // The quality tier decides how much small clutter is placed and how far:
+    // the Quality given by setQuality() (Game), else the harness's
+    // window.__game (debug builds only), else detected.
+    const q = this._quality ?? globalThis.__game?.quality ?? null;
     let tier = 'high';
     try {
-      tier = globalThis.__game?.quality?.tier ?? detectTier();
+      tier = q?.tier ?? detectTier();
     } catch {
       tier = 'high';
     }
     this._setTier(tier);
-    // follow the game's tier when it steps down (or back up) mid-ride
-    const q = globalThis.__game?.quality;
-    if (q?.onChange && this._q !== q) {
-      this._q = q;
-      q.onChange(() => this._setTier(q.tier));
-    }
+    this._follow(q);
+  }
+
+  /** Z2: the game's Quality (tier, onChange): Settings and the runtime step-down reach the street clutter. */
+  setQuality(q) {
+    this._quality = q ?? null;
+    if (q?.tier) this._setTier(q.tier);
+    this._follow(q);
+  }
+
+  // follow the tier when it steps down (or back up) mid-ride
+  _follow(q) {
+    if (!q?.onChange || this._q === q) return;
+    this._offQ?.();
+    this._q = q;
+    const off = q.onChange(() => this._setTier(q.tier));
+    this._offQ = typeof off === 'function' ? off : null;
   }
 
   _setTier(tier) {
@@ -469,6 +482,9 @@ export class Scenery {
   }
 
   dispose() {
+    this._offQ?.();
+    this._offQ = null;
+    this._q = null;
     this.batcher.dispose();
   }
 

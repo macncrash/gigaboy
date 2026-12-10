@@ -28,10 +28,17 @@ const PORCH_BEHIND = 3; // ... until this far behind the rider
 const BIAS_AHEAD = 30; // two-sided levels: look toward the next porch within this
 const KEEP_AHEAD = 32; // the next porch is kept clear of occluders inside this (m ahead)
 
+// Z2: traffic between the chase camera and the rider. Vehicles (asset names
+// veh_* / bot_*, top-level under the rider's root) whose box crosses the
+// camera-rider sight line make the chase camera rise over them.
+const VEHICLE = /^(veh_(?!ebike|euni|moped)|bot_)/;
+const TALL = /van|truck|camper|train|servebot/;
+
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const newPose = () => ({ look: new THREE.Vector3(), dist: 1, height: 1, quat: new THREE.Quaternion() });
 const _fwd = new THREE.Vector3();
 const _p = new THREE.Vector3();
+const _cam = new THREE.Vector3();
 
 export class CameraDirector {
   // opts.bus: EventBus for `camera:mode` (optional).
@@ -64,12 +71,12 @@ export class CameraDirector {
 
   /** The default view for a player who never picked one. */
   static preferredMode({ aspect = window.innerWidth / window.innerHeight, chaseDefault = features.chaseDefault } = {}) {
-    // Portrait phones: a 390 px chase view is ~45 deg wide — too narrow to
-    // keep the rider, the landing marker and the next porch in frame together
-    // (measured: ~70 % of throw-window frames on a two-sided street, against
-    // ~91 % for the iso view, which now leads the rider). Chase stays one
-    // tap away (CAM) and leans toward the throw side when picked.
-    if (aspect < 1) return 'iso';
+    // Every screen, portrait phones included, starts in chase (a saved choice
+    // still wins; iso is one tap away). Portrait chase used to lose the
+    // landing marker; measured since (390x844, levels 1/3/4/5) it shows the
+    // marker in 98-100 % of throw-window frames and the next porch in 94-97 %,
+    // where iso showed the porch only 73-85 % on levels 4-5.
+    void aspect;
     return chaseDefault ? 'chase' : 'iso';
   }
 
@@ -146,7 +153,44 @@ export class CameraDirector {
     } else {
       this.rigs[this.mode].update(realDt, rider, fx);
     }
+    this.rigs.chase.lift = this._trafficLift(rider);
     this._occlude(rider);
+  }
+
+  // How far the chase camera must rise so no vehicle hides the rider (m).
+  _trafficLift(rider) {
+    const root = rider?.object?.parent;
+    if (!root || rider.down) return 0;
+    // (measured from where the camera would be without the lift: no feedback)
+    const L = this.rigs.chase._lift || 0;
+    const p0 = this.rigs.chase.camera.position;
+    const cam = _cam.set(p0.x, p0.y - L, p0.z);
+    const r = rider.position;
+    const ry = r.y + 1.0;
+    const span = cam.z - r.z; // the camera is behind (+z) the rider
+    if (!(span > 0.5)) return 0;
+    let lift = 0;
+    for (const o of root.children) {
+      const name = o.visible ? o.userData?.gb?.name : null;
+      if (!name || !VEHICLE.test(name) || o === rider.object) continue;
+      const v = o.position;
+      const tall = TALL.test(name);
+      const half = tall ? 3.0 : 2.4; // half-length, along z, roughly
+      if (v.z > cam.z + half || v.z < r.z + 0.6) continue;
+      const top = v.y + (tall ? 2.7 : 1.8);
+      // the sight line over both ends of the vehicle (inside the segment)
+      for (const ze of [v.z + half, v.z - half]) {
+        const zt = Math.min(cam.z, Math.max(r.z + 0.6, ze));
+        const t = (cam.z - zt) / span;
+        const lx = cam.x + (r.x - cam.x) * t;
+        if (Math.abs(v.x - lx) > 1.6) continue;
+        const ly = cam.y + (ry - cam.y) * t;
+        if (ly >= top + 0.3) continue;
+        // rise so the line clears the roof: the camera moves, the rider end stays
+        lift = Math.max(lift, (top + 0.3 - ly) / Math.max(0.2, 1 - t) + 0.2);
+      }
+    }
+    return Math.min(lift, 4.5);
   }
 
   _onShift(e) {
