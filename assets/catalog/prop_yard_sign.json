@@ -10,5 +10,8 @@
     "lod0": 80
   },
   "maxKb": 10,
-  "placeholder_color": "#E24A3B"
+  "placeholder_color": "#E24A3B",
+  "paint": {
+    "A": "door.navy"
+  }
 }

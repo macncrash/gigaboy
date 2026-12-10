@@ -1,0 +1,17 @@
+{
+  "name": "prop_ladder",
+  "kind": "static",
+  "size": [
+    0.58,
+    1.78,
+    0.91
+  ],
+  "tris": {
+    "lod0": 390
+  },
+  "maxKb": 14,
+  "placeholder_color": "#B9BEC6",
+  "paint": {
+    "A": "siding.sky"
+  }
+}

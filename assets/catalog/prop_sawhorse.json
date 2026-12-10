@@ -1,0 +1,14 @@
+{
+  "name": "prop_sawhorse",
+  "kind": "static",
+  "size": [
+    1.8,
+    0.95,
+    1.12
+  ],
+  "tris": {
+    "lod0": 570
+  },
+  "maxKb": 14,
+  "placeholder_color": "#B8875A"
+}

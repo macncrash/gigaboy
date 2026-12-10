@@ -1,0 +1,14 @@
+{
+  "name": "prop_weeds_a",
+  "kind": "static",
+  "size": [
+    0.95,
+    0.72,
+    1
+  ],
+  "tris": {
+    "lod0": 510
+  },
+  "maxKb": 10,
+  "placeholder_color": "#A3B25A"
+}

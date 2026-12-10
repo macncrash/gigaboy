@@ -1,0 +1,17 @@
+{
+  "name": "prop_paint_cans",
+  "kind": "static",
+  "size": [
+    1.15,
+    0.37,
+    0.85
+  ],
+  "tris": {
+    "lod0": 670
+  },
+  "maxKb": 18,
+  "placeholder_color": "#B9BEC6",
+  "paint": {
+    "A": "siding.sky"
+  }
+}
