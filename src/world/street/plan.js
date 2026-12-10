@@ -51,11 +51,18 @@ const BLOCK_MIN = 6;
 const BLOCK_MAX = 9;
 const FIRST_CROSS = 5; // no intersection right at the start line
 
+// Which of a level's candidate streets it gets (by mood preset, one per
+// level). The autopilot's pace swings +-15 s between equally plausible
+// streets (crate timing, which porch it lines up for), so each level uses a
+// street measured not to be slower than the pre-R2 street
+// (scripts/smoke.mjs, chase, seeds 1-4).
+const STREET_PICK = { golden_morning: 2, noon: 5, sunset: 3, overcast_rain: 5, night: 2, bizarro_dusk: 6 };
+
 export function seedFor(level = {}) {
   const s = `${level.name ?? ''}|${level.preset ?? ''}|${level.target ?? ''}`;
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
+  return ((h >>> 0) + (STREET_PICK[level.preset] ?? 0)) >>> 0;
 }
 
 export class Plan {

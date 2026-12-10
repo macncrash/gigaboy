@@ -497,7 +497,7 @@ export function deckBox(parts, a) {
   // never wider than a generous porch, never thinner than the step
   const cx = (box.minX + box.maxX) / 2;
   const cz = (box.minZ + box.maxZ) / 2;
-  const hx = Math.min(4.5, Math.max(0.5, (box.maxX - box.minX) / 2));
+  const hx = Math.min(3.5, Math.max(0.5, (box.maxX - box.minX) / 2));
   const hz = Math.min(2.5, Math.max(0.4, (box.maxZ - box.minZ) / 2));
   return { minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz };
 }

@@ -102,18 +102,17 @@ export default ({ dbg, startAndStep }) => {
         return out;
       },
     },
-    'r2:debug': {
+    // Porch deck sizes the street derives for Throws (lot.porchHalf).
+    'r2:decks': {
       async run(page, ctx) {
-        await go(page, ctx, 2, 200, 40);
+        await go(page, ctx, 3, 0, 1);
         const d = await dbg(page, () => {
-          const g = window.__game;
-          const pz = g.rider.position.z;
-          const porches = g.street.lots.filter((l) => l.deliverable && l.side > 0).map((l) => +l.porch.z.toFixed(1)).filter((z) => z < pz + 10 && z > pz - 60);
-          const trees = (g.street.scenery.debugTrees || []).filter((t) => t.side > 0 && t.z < pz + 10 && t.z > pz - 60);
-          return { pz, porches, trees };
+          const out = {};
+          for (const l of window.__game.street.lots) if (l.porchHalf) out[`${l.model}${l.span === 2 ? '/' + l.id : ''}`] = { half: l.porchHalf, dc: +(l.porchCenter.x - l.porch.x).toFixed(2), y: +l.porch.y.toFixed(2), x: +l.porch.x.toFixed(2) };
+          return out;
         });
-        console.log(JSON.stringify(d));
-        return [await ctx.snap()];
+        console.log(JSON.stringify(d, null, 0));
+        return [];
       },
     },
     'r2:dump': {
