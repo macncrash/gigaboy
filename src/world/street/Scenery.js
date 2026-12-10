@@ -102,7 +102,7 @@ export class Scenery {
   /** Building names the plan may use (loaded GLBs with a porch). */
   buildings() {
     this.prepare();
-    this._buildings ??= [...this.models.keys()].filter((n) => /^(house_|apt_)/.test(n) && this.models.get(n).anchors.porch);
+    this._buildings ??= [...this.models.keys()].filter((n) => /^(house_|apt_|shop_|bldg_)/.test(n) && this.models.get(n).anchors.porch);
     return this._buildings;
   }
 
@@ -157,7 +157,7 @@ export class Scenery {
       delete rec.all0;
       this.models.set(name, rec);
     };
-    for (const n of [...A.list('house_'), ...A.list('apt_')]) defineModel(n, true);
+    for (const n of [...A.list('house_'), ...A.list('apt_'), ...A.list('shop_'), ...A.list('bldg_')]) defineModel(n, true);
     for (const n of [...FAR, ...PROPS, ...TREES, ...CARS]) if (A.has(n)) defineModel(n, false);
     for (const [name, def] of Object.entries(proceduralKit())) {
       const { flat, ...parts } = def;
