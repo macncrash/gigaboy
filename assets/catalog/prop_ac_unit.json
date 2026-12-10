@@ -1,0 +1,14 @@
+{
+  "name": "prop_ac_unit",
+  "kind": "static",
+  "size": [
+    0.95,
+    1.24,
+    1.07
+  ],
+  "tris": {
+    "lod0": 550
+  },
+  "maxKb": 13,
+  "placeholder_color": "#B9BEC6"
+}

@@ -1,0 +1,17 @@
+{
+  "name": "prop_window_box",
+  "kind": "static",
+  "size": [
+    1.04,
+    0.62,
+    0.35
+  ],
+  "tris": {
+    "lod0": 680
+  },
+  "maxKb": 12,
+  "placeholder_color": "#F4EFE6",
+  "paint": {
+    "B": "trim.white"
+  }
+}

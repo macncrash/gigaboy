@@ -1,0 +1,14 @@
+{
+  "name": "prop_satdish",
+  "kind": "static",
+  "size": [
+    0.62,
+    0.79,
+    0.87
+  ],
+  "tris": {
+    "lod0": 290
+  },
+  "maxKb": 10,
+  "placeholder_color": "#F4EFE6"
+}
