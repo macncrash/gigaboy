@@ -1439,10 +1439,20 @@ button:disabled {
   font-family: var(--f-shout);
   font-weight: 900;
   font-stretch: condensed;
-  font-size: clamp(2.2rem, 5.6vw, 4.6rem);
+  font-size: clamp(2.2rem, min(5.6vw, 7.2vh), 4.6rem);
   line-height: 0.95;
   text-align: center;
   color: var(--ink);
+}
+/* On a failed shift the box score ("0 of 30 delivered") is the story: it comes
+   first in the numbers column, so it is on screen above the action bar. */
+.gz-summary.fail .gz-front-numbers {
+  display: flex;
+  flex-direction: column;
+}
+.gz-summary.fail .gz-front-numbers > .gz-rule-title:nth-of-type(2),
+.gz-summary.fail .gz-front-numbers > .gz-ledger.box {
+  order: -1;
 }
 .gz-summary.fail .gz-deck {
   text-align: center;
@@ -1828,6 +1838,11 @@ button:disabled {
 .kb b {
   font: inherit;
 }
+/* In menu captions (0.85rem) 0.72em is under 10 px: keep key caps legible. */
+.screen .kb,
+.screen .pb:not(.pb-face) {
+  font-size: max(12px, 0.72em);
+}
 .pb svg,
 .kb svg {
   width: 1.25em;
@@ -1999,7 +2014,7 @@ button:disabled {
 }
 .gz-ctl-fixed {
   justify-self: end;
-  font: 600 0.72rem/1 var(--f-shout);
+  font: 600 max(12px, 0.75rem)/1 var(--f-shout);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--ink-soft);
@@ -2007,7 +2022,7 @@ button:disabled {
 }
 .gz-ctl-change {
   justify-self: end;
-  min-height: 40px;
+  min-height: 44px;
 }
 .gz-ctl-row.listening {
   background: rgba(255, 138, 43, 0.22);
@@ -2145,6 +2160,24 @@ button:disabled {
   color: var(--orange);
 }
 
+/* The controller notice (hud.css) sits top right on the photo; on the wide
+   pages (Controls, Shop, Leaderboard, Settings) the photo is narrower than the
+   notice, which then covered the page head. Keep it inside the photo. */
+@media (min-width: 761px) {
+  #app.gz-menu:has(.screen.gz.wide) .pad-notice {
+    max-width: min(460px, calc(100vw - min(860px, 66vw) - 40px));
+  }
+  #app.gz-menu:has(.screen.gz.wide.gz-shop, .screen.gz.wide.gz-leaderboard, .screen.gz.wide.gz-settings) .pad-notice {
+    max-width: min(460px, calc(100vw - min(720px, 58vw) - 40px));
+  }
+}
+@media (min-width: 761px) and (orientation: landscape) and (max-height: 500px) {
+  #app.gz-menu:has(.screen.gz.wide:not(.gz-shop, .gz-leaderboard, .gz-settings)) .pad-notice {
+    right: max(14px, env(safe-area-inset-right, 0px));
+    max-width: calc(100vw - min(76vw, 760px) - 28px);
+  }
+}
+
 /* ---------- standings ---------- */
 .gz-board-nav {
   display: flex;
@@ -2152,9 +2185,35 @@ button:disabled {
   gap: 8px 12px;
   align-items: center;
 }
+.gz-board-nav {
+  container-type: inline-size; /* the level tabs re-flow by the column's width, not the window's */
+}
+.gz-board-nav > * {
+  max-width: 100%;
+}
 .gz-board-tabs .gz-seg-btn {
-  min-width: 40px;
+  min-width: 44px;
   padding: 6px 9px;
+}
+/* Too narrow for Campaign + six 44 px level tabs in one row: Campaign on top. */
+@container (max-width: 400px) {
+  .gz-board-tabs {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(44px, 1fr));
+    width: 100%;
+  }
+  .gz-board-tabs .gz-seg-btn {
+    padding: 6px 4px;
+  }
+  .gz-board-tabs .gz-seg-btn:first-child {
+    grid-column: 1 / -1;
+  }
+  .gz-board-tabs .gz-seg-btn:nth-child(2) {
+    border-left: 0;
+  }
+  .gz-board-tabs .gz-seg-btn:nth-child(n + 2) {
+    border-top: 1px solid var(--ink);
+  }
 }
 .gz-table .st,
 .gz-table .dt,
@@ -2311,7 +2370,7 @@ button:disabled {
     display: none;
   }
   .gz-board-tabs .gz-seg-btn {
-    min-width: 36px;
+    min-width: 44px;
     padding: 6px 7px;
   }
 }

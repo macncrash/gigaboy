@@ -290,8 +290,11 @@ export function installDebug({ game, audio, flow }) {
       let gpu = null;
       const ext = gl.getExtension('WEBGL_debug_renderer_info');
       if (ext) gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+      const shadowCalls = r.shadowMap.enabled ? r.shadowMap.gbCalls ?? 0 : 0;
       return {
-        calls: r.info.render.calls,
+        calls: r.info.render.calls, // main pass only (three resets info after the shadow pass)
+        shadowCalls,
+        totalCalls: r.info.render.calls + shadowCalls,
         triangles: r.info.render.triangles,
         geometries: r.info.memory.geometries,
         textures: r.info.memory.textures,

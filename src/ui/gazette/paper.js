@@ -68,7 +68,8 @@ export function stamp(text, { tone = 'red', sub = '', tilt = -8, cls = '' } = {}
 export function money(v, { sign = false } = {}) {
   const n = +v || 0;
   const s = `$${Math.abs(n).toFixed(2)}`;
-  return n < 0 ? `−${s}` : sign && n > 0 ? `+${s}` : s;
+  // U+2060 WORD JOINER: the sign never ends a line without its amount.
+  return n < 0 ? `−\u2060${s}` : sign && n > 0 ? `+\u2060${s}` : s;
 }
 
 /** Index button (a line of the front-page "In this issue" box). */
