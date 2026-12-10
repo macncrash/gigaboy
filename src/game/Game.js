@@ -235,7 +235,7 @@ export class Game {
     const steer = this.level.invertSteer ? -rawSteer : rawSteer;
     const slowFactor = this.hazards.slowFactor(this.rider.position); // Karen zones
     this.rider.update(dt, { steer, boost, brake, slowFactor, shield: pu.shield > 0 });
-    this.street.update(this.rider.position.z);
+    this.street.update(this.rider.position.z, dt);
     this.throws.update(dt, steer);
     this.hazards.update(dt);
     this.pickups.update(dt, { magnet: pu.magnet > 0 });

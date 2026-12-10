@@ -22,6 +22,8 @@ const args = parseArgs();
 const scratch = scratchDir(args);
 const cameras = String(args.camera || 'chase').split(',');
 const seed = +(args.seed || 1);
+// --features a,b turns feature flags on for the run (game/features.js).
+const featureFlags = String(args.features || '').split(',').filter(Boolean);
 const warnLevels = new Set(String(args['warn-levels'] || '').split(',').filter(Boolean).map(Number));
 
 function parseLevels(spec) {
@@ -116,6 +118,7 @@ try {
   for (const camera of cameras) {
     console.log(`[smoke] camera=${camera} levels=${levels.join(',')}`);
     const page = await openGame(browser, index, { width: 1280, height: 720 });
+    if (featureFlags.length) await page.evaluate((f) => f.forEach((k) => (window.__game.features[k] = true)), featureFlags);
     const runs = [];
     for (const level of levels) {
       const r = await playLevel(page, level, camera);

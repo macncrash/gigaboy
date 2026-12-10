@@ -104,7 +104,7 @@ export const LANDING_Z = -0.85; // a front landing's target: this far inside the
 export const LANDING_Y = 0.3; // ... and this high
 const SHALLOW_REACH = 1.25; // a lot-line porch target sits at most this far inside the lot line
 const DEEP_MAX_BACK = 17.5; // a deep-set house's back wall stays in front of this (the back fence follows it)
-const FIRST_ORDER_T = 8.5; // s: no order before the intro card is gone (6 s) + reaction time
+const FIRST_ORDER_T = 6.5; // s at the fastest bike's cruise: the intro card (6 s of riding) is gone first
 const CROSS_T = 1.2; // s: switching sides between two customers needs this long at the level's top base speed
 const AHEAD = 50; // plan the frontage this far past a row before handing it out
 

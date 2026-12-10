@@ -11,6 +11,7 @@
 // the instances), which keeps the leak gate flat.
 import * as THREE from 'three';
 import { materials } from '../../render/MaterialLibrary.js';
+import { occluderVariant } from '../../render/camera/Occlusion.js';
 
 const WHITE = new THREE.Color(1, 1, 1);
 const PAINT_WHITE = { A: 'white', B: 'white', C: 'white', skin: 'white' };
@@ -63,7 +64,10 @@ export class Batcher {
       }
     }
     for (const [key, s] of sizes) {
-      const material = key === 'LIT' ? this.lit : materials.get(s.mat, PAINT_WHITE);
+      // Roadside scenery may be cut away in front of the rider / next porch;
+      // flat ground batches never are, so they keep the plain program.
+      const base = key === 'LIT' ? this.lit : materials.get(s.mat, PAINT_WHITE);
+      const material = key.endsWith('|flat') ? base : occluderVariant(base);
       const bm = new THREE.BatchedMesh(512, s.v, s.i, material);
       bm.name = `street:${key}`;
       bm.frustumCulled = false; // per-instance culling still runs
