@@ -493,12 +493,17 @@ export class Hud {
     const top = (corner ? this._sideBottom || 100 : this._top || 60) + 18;
     let py = Math.min(H * 0.8, Math.max(top, y));
     const step = h + (phone ? 4 : 6);
-    const hits = (p) => Math.abs(p.x - px) < (p.w + w) / 2 + 6 && Math.abs(p.y - py) < (p.h + h) / 2 + 2;
-    for (let k = 0; k < POP_MAX; k++) {
+    // A live pop drifts up by its own height as it fades (popUp keyframes),
+    // so it owns the band from where it was put to one height above that.
+    const hits = (p) => Math.abs(p.x - px) < (p.w + w) / 2 + 6 && py > p.y - p.h - (p.h + h) / 2 - 2 && py < p.y + (p.h + h) / 2 + 2;
+    // stack downward (above the porch is its pin, the check rising away);
+    // at the bottom limit turn round and stack upward instead of piling up
+    let dir = 1;
+    for (let k = 0; k < POP_MAX * 2; k++) {
       const hit = this._pops.find(hits);
       if (!hit) break;
-      // stack downward: above the porch is its pin (the check rising away)
-      py = Math.min(H * 0.8, hit.y + step);
+      if (dir > 0 && hit.y + step > H * 0.8) dir = -1;
+      py = dir > 0 ? hit.y + step : Math.max(top, hit.y - hit.h - step);
     }
     while (this._pops.length >= POP_MAX) this._pops.shift().el.remove();
     f.style.left = `${px}px`;
