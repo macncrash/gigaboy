@@ -16,12 +16,15 @@ import { paletteColor } from '../../render/MaterialLibrary.js';
 import { GRAVITY, ITEM_R, RELEASE_T, Trajectory, groundY } from './ballistics.js';
 import { visualAt } from './AimGuide.js';
 
-const FLIGHT_SCALE = 1.6; // items are ~0.34 m: bigger in the air so they read
+// Items are ~0.34 m: from the chase camera that is a speck, so in the air
+// they fly ~1.55x their settled size (and shrink back as they land).
+const FLIGHT_SCALE = 2.0;
 const REST_SCALE = 1.3;
 const MAX_REST = 10;
 const REST_BEHIND = 28; // m behind the rider before a settled item is dropped
-const TRAIL = 56;
-const TRAIL_LIFE = 0.22;
+const TRAIL = 64;
+const TRAIL_LIFE = 0.3; // s: a short ribbon the eye can follow to the porch
+const TRAIL_R = 0.1; // m
 
 const _v = new THREE.Vector3();
 const _m = new THREE.Matrix4();
@@ -40,8 +43,8 @@ export class Flight {
     this._serial = 0;
 
     this.trail = new THREE.InstancedMesh(
-      new THREE.IcosahedronGeometry(0.07, 0),
-      new THREE.MeshBasicMaterial({ color: paletteColor('white'), transparent: true, opacity: 0.65, depthWrite: false, toneMapped: false }),
+      new THREE.IcosahedronGeometry(TRAIL_R, 1),
+      new THREE.MeshBasicMaterial({ color: paletteColor('trim.cream'), transparent: true, opacity: 0.8, depthWrite: false, toneMapped: false }),
       TRAIL
     );
     this.trail.frustumCulled = false;
@@ -62,7 +65,8 @@ export class Flight {
     const n = this._serial++;
     const item = {
       traj: new Trajectory(),
-      hit: { t: hit.t, point: hit.point.clone(), surfaceY: hit.surfaceY, deck: hit.deck, riser: hit.riser },
+      // hit.deck is a pooled entry (Throws reuses it every solve): copy it.
+      hit: { t: hit.t, point: hit.point.clone(), surfaceY: hit.surfaceY, deck: hit.deck ? { lot: hit.deck.lot, c: hit.deck.c } : null, riser: hit.riser },
       side,
       hand,
       onLand,
@@ -167,6 +171,7 @@ export class Flight {
   _land(it) {
     const m = it.mesh;
     m.position.copy(it.hit.point);
+    m.scale.setScalar(REST_SCALE); // back to its settled size on contact
     const how = it.onLand?.(it) || { kind: 'bounce' };
     if (how.facadeX) it.facadeX = how.facadeX;
     if (how.kind === 'deck') {
@@ -234,7 +239,7 @@ export class Flight {
       f.age += dt;
       if (f.age >= TRAIL_LIFE) continue;
       const k = 1 - f.age / TRAIL_LIFE;
-      _s.setScalar(k * 1.1);
+      _s.setScalar(0.25 + k * 0.95);
       _m.compose(f.p, _q.identity(), _s);
       this.trail.setMatrixAt(n++, _m);
     }

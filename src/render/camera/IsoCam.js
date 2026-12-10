@@ -16,10 +16,11 @@ import { damp } from '../../core/math.js';
 // one-sided levels) face it; steep enough that real-height roofs on the near
 // side do not hide the road.
 const OFFSET = new THREE.Vector3(-16, 27, 16);
-const VIEW_SIZE = 30; // world units that fit vertically on a landscape screen
+const VIEW_SIZE = 27; // world units that fit vertically on a landscape screen
 const MIN_VIEW_WIDTH = 21; // portrait: at least this much street across
 const MAX_VIEW_SIZE = 44;
-const LEAD = 6; // look this far ahead of the rider (down the street)
+const LEAD = 0.34; // look this far ahead of the rider (down the street), x the view size:
+// the rider sits in the lower part of the view with the road ahead above
 const SIDE_SHIFT = 1.6; // toward the delivery side on one-sided levels
 const BIAS_LAMBDA = 2;
 
@@ -32,6 +33,7 @@ export class IsoCam {
     this.side = 0; // delivery-side bias target (set by the director)
     this._bias = 0;
     this.viewSize = VIEW_SIZE;
+    this.viewWidth = VIEW_SIZE * (16 / 9);
   }
 
   resize(w, h) {
@@ -39,6 +41,7 @@ export class IsoCam {
     const c = this.camera;
     this.viewSize = Math.min(MAX_VIEW_SIZE, Math.max(VIEW_SIZE, MIN_VIEW_WIDTH / aspect));
     const v = this.viewSize;
+    this.viewWidth = v * aspect;
     c.left = (-v * aspect) / 2;
     c.right = (v * aspect) / 2;
     c.top = v / 2;
@@ -55,7 +58,9 @@ export class IsoCam {
 
   update(realDt, rider, fx) {
     this._bias = damp(this._bias, this.side, BIAS_LAMBDA, realDt);
-    const z = (rider ? rider.position.z : 0) - LEAD;
+    // (the street runs diagonally across the screen: a narrow portrait view
+    // can only lead by a share of its width)
+    const z = (rider ? rider.position.z : 0) - LEAD * Math.min(this.viewSize, this.viewWidth);
     const x = this._bias * SIDE_SHIFT;
     const o = fx?.cameraOffset;
     const ox = o?.x || 0;

@@ -3,8 +3,8 @@
 //
 // Beyond the contract (CONTRACTS.md, CameraDirector):
 //   director.watch({ street, throws })  optional: lets the director find the
-//       next deliverable porches and the aim reticle, which it keeps clear of
-//       occluders and biases the chase look-ahead toward. Without it only the
+//       next order's porch (kept clear of occluders when close) and the throw
+//       side (the chase look-ahead leans toward it). Without it only the
 //       rider is kept clear and the bias follows the level's delivery side.
 //   director.set(mode, { instant })     toggles blend over BLEND_S (a dolly-
 //       zoom through a perspective stand-in for the orthographic view); a
@@ -17,6 +17,7 @@ import { EV } from '../../core/events.js';
 import { features } from '../../game/features.js';
 import { ChaseCam } from './ChaseCam.js';
 import { IsoCam } from './IsoCam.js';
+import { isOccluder, occluderVariant } from './Occlusion.js';
 
 export const CAMERA_MODES = ['iso', 'chase'];
 
@@ -25,6 +26,7 @@ const ISO_STANDIN_DIST = 60; // the orthographic view's perspective stand-in dis
 const PORCH_AHEAD = 45; // keep porches clear from this far ahead ...
 const PORCH_BEHIND = 3; // ... until this far behind the rider
 const BIAS_AHEAD = 30; // two-sided levels: look toward the next porch within this
+const KEEP_AHEAD = 32; // the next porch is kept clear of occluders inside this (m ahead)
 
 const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
 const newPose = () => ({ look: new THREE.Vector3(), dist: 1, height: 1, quat: new THREE.Quaternion() });
@@ -62,9 +64,12 @@ export class CameraDirector {
 
   /** The default view for a player who never picked one. */
   static preferredMode({ aspect = window.innerWidth / window.innerHeight, chaseDefault = features.chaseDefault } = {}) {
-    // Portrait phones: the orthographic view shows ~14 m of street across a
-    // 390 px screen and almost nothing ahead; chase reads far better there.
-    if (aspect < 1) return 'chase';
+    // Portrait phones: a 390 px chase view is ~45 deg wide — too narrow to
+    // keep the rider, the landing marker and the next porch in frame together
+    // (measured: ~70 % of throw-window frames on a two-sided street, against
+    // ~91 % for the iso view, which now leads the rider). Chase stays one
+    // tap away (CAM) and leans toward the throw side when picked.
+    if (aspect < 1) return 'iso';
     return chaseDefault ? 'chase' : 'iso';
   }
 
@@ -122,6 +127,7 @@ export class CameraDirector {
     this._blend = null;
     this._focus(rider);
     for (const r of Object.values(this.rigs)) r.reset(rider);
+    this._adoptOccluders();
     this._occlude(rider);
   }
 
@@ -153,59 +159,69 @@ export class CameraDirector {
     if (far) this.rigs.chase.setFar(far);
   }
 
-  // Next deliverable porches (nearest first) and the look-ahead side.
+  // The next order's porch (the one the pin and ring single out) and the
+  // look-ahead side.
   _focus(rider) {
     this._porchCount = 0;
     let side = this._side ?? 0;
     const lots = this._watch?.street?.lots;
+    const throws = this._watch?.throws;
     if (rider?.object && lots) {
       const rz = rider.position.z;
-      let d0 = Infinity;
-      let d1 = Infinity;
-      let l0 = null;
-      let l1 = null;
-      for (const l of lots) {
-        if (!l.deliverable || l.used || !l.porch) continue;
-        const ahead = rz - l.porch.z; // +: in front of the rider
-        if (ahead < -PORCH_BEHIND || ahead > PORCH_AHEAD) continue;
-        if (ahead < d0) {
-          d1 = d0;
-          l1 = l0;
-          d0 = ahead;
-          l0 = l;
-        } else if (ahead < d1) {
-          d1 = ahead;
-          l1 = l;
+      let lot = throws?.targets?.next ?? null;
+      if (!lot) {
+        let d0 = Infinity;
+        for (const l of lots) {
+          if (!l.deliverable || l.used || l.missed || !l.porch) continue;
+          const ahead = rz - l.porch.z; // +: in front of the rider
+          if (ahead < -PORCH_BEHIND || ahead > PORCH_AHEAD) continue;
+          if (ahead < d0) {
+            d0 = ahead;
+            lot = l;
+          }
         }
       }
-      if (l0) this._porches[this._porchCount++].copy(l0.porch);
-      if (l1) this._porches[this._porchCount++].copy(l1.porch);
-      if (this._side == null) side = l0 && d0 < BIAS_AHEAD && d0 > 0 ? Math.sign(l0.porch.x) : 0;
+      const ahead = lot?.porch ? rz - lot.porch.z : Infinity;
+      if (lot?.porch && ahead >= -PORCH_BEHIND && ahead <= PORCH_AHEAD) this._porches[this._porchCount++].copy(lot.porch);
+      if (this._side == null) side = lot?.porch && ahead < BIAS_AHEAD && ahead > 0 ? Math.sign(lot.porch.x) : 0;
     }
-    this.rigs.chase.side = side;
+    const chase = this.rigs.chase;
+    chase.side = side;
+    // Where the throw goes right now (steer, else the next order's side): the
+    // portrait framing leans toward it so the landing marker stays on screen.
+    chase.aimSide = throws?.aimSide ?? side;
     this.rigs.iso.side = this._side ?? 0;
   }
 
-  // Feed the occluder cut-out: keep the rider, the reticle and the next porches clear.
+  // Opt the street's roadside batches in to the cut-out (until Batcher does it
+  // itself: contract request). Ground slabs ("|flat") never occlude.
+  _adoptOccluders() {
+    const batches = this._watch?.street?.scenery?.batcher?.batches;
+    if (!batches?.values) return;
+    for (const [key, b] of batches) {
+      const bm = b?.bm;
+      if (!bm?.material || String(key).endsWith('|flat') || isOccluder(bm.material)) continue;
+      bm.material = occluderVariant(bm.material);
+    }
+  }
+
+  // Feed the cut-out: the rider, and the next order's porch while it is close.
+  // Nothing else is ever cut.
   _occlude(rider) {
     const occ = this.occlusion;
     if (!occ) return;
-    const cam = this.camera;
-    cam.updateMatrixWorld();
-    occ.begin(cam, { nearFade: cam.isPerspectiveCamera && this.mode === 'chase' && !this._blend });
+    occ.begin();
     if (!rider?.object) return;
     const p = rider.position;
-    occ.keep(p.x - 0.55, p.y + 0.2, p.z - 1.0, p.x + 0.55, p.y + 1.95, p.z + 1.0, { ymin: 0.3, fade: 0.85 });
-    const ret = this._watch?.throws?.reticle;
-    if (ret?.visible) {
-      const r = ret.position;
-      occ.keep(r.x - 0.9, 0, r.z - 1.3, r.x + 0.9, 0.6, r.z + 1.3, { ymin: 1.35, fade: 0.8 });
-    }
+    const iso = !this._blend && this.mode === 'iso';
+    occ.keep(p.x, p.y + 1.0, p.z, iso ? 1.5 : 1.2, { ymin: 0.6, reach: 14 });
     for (let i = 0; i < this._porchCount; i++) {
       const q = this._porches[i];
+      const ahead = p.z - q.z;
+      // Fade the hole in as the porch comes within KEEP_AHEAD.
+      const k = 1 - THREE.MathUtils.smoothstep(ahead, KEEP_AHEAD * 0.7, KEEP_AHEAD);
       const s = Math.sign(q.x) || 1;
-      // From the top step back over the deck, door-high.
-      occ.keep(q.x - s * 0.4, q.y - 0.1, q.z - 1.3, q.x + s * 2.0, q.y + 1.8, q.z + 1.3, { ymin: 1.35, fade: 0.85 });
+      occ.keep(q.x + s * 0.5, q.y + 0.8, q.z, iso ? 2.4 : 1.8, { ymin: 1.3, reach: iso ? 26 : 20, strength: k });
     }
   }
 
