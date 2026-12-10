@@ -19,8 +19,15 @@ const DEG = Math.PI / 180;
 
 // Landscape (aspect >= LAND_ASPECT) and portrait (<= PORT_ASPECT) framings;
 // anything between is interpolated.
-const LAND = { back: 5.8, height: 2.75, ahead: 12, lookY: 1.4, fov: 58, lateral: 0.55, lookLateral: 0.7 };
-const PORT = { back: 7.8, height: 4.2, ahead: 12, lookY: -0.6, fov: 72, lateral: 0.3, lookLateral: 0.35 };
+// sideLook / sideCam: look-point / camera shift toward the bias side (m);
+// aimLean: how much the bias follows the live throw side instead of the
+// delivery side (portrait screens are too narrow to show both kerbs, so they
+// turn toward where the throw will land).
+const LAND = { back: 5.8, height: 2.75, ahead: 12, lookY: 1.4, fov: 58, lateral: 0.55, lookLateral: 0.7, sideLook: 1.6, sideCam: -0.25, aimLean: 0 };
+// Portrait: higher, further back and wider, following the rider across the
+// road, and leaning toward the throw side — a 390 px screen shows ~45 deg
+// across, too little for both kerbs, so it shows the side the throw goes to.
+const PORT = { back: 10, height: 5.5, ahead: 12, lookY: -1.5, fov: 86, lateral: 1, lookLateral: 1, sideLook: 3, sideCam: 0.5, aimLean: 1 };
 const LAND_ASPECT = 1.3;
 const PORT_ASPECT = 0.5;
 
@@ -36,8 +43,6 @@ const FOV_KICK_MAX = 8;
 const LAG_PER_SPEED = 0.7; // metres of extra distance per unit of speed ratio over 1
 const ROLL_PER_LEAN = 0.2; // camera roll per radian of rider lean (lean max ~0.32 rad)
 const ROLL_MAX = 3.5 * DEG;
-const SIDE_LOOK = 1.6; // look-point shift toward the delivery side, metres
-const SIDE_CAM = -0.25; // camera shifts the other way a touch (opens the angle)
 const STEER_LOOK = 1.1; // look-point lead into the steer, metres at full lean
 
 const DIP_K = 90; // spring stiffness (1/s^2)
@@ -63,6 +68,7 @@ export class ChaseCam {
     this.look = new THREE.Vector3(); // final look point (blends, occlusion)
     this._frame = { ...LAND };
     this.side = 0; // look-ahead bias target: -1, 0, +1 (set by the director)
+    this.aimSide = 0; // the live throw side (set by the director)
     this.far = 220;
     this._resetFeel();
   }
@@ -107,8 +113,8 @@ export class ChaseCam {
     const ahead = lerp(f.ahead, KNOCK.ahead, k);
     const lookY = lerp(f.lookY, KNOCK.lookY, k);
     const bias = this._bias * (1 - k);
-    this._tp.set(f.lateral * p.x + SIDE_CAM * bias, p.y * 0.5 + height, p.z + back);
-    this._tl.set(f.lookLateral * p.x + SIDE_LOOK * bias + this._steerLook * (1 - k), p.y * 0.5 + lookY, p.z - ahead);
+    this._tp.set(f.lateral * p.x + f.sideCam * bias, p.y * 0.5 + height, p.z + back);
+    this._tl.set(f.lookLateral * p.x + f.sideLook * bias + this._steerLook * (1 - k), p.y * 0.5 + lookY, p.z - ahead);
   }
 
   reset(rider) {
@@ -138,7 +144,9 @@ export class ChaseCam {
       const lean = down ? 0 : rider.object.rotation.z;
       this._roll = damp(this._roll, clamp(lean * ROLL_PER_LEAN, -ROLL_MAX, ROLL_MAX), ROLL_LAMBDA, dt);
       this._steerLook = damp(this._steerLook, (-lean / 0.32) * STEER_LOOK, FEEL_LAMBDA, dt);
-      this._bias = damp(this._bias, this.side, FEEL_LAMBDA * 0.5, dt);
+      const aim = this._frame.aimLean;
+      const biasTarget = aim > 0 && this.aimSide ? lerp(this.side, this.aimSide, aim) : this.side;
+      this._bias = damp(this._bias, biasTarget, FEEL_LAMBDA * (0.5 + 0.5 * aim), dt);
       // Knockdown beat: pull out over ~0.5 s, settle back a little slower.
       this._knock = damp(this._knock, down ? 1 : 0, down ? 4 : 2.5, dt);
       // Bump / landing dip.

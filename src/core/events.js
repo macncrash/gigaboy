@@ -54,6 +54,12 @@ export const EV = {
   TRAIN_GATES: 'train:gates',
   /** { railZ, at? } — R5: the train reaches the crossing. */
   TRAIN_PASS: 'train:pass',
+
+  // ---- mid-review fixes (F2) ----
+  /** { side, nextSide, fixed, invert } — Throws: the live throw side (`throws.aimSide`) or the next
+   *  open order's side changed. side: where a throw released now goes (±1); nextSide: the next open
+   *  order's side (0 = none); fixed: one-sided level; invert: mirrored controls. */
+  THROW_AIM: 'throw:aim',
 };
 
 // Richer optional payload fields wave-1 emitters may add to the events above

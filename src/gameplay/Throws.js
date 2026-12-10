@@ -9,9 +9,13 @@
 // the road; the arc and landing marker show exactly that solution.
 //
 // Throw side on two-sided levels — one rule the HUD can say in a line:
-//   "Throws go the way you're steering. Riding straight, they go to the side
-//    of the street you're on."  (Dead centre and straight: the last side.)
-// `throws.aimSide` is the side a throw would go right now.
+//   "Throws go the way you're steering. Riding straight, they go toward the
+//    next open order."  (No open order ahead: the side of the street you are
+//    on; dead centre: the last side.)
+// Only the SIDE has a default; where the item lands is still pure physics
+// (reach, lead, flight time are fixed), so it is not aim assist.
+// `throws.aimSide` is the side a throw would go right now: the arc, the HUD
+// side chip (event `throw:aim`) and tryThrow() all read this one value.
 import * as THREE from 'three';
 import { EV } from '../core/events.js';
 import { Z_SCALE } from '../world/layout.js';
@@ -29,6 +33,7 @@ const WINDOW_HALF_Z = 1.1 * Z_SCALE;
 const SIDE_DEADBAND = 0.3; // |x| under this counts as the centre line
 const STEER_DEADBAND = 0.05;
 const AIM_AHEAD = 34; // the arc is at full strength while an open porch is this close
+const NEUTRAL_AHEAD = 1; // the neutral-stick side follows open orders down to this far behind the rider (m)
 
 const _hit = newHit();
 const _hit2 = newHit();
@@ -47,10 +52,11 @@ export class Throws {
     this.street = street;
     this.lastTargetPorch = null; // predicted landing (world) for HUD floating text
     this.aimSide = 1;
+    this.nextSide = 0; // side of the next open order (0 = none)
+    this._sentAim = '';
     this.time = 0;
     this._traj = new Trajectory();
     this._decks = [];
-    this._flags = [];
     this._level = null;
     this.aim = new AimGuide(scene);
     this.reticle = this.aim; // CameraDirector keeps `reticle.position` clear of occluders
@@ -92,10 +98,26 @@ export class Throws {
     if (this.deliverSide) return this.deliverSide;
     if (steerSign > STEER_DEADBAND) return 1;
     if (steerSign < -STEER_DEADBAND) return -1;
+    const order = this._nextOpenSide();
+    if (order) return order;
     const x = this.rider.position?.x ?? 0;
     if (x > SIDE_DEADBAND) return 1;
     if (x < -SIDE_DEADBAND) return -1;
     return this.aimSide;
+  }
+
+  // Side of the nearest order ahead that is still open and has nothing in
+  // the air toward it (0 = none).
+  _nextOpenSide() {
+    const lots = this.street.lots;
+    const rz = this.rider.position?.z ?? 0;
+    let best = null;
+    for (const lot of lots) {
+      if (!lot.deliverable || lot.used || lot.missed || lot.pending > 0 || !lot.porch) continue;
+      if (lot.porch.z > rz + NEUTRAL_AHEAD) continue;
+      if (!best || lot.porch.z > best.porch.z) best = lot;
+    }
+    return best ? Math.sign(best.porch.x) || best.side || 0 : 0;
   }
 
   // Porch decks near the landing area (any lot with a porch: a delivered
@@ -161,12 +183,12 @@ export class Throws {
   // steer: world-space steer this frame (drives the two-sided throw side).
   update(dt, steer) {
     this.time += dt;
-    if (!this.deliverSide) this.aimSide = this.throwSide(steer);
     this.targets.update(dt, this.street.lots, this.rider.position.z);
+    if (!this.deliverSide) this.aimSide = this.throwSide(steer);
+    this._sendAim();
     this.rider.lookToward?.(this.targets.next?.porch ?? null);
     this._updateAim(dt);
     this.flight.update(dt, this.rider.position.z);
-    this._updateFlags(dt);
   }
 
   /**
@@ -179,7 +201,16 @@ export class Throws {
     this.time += dt;
     this.targets.update(dt, this.street.lots, this.rider.position.z);
     this.flight.update(dt, this.rider.position.z);
-    this._updateFlags(dt);
+  }
+
+  // Tell the HUD when the throw side (or the next order's side) changes.
+  _sendAim() {
+    const next = this.targets.next;
+    this.nextSide = next?.porch ? Math.sign(next.porch.x) || next.side || 0 : 0;
+    const key = `${this.aimSide}|${this.nextSide}`;
+    if (key === this._sentAim) return;
+    this._sentAim = key;
+    this.bus.emit(EV.THROW_AIM, { side: this.aimSide, nextSide: this.nextSide, fixed: !!this.deliverSide, invert: !!this.invertSteer });
   }
 
   // The arc + landing marker for a throw released now.
@@ -292,40 +323,12 @@ export class Throws {
     this.targets.delivered(lot);
   }
 
-  // Mailbox bullseye: raise the flag on that lot's mailbox; returns the slot.
+  // Mailbox bullseye: raise the flag on that lot's mailbox (the street owns
+  // the batched mailbox: lot.raiseFlag) and return where the item drops in.
   _popFlag(lot) {
-    let box = null;
-    let bd = Infinity;
-    lot.group?.traverse((o) => {
-      const gb = o.userData?.gb;
-      if (gb?.name !== 'prop_mailbox_a') return;
-      const d = o.getWorldPosition(_v).distanceToSquared(lot.mailbox);
-      if (d < bd) {
-        bd = d;
-        box = o;
-      }
-    });
-    if (!box) return null;
-    const flag = box.userData.gb.nodes?.flag;
-    if (flag && !flag.userData.r4Raised) {
-      flag.userData.r4Raised = true;
-      this._flags.push({ node: flag, t: 0, from: flag.rotation.x });
-    }
-    const slot = box.userData.gb.anchors?.slot;
-    return slot ? box.localToWorld(slot.clone()) : box.getWorldPosition(new THREE.Vector3()).setY(lot.mailbox.y + 1.0);
-  }
-
-  _updateFlags(dt) {
-    for (let i = this._flags.length - 1; i >= 0; i--) {
-      const f = this._flags[i];
-      f.t += dt;
-      // Up with an overshoot: the arm lies along +Z at rest and swings a
-      // quarter turn about its pivot's X axis to stand up.
-      const k = Math.min(1, f.t / 0.35);
-      const e = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
-      f.node.rotation.x = f.from - (Math.PI / 2) * e;
-      if (k >= 1 || !f.node.parent) this._flags.splice(i, 1);
-    }
+    const slot = lot.raiseFlag?.();
+    if (slot?.isVector3) return slot.clone();
+    return lot.mailbox ? lot.mailbox.clone().setY(lot.mailbox.y + 1.1) : null;
   }
 
   // Debug/harness: drop anything in flight (and settled items).
@@ -342,8 +345,9 @@ export class Throws {
     this.flight.clear();
     this.targets.reset();
     this.aim.hide();
-    this._flags.length = 0;
     this.lastTargetPorch = null;
+    this.nextSide = 0;
+    this._sentAim = '';
     this.time = 0;
   }
 

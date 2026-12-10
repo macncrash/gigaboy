@@ -1,11 +1,17 @@
-// Targets: what the player aims at, readable from 60 m in either camera.
+// Targets: what the player aims at — one marker language, readable at a glance.
 //
-//  - a drop-zone ring on each deliverable porch, drawn at the deck's own
-//    height, sized to the real catch zone (stretched along Z like the landing
-//    test), pulsing; the next house in line pulses harder and brighter
-//  - an order pin floating above each deliverable porch (the level's item in
-//    a map pin), fading with distance; it turns into a check when delivered
-//    and a cross when the house slips past
+//  - the NEXT order: an orange ring on its porch (sized to the real catch
+//    zone, stretched along Z like the landing test, pulsing) and a full,
+//    bobbing order pin above it
+//  - the order after it on each side: a quiet cream ring and a smaller pin
+//  - the two after those on each side: a small dot, nothing else; anything
+//    farther shows nothing (no stack of pins at the vanishing point)
+//  - delivered: the pin turns into a check and rises away; slipped past: a
+//    small cross that sinks
+// Ring and pin colours come from the palette; neither is green (green is the
+// aim arc's "on target"). Pins are depth-tested (with a small pull toward the
+// camera so their own porch roof does not hide them): a train or a building
+// in front of a pin hides it.
 //
 // Both are one draw call each (an InstancedMesh and a Points cloud), whatever
 // the number of houses.
@@ -18,10 +24,16 @@ const MAX = 48;
 const PIN_H = 2.7; // pin height above the porch deck
 const PIN_FADE_NEAR = 85; // pins fade out beyond this (m ahead) ...
 const PIN_FADE_FAR = 115; // ... and are gone here
-const CELL = { item: 0, check: 1, cross: 2 };
+const CELL = { item: 0, check: 1, cross: 2, dot: 3 };
+const CELLS = 4;
+const FULL_PINS = 2; // per side: the next two open orders get a full pin + ring
+const DOTS = 2; // per side: the two after those get a dot
+const DOT_AHEAD = 75; // m: dots only this close
+const RING_AHEAD = 60; // m: secondary rings only this close
+const PIN_DEPTH_PULL = 2.5; // m: pins win the depth test against things this close behind them
 
-// ---- the pin atlas: [item pin | done check | missed cross], drawn at runtime ----
-const ATLAS_W = 384;
+// ---- the pin atlas: [item pin | done check | missed cross | dot], drawn at runtime ----
+const ATLAS_W = 512;
 const ATLAS_H = 128;
 
 function pinPath(g, cx, r) {
@@ -38,11 +50,28 @@ function drawAtlas(canvas, icon) {
   const css = (k) => `#${paletteColor(k).getHexString()}`;
   const cells = [
     { fill: css('white'), ring: css('paint.gig_orange'), draw: 'icon' },
-    { fill: css('emit.led_green'), ring: css('white'), draw: 'check' },
+    { fill: css('grass.shade'), ring: css('white'), draw: 'check' },
     { fill: css('hazard.red'), ring: css('white'), draw: 'cross' },
+    { fill: css('paint.gig_orange'), ring: css('white'), draw: 'dot' },
   ];
   cells.forEach((c, i) => {
     const cx = i * 128 + 64;
+    if (c.draw === 'dot') {
+      // A plain round dot: a far order, no pin.
+      g.save();
+      g.shadowColor = 'rgba(0,0,0,0.35)';
+      g.shadowBlur = 5;
+      g.beginPath();
+      g.arc(cx, 64, 40, 0, Math.PI * 2);
+      g.fillStyle = c.ring;
+      g.fill();
+      g.restore();
+      g.beginPath();
+      g.arc(cx, 64, 29, 0, Math.PI * 2);
+      g.fillStyle = c.fill;
+      g.fill();
+      return;
+    }
     g.save();
     g.shadowColor = 'rgba(0,0,0,0.35)';
     g.shadowBlur = 6;
@@ -100,6 +129,13 @@ void main() {
   // fixed world size, larger (the iso view is zoomed out).
   float w = isPerspectiveMatrix( projectionMatrix ) ? clamp( -mvPosition.z, 0.1, ${PIN_HOLD}.0 ) : ${PIN_ISO};
   gl_PointSize = aAlpha > 0.0 ? clamp( aSize * projectionMatrix[ 1 ][ 1 ] * uScale / w, 6.0, 160.0 ) : 0.0;
+  // Depth: pulled ${PIN_DEPTH_PULL} m toward the camera, so the pin's own porch roof or a
+  // street tree right behind it never hides it, but a train or a house in front does.
+  vec4 mvD = mvPosition;
+  if ( isPerspectiveMatrix( projectionMatrix ) ) mvD.xyz *= max( 0.05, 1.0 - ${PIN_DEPTH_PULL} / max( length( mvD.xyz ), 0.1 ) );
+  else mvD.z += ${PIN_DEPTH_PULL};
+  vec4 clipD = projectionMatrix * mvD;
+  gl_Position.z = clipD.z / clipD.w * gl_Position.w;
   vAlpha = aAlpha;
   vCell = aCell;
   #include <fog_vertex>
@@ -112,7 +148,7 @@ varying float vCell;
 #include <common>
 #include <fog_pars_fragment>
 void main() {
-  vec2 uv = vec2( ( gl_PointCoord.x + vCell ) / 3.0, 1.0 - gl_PointCoord.y );
+  vec2 uv = vec2( ( gl_PointCoord.x + vCell ) / ${CELLS}.0, 1.0 - gl_PointCoord.y );
   vec4 c = texture2D( uMap, uv );
   float a = c.a * vAlpha;
   if ( a < 0.02 ) discard;
@@ -157,6 +193,8 @@ function zoneGeometry() {
   return g;
 }
 
+const nearestFirst = (a, b) => b.lot.porch.z - a.lot.porch.z;
+
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
@@ -173,10 +211,11 @@ export class Targets {
     this.radius = 1.3;
     this.time = 0;
     this._colors = {
-      zone: paletteColor('emit.led_green'),
-      next: paletteColor('hazard.yellow'),
+      zone: paletteColor('trim.cream'),
+      next: paletteColor('paint.gig_orange'),
       done: paletteColor('white'),
     };
+    this._open = []; // reused: open entries ahead, nearest first
 
     // Drop-zone rings.
     this.zones = new THREE.InstancedMesh(
@@ -233,7 +272,7 @@ export class Targets {
         },
         transparent: true,
         depthWrite: false,
-        depthTest: false,
+        depthTest: true,
         fog: true,
       })
     );
@@ -261,7 +300,7 @@ export class Targets {
 
   /** A deliverable lot now exists: give it a ring and a pin. */
   _adopt(lot) {
-    const e = { lot, state: 'open', t: 0, pulse: (lot.id * 0.37) % 1 };
+    const e = { lot, state: 'open', t: 0, rank: -1, pulse: (lot.id * 0.37) % 1 };
     // The old flat pad (built by Lots) is replaced by the ring.
     if (lot.porchMesh) lot.porchMesh.visible = false;
     this.entries.set(lot, e);
@@ -300,12 +339,22 @@ export class Targets {
     }
     for (const lot of this.entries.keys()) if (!seen.has(lot)) this.entries.delete(lot);
 
-    // The next house in line: nearest ahead, still open (as Session.nextLot).
+    // The next house in line: nearest ahead, still open, nothing already in
+    // the air toward it. Then rank the open orders ahead per side.
+    const open = this._open;
+    open.length = 0;
     let next = null;
     for (const e of this.entries.values()) {
+      e.rank = -1;
       if (e.state !== 'open' || e.lot.porch.z > riderZ + 2) continue;
+      open.push(e);
+      if (e.lot.pending > 0) continue;
       if (!next || e.lot.porch.z > next.lot.porch.z) next = e;
     }
+    open.sort(nearestFirst);
+    let nl = 0;
+    let nr = 0;
+    for (const e of open) e.rank = e.lot.porch.x < 0 ? nl++ : nr++;
     this.next = next?.lot ?? null;
 
     let zi = 0;
@@ -316,13 +365,15 @@ export class Targets {
       const c = e.lot.porch;
       const ahead = riderZ - c.z;
       const isNext = e === next;
+      const full = isNext || (e.rank >= 0 && e.rank < FULL_PINS);
+      const dot = !full && e.rank >= FULL_PINS && e.rank < FULL_PINS + DOTS && ahead < DOT_AHEAD;
       // ---- ring ----
       let ringScale = 0;
       let ringBright = 0;
-      if (e.state === 'open') {
+      if (e.state === 'open' && (isNext || (full && ahead < RING_AHEAD))) {
         const w = Math.sin((this.time * (isNext ? 5.5 : 3) + e.pulse * 6.28) % 6.283);
-        ringScale = 1 + w * (isNext ? 0.07 : 0.035);
-        ringBright = isNext ? 1 : 0.75;
+        ringScale = 1 + w * (isNext ? 0.07 : 0.03);
+        ringBright = isNext ? 1 : 0.55;
         _c.copy(isNext ? this._colors.next : this._colors.zone);
       } else if (e.state === 'done' && e.t < 0.7) {
         // Stamp: a white flash that shrinks into the deck.
@@ -349,23 +400,31 @@ export class Targets {
       const far = 1 - THREE.MathUtils.smoothstep(dist, PIN_FADE_NEAR, PIN_FADE_FAR);
       const behind = THREE.MathUtils.smoothstep(ahead, -1, 3); // gone once you pass it
       if (e.state === 'open') {
-        alpha = far * behind * (isNext ? 1 : 0.85);
         if (isNext) {
-          size = 1.25 + 0.08 * Math.sin(this.time * 6);
+          alpha = far * behind;
+          size = 1.15 + 0.07 * Math.sin(this.time * 6);
           lift = 0.12 * Math.sin(this.time * 3);
+        } else if (full) {
+          alpha = far * behind * 0.9;
+          size = 0.78;
+        } else if (dot) {
+          alpha = far * behind * 0.85;
+          size = 0.32;
+          cell = CELL.dot;
+          lift = -0.6;
         }
       } else if (e.state === 'done') {
         cell = CELL.check;
-        const k = Math.min(1, e.t / 1.6);
+        const k = Math.min(1, e.t / 1.4);
         alpha = (1 - k * k) * far;
-        size = 1.25 + 0.5 * Math.sin(Math.min(1, e.t / 0.25) * Math.PI * 0.5) - 0.3 * k;
+        size = 1.1 + 0.4 * Math.sin(Math.min(1, e.t / 0.25) * Math.PI * 0.5) - 0.3 * k;
         lift = k * 1.2;
       } else if (e.state === 'missed') {
         cell = CELL.cross;
-        const k = Math.min(1, e.t / 1.2);
-        alpha = (1 - k) * far;
-        size = 1.0;
-        lift = -k * 0.4;
+        const k = Math.min(1, e.t / 0.9);
+        alpha = (1 - k) * far * 0.9;
+        size = 0.6;
+        lift = -k * 0.6;
       }
       if (alpha > 0.01 && pi < MAX) {
         const o = pi * 3;

@@ -2,16 +2,22 @@
 //   top bar      orders done / target, ammo (with the empty / reload state),
 //                boost meter · time · cash, rating stars, combo counter
 //   power-ups    chips with a ring timer
-//   next house   an edge indicator that tracks the next deliverable porch
-//                (clamped to the screen edge when it is off-screen) + a
-//                "throw side" cue on two-sided levels
-//   toasts       short, readable messages under the bar (never mid-road)
-//   pops         small cash pops at the porch you just hit
+//   next house   an edge arrow toward the next order while its porch is
+//                OFF screen (on screen, the 3D pin over the porch is the
+//                marker — one marker, not two) + a "throw side" chip on
+//                two-sided levels, driven by throws.aimSide (event throw:aim)
+//                so it always names the side the arc is showing
+//   toasts       at most two, compact, in the left column (never over the
+//                road, the vanishing point or the pause / CAM buttons)
+//   pops         one cash pop per delivery at the porch; pops that would
+//                overlap are stacked, at most three at a time
 //   intro        the controls, once per shift, fitted to keyboard or touch
 // `update(state)` takes Session.hudState(); ui/bindings feeds the events.
 import * as THREE from 'three';
 
-const TOAST_MAX = 3;
+const TOAST_MAX = 2;
+const POP_MAX = 3;
+const POP_LIFE = 1100; // ms
 const TOAST_LIFE = 1700; // ms
 const INTRO_LIFE = 9000; // ms, wall-clock fallback
 const INTRO_RIDE = 6; // s of riding
@@ -31,6 +37,7 @@ export class Hud {
           <div class="hb-pill hb-ammo" data-ammo-wrap><span class="hb-pips" data-ammo></span><em data-ammo-note></em></div>
           <div class="hb-boost" data-boost><span>⚡</span><i><i data-boost-fill></i></i></div>
           <div class="hud-pu" data-pu></div>
+          <div class="hud-toasts" data-toasts></div>
         </div>
         <div class="hb-mid"><div class="hb-time" data-time></div></div>
         <div class="hb-right">
@@ -42,7 +49,6 @@ export class Hud {
       </div>
       <div class="hud-pops" data-pops></div>
       <div class="hud-next" data-next><i class="hn-arrow"></i><span data-next-d></span></div>
-      <div class="hud-toasts" data-toasts></div>
       <div class="hud-side" data-side></div>
       <div class="hud-down" data-down>WIPED OUT!<span>getting back on…</span></div>
       <div class="hud-intro" data-intro></div>
@@ -74,9 +80,12 @@ export class Hud {
       intro: q('intro'),
     };
     this._leftEl = this.el.querySelector('.hb-left');
+    this._boostEl = this.el.querySelector('.hb-boost');
     this._rightEl = this.el.querySelector('.hb-right');
     this._last = {};
     this._toasts = [];
+    this._pops = [];
+    this._aim = null; // { side, nextSide, fixed, invert } from throw:aim
     this._next = null;
     this._nextPos = new THREE.Vector3();
     this._raf = 0;
@@ -91,6 +100,9 @@ export class Hud {
     this.$.toasts.textContent = '';
     this.$.pops.textContent = '';
     this._toasts.length = 0;
+    this._pops.length = 0;
+    this._aim = null;
+    this._renderSide(null);
     cancelAnimationFrame(this._raf);
     const loop = () => {
       this._raf = requestAnimationFrame(loop);
@@ -176,29 +188,45 @@ export class Hud {
 
     // Layout probes for the indicator (cheap; ~15 Hz).
     this._top = this.$.time.getBoundingClientRect().bottom;
-    this._sideBottom = Math.max(this._leftEl.getBoundingClientRect().bottom, this._rightEl.getBoundingClientRect().bottom);
+    // (the left column's toasts come and go: measure down to the power-ups)
+    this._sideBottom = Math.max(this.$.pu.getBoundingClientRect().bottom, this._boostEl.getBoundingClientRect().bottom, this._rightEl.getBoundingClientRect().bottom);
     // Next deliverable house: remembered for the per-frame edge indicator.
     const n = s.next;
     if (n?.pos) {
       this._nextPos.set(n.pos.x, n.pos.y + 1.8, n.pos.z);
       this._next = { side: n.side, dist: n.dist };
     } else this._next = null;
-    set('nextD', n ? Math.round(n.dist) : -1, (v) => ($.nextD.textContent = v >= 3 ? `${v} m` : v >= 0 ? 'NOW' : ''));
+    set('nextD', n ? Math.round(n.dist) : -1, (v) => ($.nextD.textContent = v >= 0 ? `${v} m` : ''));
     set('nextNear', n ? n.dist < 16 : false, (v) => $.next.classList.toggle('near', v));
 
-    // Throw-side cue on two-sided levels.
-    const twoSided = s.deliverSide == null;
-    const side = twoSided && n ? n.side : 0;
-    set('side', `${side}|${s.invertSteer}`, () => {
-      if (!side) return $.side.classList.remove('show');
-      const left = side < 0;
-      const key = left !== !!s.invertSteer ? '◀' : '▶'; // which way to steer
-      $.side.innerHTML = left
-        ? `<b>◀ LEFT</b><small>steer ${key} + throw</small>`
-        : `<small>steer ${key} + throw</small><b>RIGHT ▶</b>`;
-      $.side.className = `hud-side show ${left ? 'l' : 'r'}`;
-    });
-    set('sideNear', twoSided && n ? n.dist < 22 : false, (v) => $.side.classList.toggle('near', v));
+    this._sideNear = s.deliverSide == null && n ? n.dist < 22 : false;
+    set('sideNear', this._sideNear, (v) => $.side.classList.toggle('near', v));
+  }
+
+  /**
+   * Throw-side chip (two-sided levels). Driven by the same value as the arc:
+   * `side` is where a throw released now goes; `nextSide` the next open
+   * order's side. Mirrored levels swap only which key to press.
+   */
+  aim(a) {
+    this._aim = a && !a.fixed && a.side ? a : null;
+    this._renderSide(this._aim);
+  }
+
+  _renderSide(a) {
+    const el = this.$.side;
+    const key = a ? `${a.side}|${a.nextSide}|${!!a.invert}` : '';
+    if (key === this._last.sideKey) return;
+    this._last.sideKey = key;
+    if (!a) return el.classList.remove('show');
+    const left = a.side < 0;
+    const other = left ? 'right' : 'left';
+    // The key that switches to the other side (mirrored levels flip it).
+    const sw = left !== !!a.invert ? '▶' : '◀';
+    const off = a.nextSide && a.nextSide !== a.side; // the next order is on the other side
+    const hint = off ? `order is ${other} · hold ${sw}` : `hold ${sw} for ${other}`;
+    el.innerHTML = left ? `<b>◀ LEFT</b><small>${hint}</small>` : `<small>${hint}</small><b>RIGHT ▶</b>`;
+    el.className = `hud-side show ${left ? 'l' : 'r'}${off ? ' off' : ''}${this._sideNear ? ' near' : ''}`;
   }
 
   _renderPowerups(list) {
@@ -260,27 +288,41 @@ export class Hud {
         y = Math.min(maxY, Math.max(minY, y));
       }
     }
+    // On screen the 3D pin is the marker: the HUD only points off-screen.
+    if (!off) {
+      if (this._last.nextShow !== false) {
+        this._last.nextShow = false;
+        el.classList.remove('show');
+      }
+      return;
+    }
     if (this._last.nextShow !== true) {
       this._last.nextShow = true;
       el.classList.add('show');
     }
-    el.classList.toggle('off', off);
+    el.classList.add('off');
     el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     el.style.setProperty('--ang', `${ang.toFixed(0)}deg`);
   }
 
   // ---- transient messages ------------------------------------------------
 
-  /** Readable toast under the top bar. kind: 'good' | 'bad' | 'info' | 'power' | 'warn'. */
-  toast(text, kind = 'info', { icon = '', life = TOAST_LIFE, key = text } = {}) {
+  /**
+   * Compact toast in the left column. kind: 'good' | 'bad' | 'info' | 'power' | 'warn'.
+   * The same `key` again while it is up refreshes it in place (no "×4"
+   * counters that read as four hazards); `text` may be a function of how many
+   * times it fired (n), e.g. (n) => `${n} MISSED ORDERS`.
+   */
+  toast(text, kind = 'info', { icon = '', life = TOAST_LIFE, key = typeof text === 'string' ? text : kind } = {}) {
     const box = this.$.toasts;
     const now = performance.now();
-    // Same message again while it is still up: count it instead of stacking.
     const dup = this._toasts.find((t) => t.key === key && t.until > now);
     if (dup) {
       dup.n++;
       dup.until = now + life;
-      dup.el.querySelector('.t-n').textContent = `×${dup.n}`;
+      dup.el.innerHTML = `${icon ? `<i>${icon}</i>` : ''}<span></span>`;
+      dup.el.querySelector('span').textContent = typeof text === 'function' ? text(dup.n) : text;
+      dup.el.className = `toast-msg ${kind}`;
       bump(dup.el);
       clearTimeout(dup.timer);
       dup.timer = setTimeout(() => this._dropToast(dup), life);
@@ -288,8 +330,8 @@ export class Hud {
     }
     const el = document.createElement('div');
     el.className = `toast-msg ${kind}`;
-    el.innerHTML = `${icon ? `<i>${icon}</i>` : ''}<span></span><b class="t-n"></b>`;
-    el.querySelector('span').textContent = text;
+    el.innerHTML = `${icon ? `<i>${icon}</i>` : ''}<span></span>`;
+    el.querySelector('span').textContent = typeof text === 'function' ? text(1) : text;
     box.prepend(el);
     const t = { el, key, n: 1, until: now + life };
     t.timer = setTimeout(() => this._dropToast(t), life);
@@ -306,16 +348,38 @@ export class Hud {
     setTimeout(() => t.el.remove(), 220);
   }
 
-  /** Small pop at a screen position (px): cash at the porch, "+1" on a near miss. */
+  /**
+   * Small pop at a screen position (px): cash at the porch, a short word at
+   * the rider. A pop that would land on a live one stacks above it; at most
+   * POP_MAX are up at once (the oldest goes).
+   */
   pop(text, kind, x, y, big = false) {
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const phone = Math.min(W, H) < 500;
+    const now = performance.now();
+    for (let i = this._pops.length - 1; i >= 0; i--) if (this._pops[i].until <= now) this._pops.splice(i, 1);
+    const px = Math.min(W - (phone ? 48 : 70), Math.max(phone ? 48 : 70, x));
+    const corner = px < 260 || px > W - 260;
+    const top = (corner ? this._sideBottom || 100 : this._top || 60) + 18;
+    let py = Math.min(H * 0.8, Math.max(top, y));
+    const step = phone ? 24 : 30;
+    for (let k = 0; k < POP_MAX; k++) {
+      const hit = this._pops.find((p) => Math.abs(p.x - px) < (phone ? 80 : 110) && Math.abs(p.y - py) < step);
+      if (!hit) break;
+      py = Math.max(top, hit.y - step);
+      if (py === top && hit.y - step < top) py = hit.y + step; // no room above: go below
+    }
+    while (this._pops.length >= POP_MAX) this._pops.shift().el.remove();
     const f = document.createElement('div');
     f.className = `hud-pop ${kind}${big ? ' big' : ''}`;
     f.textContent = text;
-    const W = window.innerWidth;
-    f.style.left = `${Math.min(W - 60, Math.max(60, x))}px`;
-    f.style.top = `${Math.max(110, y)}px`;
+    f.style.left = `${px}px`;
+    f.style.top = `${py}px`;
     this.$.pops.appendChild(f);
-    setTimeout(() => f.remove(), 1100);
+    const rec = { el: f, x: px, y: py, until: now + POP_LIFE };
+    this._pops.push(rec);
+    setTimeout(() => f.remove(), POP_LIFE);
   }
 
   /** Legacy floating text (kept for callers outside ui/bindings). */
@@ -332,9 +396,10 @@ export class Hud {
     const time = t ? ` in ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}` : '';
     const two = level.deliverSide == null;
     const goal = `Deliver <b>${level.target} ${esc(level.item || 'orders')}</b>${time}`;
+    const arc = 'The <b>dotted arc</b> shows where it lands — <b class="hi-on">green</b> = on the porch.';
     const sideTip = two
-      ? 'Houses on <b>both sides</b>: steer toward a side, then throw'
-      : 'Throw onto the <b>glowing porches</b> — mailbox = bonus';
+      ? 'Orders on <b>both sides</b>: steer to pick a side; riding straight throws toward the next order.'
+      : 'Ride to the <b class="hi-ring">orange ring</b> and throw — mailbox = bonus.';
     el.innerHTML = `
       <h3>${esc(shortName(level.name))}</h3>
       <p class="hi-goal">${goal}</p>
@@ -349,7 +414,7 @@ export class Hud {
         <span><kbd>BOOST</kbd> <kbd>BRAKE</kbd> hold</span>
         <span><kbd>THROW</kbd> toss</span>
       </div>
-      <p class="hi-tip">${sideTip}${level.invertSteer ? '<br><b class="hi-warn">⟲ Controls are MIRRORED</b>' : ''}</p>
+      <p class="hi-tip">${arc}<br>${sideTip}${level.invertSteer ? '<br><b class="hi-warn">⟲ Controls are MIRRORED</b>' : ''}</p>
       <p class="hi-more">C camera · Tab music · ⌘P pause</p>`;
     el.classList.remove('out');
     el.classList.add('show');
