@@ -77,6 +77,7 @@ async function playLevel(page, level, camera, noise = 0) {
     { builtin, human, noise }
   );
   let calls = 0;
+  let totalCalls = 0;
   let tris = 0;
   let hits = 0;
   const hitKinds = {};
@@ -98,6 +99,7 @@ async function playLevel(page, level, camera, noise = 0) {
     }, lastSeq);
     st = r.st;
     calls = Math.max(calls, r.stats.calls);
+    totalCalls = Math.max(totalCalls, r.stats.totalCalls ?? r.stats.calls);
     tris = Math.max(tris, r.stats.triangles);
     for (const e of r.evs) {
       lastSeq = Math.max(lastSeq, e.seq);
@@ -136,6 +138,7 @@ async function playLevel(page, level, camera, noise = 0) {
     doubleCounted: st.doubleCounted,
     score: Math.round(st.score),
     maxDrawCalls: calls,
+    maxTotalCalls: totalCalls, // main + shadow pass
     maxTriangles: tris,
     nan: st.nan,
     memAtStart: { geometries: startStats.geometries, textures: startStats.textures },
@@ -161,7 +164,7 @@ try {
         rates.push(r);
         console.log(
           `  L${level}${human ? ` h${noise}` : ''} ${r.success ? 'PASS' : 'FAIL'} reason=${r.reason} ${r.delivered}/${r.target} ` +
-            `t=${r.duration}s hits=${r.hits}${JSON.stringify(r.hitKinds)} stars=${r.stars} missed=${r.missed} oos=${r.outOfStock} windows=${r.windows} penalties=${r.penalties} calls=${r.maxDrawCalls} tris=${r.maxTriangles}` +
+            `t=${r.duration}s hits=${r.hits}${JSON.stringify(r.hitKinds)} stars=${r.stars} missed=${r.missed} oos=${r.outOfStock} windows=${r.windows} penalties=${r.penalties} calls=${r.maxDrawCalls} total=${r.maxTotalCalls} tris=${r.maxTriangles}` +
             (human && r.pilot ? ` throws=${r.pilot.throws} retries=${r.pilot.retries}` : '')
         );
         if (r.nan) fail(`L${level}/${camera}: NaN in game state`);

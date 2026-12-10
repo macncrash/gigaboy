@@ -15,6 +15,7 @@
 //     el.unmount()  drop window listeners (flow calls it when the page goes)
 import { chip, esc, page, sectionHead, wire } from '../gazette/paper.js';
 import { icon } from '../gazette/icons.js';
+import { DEADZONE } from '../../data/profile.js';
 import { ACTIONS, B, DEFAULT_PAD, KEYBOARD, PAD_NAME, TOUCH, buttonName, glyph, keyGlyph, liveExtras, rebind, stickGlyph } from '../../input/buttons.js';
 
 const LISTEN_MS = 5000;
@@ -25,7 +26,7 @@ const seg = (act, value, options, key = '') =>
     .join('')}</div>`;
 
 export function Controls({ pad, controls, scheme = 'keyboard', onChange, onBack }) {
-  let c = { pad: { ...DEFAULT_PAD, ...(controls?.pad || {}) }, rumble: controls?.rumble !== false, deadzone: controls?.deadzone ?? 0.22 };
+  let c = { pad: { ...DEFAULT_PAD, ...(controls?.pad || {}) }, rumble: controls?.rumble !== false, deadzone: controls?.deadzone ?? DEADZONE };
   let tab = scheme === 'gamepad' ? 'pad' : scheme === 'touch' ? 'touch' : pad?.connected ? 'pad' : 'keys';
   let listening = null; // action id while waiting for a button
   let listenTimer = 0;
@@ -127,7 +128,7 @@ export function Controls({ pad, controls, scheme = 'keyboard', onChange, onBack 
       dz: (e, b) => save({ ...c, deadzone: Math.round(Math.max(0.06, Math.min(0.42, c.deadzone + 0.04 * +b.dataset.value)) * 100) / 100 }),
       reset: () => {
         flash = null;
-        save({ pad: { ...DEFAULT_PAD }, rumble: true, deadzone: 0.22 });
+        save({ pad: { ...DEFAULT_PAD }, rumble: true, deadzone: DEADZONE });
       },
     });
     if (keep) (el.querySelector(keep) || el.querySelector('[data-act="tab"][aria-pressed="true"]'))?.focus({ preventScroll: true });
