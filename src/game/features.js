@@ -11,4 +11,5 @@ export const features = {
   rain: true, // B3: rain on overcast_rain (streaks, splashes, wet road, lightning)
   nightLights: true, // B3: light pools under streetlights/porch lights, lit windows, dead/flickering lamps
   backdropVariety: true, // B3: a different skyline per mood, with parallax and passing landmarks
+  audioWorld: true, // B7: ambience beds + street spot sounds, hazard motion loops, menu sounds (off = event sounds and music only)
 };
