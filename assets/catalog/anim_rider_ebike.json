@@ -1,7 +1,7 @@
 {
   "name": "anim_rider_ebike",
   "kind": "animlib",
-  "maxKb": 100,
+  "maxKb": 110,
   "clips": [
     "rest",
     "ride_idle",
@@ -16,6 +16,7 @@
     "boost_tuck",
     "wipeout",
     "getup",
-    "celebrate"
+    "celebrate",
+    "pedal_stand"
   ]
 }

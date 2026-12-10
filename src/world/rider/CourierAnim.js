@@ -48,6 +48,28 @@ export class CourierAnim {
     for (const n of ['hips', 'chest', 'neck', 'head', 'hand_L', 'hand_R', 'spine']) this.bones[n] = who.getObjectByName(n) || null;
     this.look = 0; // current head yaw (courier local, rad)
     this.twist = 0; // chest yaw
+    this.lean = 0; // upper-body roll into a turn / sway (rad)
+    this.pitch = 0; // upper-body pitch (+ = forward)
+    this.nod = 0; // head pitch (+ = down)
+    this._hipsLock = null; // { pos, quat } while a clip's root motion is replaced
+  }
+
+  /**
+   * Replace a clip's own hips motion with its first frame (the Crash moves
+   * the whole courier instead). name = clip name, or null to release.
+   */
+  lockHips(name) {
+    this._hipsLock = null;
+    if (!name || !this.bones.hips) return;
+    const clip = this.anim.action(name)?.getClip();
+    if (!clip) return;
+    const hn = this.bones.hips.name;
+    const lock = { pos: null, quat: null };
+    for (const tr of clip.tracks) {
+      if (tr.name === `${hn}.position`) lock.pos = new THREE.Vector3().fromArray(tr.values, 0);
+      else if (tr.name === `${hn}.quaternion`) lock.quat = new THREE.Quaternion().fromArray(tr.values, 0);
+    }
+    if (lock.pos || lock.quat) this._hipsLock = lock;
   }
 
   has(name) {
@@ -135,8 +157,13 @@ export class CourierAnim {
     this.anim.setAdditive('steer_L_pose', weightL);
   }
 
-  /** look: wanted head yaw (rad, + = toward the courier's left/+x local); twist: chest. */
-  update(dt, { look = 0, twist = 0 } = {}) {
+  /**
+   * look: wanted head yaw (rad, + = toward the courier's left/+x local);
+   * twist: chest yaw; lean: upper-body roll (+ = toward the courier's left);
+   * pitch: upper-body forward pitch; nod: head pitch. All procedural, on top
+   * of the clips, faded out while a full-body clip plays.
+   */
+  update(dt, { look = 0, twist = 0, lean = 0, pitch = 0, nod = 0 } = {}) {
     // ---- weights ----
     const up = this.upper;
     let upTarget = 0;
@@ -176,15 +203,36 @@ export class CourierAnim {
       upA?.setEffectiveWeight(w * (1 - fullW) * (1 - (this.upper ? this.upperW : 0)));
     }
     this.anim.update(dt);
+    const hl = this._hipsLock;
+    if (hl && this.bones.hips) {
+      if (hl.pos) this.bones.hips.position.copy(hl.pos);
+      if (hl.quat) this.bones.hips.quaternion.copy(hl.quat);
+    }
 
-    // ---- procedural look ----
-    this.look = damp(this.look, look, 7, dt);
-    this.twist = damp(this.twist, twist, 6, dt);
-    const { head, neck, chest } = this.bones;
+    // ---- procedural look / body language ----
+    this.look = damp(this.look, look, 9, dt);
+    this.twist = damp(this.twist, twist, 7, dt);
+    this.lean = damp(this.lean, lean, 10, dt);
+    this.pitch = damp(this.pitch, pitch, 10, dt);
+    this.nod = damp(this.nod, nod, 10, dt);
+    const { head, neck, chest, spine } = this.bones;
     const free = 1 - fullW;
-    if (head) head.rotateY(this.look * 0.6 * free);
+    // Bone axes (Blender bones, Y along the bone): local Y = twist about the
+    // spine, Z = roll sideways, X = pitch.
+    if (head) {
+      head.rotateY(this.look * 0.6 * free);
+      if (this.nod) head.rotateX(this.nod * free);
+    }
     if (neck) neck.rotateY(this.look * 0.4 * free);
-    if (chest) chest.rotateY(this.twist * free);
+    if (chest) {
+      chest.rotateY(this.twist * free);
+      if (this.lean) chest.rotateZ(this.lean * 0.55 * free);
+      if (this.pitch) chest.rotateX(this.pitch * 0.5 * free);
+    }
+    if (spine) {
+      if (this.lean) spine.rotateZ(this.lean * 0.45 * free);
+      if (this.pitch) spine.rotateX(this.pitch * 0.5 * free);
+    }
   }
 
   /** Hand bone world position. side: +1 = the courier's right hand. */

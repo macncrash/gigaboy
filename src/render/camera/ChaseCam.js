@@ -9,7 +9,10 @@
 //    and the look point leads into the turn
 //  - look-ahead shifts toward the delivery side (or the next porch's side)
 //  - bump / landing: a spring dip
-//  - knockdown: pull back and up and look down at the rider, then settle
+//  - knockdown: drop low, a touch wider, hold a fixed distance behind the
+//    wreck (rider.crashFx.focus) and swing out to the side opposite where
+//    the courier was thrown so the tumble crosses the frame, then settle
+//  - near miss: fx.fovPunch (degrees, negative = a brief squeeze)
 //  - shake: fx.cameraOffset (translation) plus a rotational component
 //    derived from it (and from fx.trauma, 0..1, when an FxDirector has one)
 import * as THREE from 'three';
@@ -50,7 +53,7 @@ const DIP_C = 9; // damping (1/s): a small overshoot
 const DIP_HOP = -0.9; // impulse (m/s) when the bike is launched
 const DIP_LAND = -2.2; // impulse when it lands
 
-const KNOCK = { back: 2.6, height: 1.7, ahead: 3, lookY: 0.2 };
+const KNOCK = { back: 0, height: -1.05, ahead: 3, lookY: 0.4, fov: 4, orbit: 0.75, dist: 5.2 };
 
 const SHAKE_ROLL = 0.05; // rad per metre of fx.cameraOffset.x
 const SHAKE_PITCH = 0.035; // rad per metre of fx.cameraOffset.y
@@ -82,6 +85,7 @@ export class ChaseCam {
     this._dip = 0;
     this._dipV = 0;
     this._knock = 0;
+    this._focus = null;
     this._wasUp = false;
     this._lastHop = 0;
     this._t = 0;
@@ -115,6 +119,16 @@ export class ChaseCam {
     const bias = this._bias * (1 - k);
     this._tp.set(f.lateral * p.x + f.sideCam * bias, p.y * 0.5 + height, p.z + back);
     this._tl.set(f.lookLateral * p.x + f.sideLook * bias + this._steerLook * (1 - k), p.y * 0.5 + lookY, p.z - ahead);
+    // Wipe-out: look at the wreck, and swing out to the other side of it so
+    // the tumble crosses the frame instead of going away from the lens.
+    const fo = this._focus;
+    if (k > 0.001 && fo) {
+      this._tl.x += (fo.x - this._tl.x) * k;
+      this._tl.z += (fo.z - (p.z - ahead)) * k * 0.6;
+      this._tp.x += -(fo.x - p.x) * KNOCK.orbit * k;
+      // Hold a fixed distance behind the wreck (it may land ahead or behind).
+      this._tp.z += (fo.z + KNOCK.dist - this._tp.z) * k;
+    }
   }
 
   reset(rider) {
@@ -147,8 +161,11 @@ export class ChaseCam {
       const aim = this._frame.aimLean;
       const biasTarget = aim > 0 && this.aimSide ? lerp(this.side, this.aimSide, aim) : this.side;
       this._bias = damp(this._bias, biasTarget, FEEL_LAMBDA * (0.5 + 0.5 * aim), dt);
-      // Knockdown beat: pull out over ~0.5 s, settle back a little slower.
-      this._knock = damp(this._knock, down ? 1 : 0, down ? 4 : 2.5, dt);
+      // Knockdown beat: pull out fast, settle back a little slower.
+      this._knock = damp(this._knock, down ? 1 : 0, down ? 6 : 2.5, dt);
+      const cf = rider.crashFx;
+      if (cf?.active) (this._focusV ??= new THREE.Vector3()).copy(cf.focus);
+      this._focus = cf?.active || this._knock > 0.01 ? this._focusV || null : null;
       // Bump / landing dip.
       const y = rider.position.y;
       const up = y > 0.001;
@@ -198,7 +215,8 @@ export class ChaseCam {
     const pitch = oy * SHAKE_PITCH + tt * TRAUMA_PITCH * nPitch;
     if (pitch) c.rotateX(pitch);
     if (roll) c.rotateZ(roll);
-    const fov = this._frame.fov + this._fovKick;
+    const punch = typeof fx?.fovPunch === 'number' ? fx.fovPunch : 0;
+    const fov = this._frame.fov + this._fovKick + this._knock * KNOCK.fov + punch;
     if (Math.abs(c.fov - fov) > 1e-3) {
       c.fov = fov;
       c.updateProjectionMatrix();

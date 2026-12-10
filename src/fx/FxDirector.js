@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { EV } from '../core/events.js';
 import { features } from '../game/features.js';
+import { Breakables } from '../gameplay/Breakables.js';
 import { paletteColor } from '../render/MaterialLibrary.js';
 
 const pal = (k) => paletteColor(k);
@@ -35,6 +36,7 @@ const TYPE_COLORS = {
   pulse: ['white'],
   streak: ['white'],
   flash: ['emit.lamp'],
+  grit: ['grass.dry', 'concrete.curb', 'asphalt.base'],
 };
 
 const C = {
@@ -70,7 +72,9 @@ const HAZARD_STYLE = {
 const STOP = {
   tiny: [0.35, 0.04, 0.1],
   hit: [0.12, 0.06, 0.16],
-  knock: [0.05, 0.09, 0.3],
+  // Wipe-out: a longer, softer slow-motion beat. Costs the same wall time as
+  // the old [0.05, 0.09, 0.3] stop (~0.23 s extra), so time lost is unchanged.
+  knock: [0.22, 0.2, 0.22],
   fatal: [0.06, 0.2, 0.5],
 };
 
@@ -100,6 +104,10 @@ export class FxDirector {
     this._paint();
     this._initState();
     this._buildOverlay();
+    // Windows that stay broken (B4). Lives with the FX because Game builds
+    // the FX; see contractRequests for moving it to Game.
+    this.breakables = particles?.root ? new Breakables(particles.root, bus) : null;
+    this._watchQuality(cameras?.quality);
 
     const on = (type, fn) => bus.on(type, (e) => fn(e || {}));
     this._offs = [
@@ -125,6 +133,8 @@ export class FxDirector {
         const p = this._riderAt(0.2);
         if (p) this._emit('dust', p, 14, { speed: 1.6, size: 1.3, spread: 0.4 });
       }),
+      on(EV.RIDER_CRASH, (e) => this._onCrash(e)),
+      on(EV.RIDER_IMPACT, (e) => this._onImpact(e)),
       on(EV.RIDER_REMOUNT, () => {
         const p = this._riderAt(0.1);
         if (p) this._emit('dust', p, 6, { size: 0.8 });
@@ -162,8 +172,21 @@ export class FxDirector {
     if (cameras) {
       this.cameras = cameras;
       this.mode = cameras.mode || this.mode;
+      this._watchQuality(cameras.quality);
     }
     return this;
+  }
+
+  // The particle budget follows the quality tier when it steps down (or up).
+  _watchQuality(q) {
+    if (!q?.onChange || q === this._quality) return;
+    this._qOff?.();
+    this._quality = q;
+    const apply = () => {
+      if (typeof q.particles === 'number') this.particles?.setQuality?.(q.particles);
+    };
+    this._qOff = q.onChange(apply);
+    apply();
   }
 
   _paint() {
@@ -188,6 +211,11 @@ export class FxDirector {
     this._riderVel = new THREE.Vector3();
     this._auraOpts = { color: null, size: 1, vel: this._riderVel };
     this._dom = { flash: -1, vig: -1, speed: -1, flashCss: '', vigCss: '' };
+    this.fovPunch = 0; // degrees added to the chase FOV (near miss squeeze)
+    this.isoPunch = 0; // extra iso zoom (0..~0.1)
+    this._fovPunchT = 0;
+    this._isoPunchV = 0;
+    this._crashAcc = { spark: 0, dust: 0, scrape: 0 };
   }
 
   // ---- public feel primitives ------------------------------------------
@@ -224,50 +252,88 @@ export class FxDirector {
     const at = e.at;
     if (e.result === 'window') {
       if (at) {
+        // Glass bursts out of the pane toward the street and rains down;
+        // the hole itself is Breakables'.
+        const out = -Math.sign(at.x) || 1;
         _v.copy(at);
         _v.y = Math.max(_v.y, 1.2);
-        this._emit('shard', _v, 28, { spread: 0.55, floor: Math.max(0, at.y - 1.1) });
-        this._emit('glint', _v, 12, { spread: 0.6 });
+        _dir.set(out * 0.75, 0.35, 0);
+        this._emit('shard', _v, 30, { spread: 0.4, dir: _dir, cone: 0.7, speed: 0.9, floor: Math.max(0, at.y - 1.3) });
+        this._emit('shard', _v, 10, { spread: 0.45, floor: Math.max(0, at.y - 1.3), speed: 0.5 });
+        this._emit('glint', _v, 14, { spread: 0.5 });
         this._emit('flash', _v, 1, { color: C.white, size: 0.8 });
       }
       this.shake(0.4);
       this.flash(C.white, 0.28);
       this.vignette(C.red, 0.4);
       this.hitStop(STOP.tiny);
+      this.isoPunch = Math.max(this.isoPunch, 0.04);
       return;
     }
     if (!at) return;
     const combo = Math.max(1, e.combo | 0);
     const heat = Math.min(combo, 8) / 8; // 0..1 escalation
-    _v.copy(at);
-    _v.y += 0.5;
     const bonus = e.result === 'bonus';
     const big = bonus || e.bullseye;
-    this._emit('confetti', _v, Math.round((bonus ? 30 : 36) * (1 + heat)), { speed: 1 + heat * 0.3 });
-    this._emit('coin', _v, Math.round((bonus ? 14 : 7) + combo), { floor: Math.max(0, at.y - 0.05) });
-    this._emit('sparkle', _v, big ? 16 : 8, { color: C.gold, spread: 0.3 });
-    this._emit('flash', _v, 1, { size: big ? 1.4 : 1 });
-    _w.copy(at);
-    this._emit('ring', _w, 1, { color: bonus ? C.gold : C.green, size: big ? 0.6 : 0.42, life: 0.8 });
+    // The landing has weight: a low puff of porch dust where it set down.
+    const floor = Math.max(0, at.y - 0.1);
+    _w.copy(at).setY(floor + 0.05);
+    this._emit('dust', _w, bonus ? 4 : 9, { size: 0.55, speed: 1.3, spread: 0.12, floor });
+    this._emit('ring', _w, 1, { color: C.white, size: 0.22, life: 0.45 });
     if (big) {
-      this.flash(C.gold, 0.16);
+      // A clean, small flourish: one gold ring, a few sparkles, a soft flash.
+      _v.copy(at);
+      _v.y += 0.45;
+      this._emit('ring', _w, 1, { color: C.gold, size: 0.45, life: 0.7 });
+      this._emit('sparkle', _v, 10 + Math.round(heat * 6), { color: C.gold, spread: 0.25, speed: 0.9 });
+      this._emit('flash', _v, 1, { size: 0.7 });
+      this.flash(C.gold, 0.1);
       this.hitStop(STOP.tiny);
     }
-    if (combo >= 3) this.flash(C.gold, 0.06 + heat * 0.1);
+    if (combo >= 3) this.flash(C.gold, 0.04 + heat * 0.08);
   }
 
   _onMiss(e) {
     if (!e.at) return;
-    const reason = e.reason ?? e.kind ?? e.type;
+    // It came down hard on the wrong spot: a thud of dust, a few crumbs.
+    // (The order itself bounces on and stays where it ends up — Flight.)
     _v.copy(e.at);
     const floor = Math.max(0, _v.y - 0.15);
-    _v.y = floor;
+    _v.y = floor + 0.05;
+    this._emit('dust', _v, 8, { size: 0.75, speed: 1.2, floor });
+    _v.y += 0.12;
     const col = this._splat;
-    this._emit('splat', _v, 1, { color: col?.[0], size: reason === 'wide' ? 0.8 : 1, floor });
-    _v.y += 0.15;
-    this._emit('bits', _v, 12, { floor });
-    if (col?.[1]) this._emit('bits', _v, 5, { color: col[1], floor });
-    this._emit('dust', _v, 5, { size: 0.7, floor });
+    this._emit('bits', _v, 6, { floor, speed: 0.7, color: col?.[0] });
+    if (col?.[1]) this._emit('bits', _v, 3, { color: col[1], floor, speed: 0.7 });
+  }
+
+  // The wipe-out starts (Rider): a metal crunch where the bike met it.
+  _onCrash(e) {
+    if (features.crashJuice === false) return;
+    const p = this._riderAt(0.5);
+    if (!p) return;
+    if (e.kind === 'rear' || e.kind === 'headon' || e.kind === 'side') {
+      this._emit('spark', p, 14, { spread: 0.25 });
+      this._emit('debris', p, 6, { spread: 0.2, floor: 0 });
+    }
+    this.isoPunch = Math.max(this.isoPunch, 0.05);
+  }
+
+  // The courier hits the road / the bike lands on its side.
+  _onImpact(e) {
+    if (!e.at) return;
+    const k = e.strength ?? 0.6;
+    _v.copy(e.at);
+    if (e.part === 'body') {
+      this._emit('dust', _v, 6 + 6 * k, { size: 0.9, speed: 1.6, spread: 0.3, floor: 0 });
+      this._emit('debris', _v, 4, { color: C.asphalt, floor: 0, speed: 0.6 });
+      this.shake(0.25 + 0.2 * k);
+      this.isoPunch = Math.max(this.isoPunch, 0.03 + 0.03 * k);
+    } else {
+      this._emit('spark', _v, 12, { spread: 0.2, floor: 0 });
+      this._emit('dust', _v, 6, { size: 0.8, floor: 0 });
+      this.shake(0.18);
+    }
   }
 
   _onHazard(e) {
@@ -340,14 +406,20 @@ export class FxDirector {
     const r = this.rider?.position;
     if (!r) return;
     const side = e.at ? Math.sign(e.at.x - r.x) || 1 : 1;
-    for (let i = 0; i < 6; i++) {
-      _v.set(r.x + side * (0.5 + i * 0.12), 0.5 + i * 0.25, r.z - 1.5 - i * 0.6);
-      this._emit('streak', _v, 1, { dir: BACK, speed: 1.2 });
+    // Wind tearing past on the side it went by, from shoulder height to the road.
+    for (let i = 0; i < 12; i++) {
+      _v.set(r.x + side * (0.45 + (i % 4) * 0.18), 0.15 + (i % 6) * 0.32, r.z - 1 - i * 0.55);
+      this._emit('streak', _v, 1, { dir: BACK, speed: 1.3, life: 1.3 });
     }
     _v.set(r.x + side * 0.6, 1.2, r.z);
     this._emit('glint', _v, 6, { color: C.cyan });
     this.flash(C.cyan, 0.08);
     this.hitStop(STOP.tiny);
+    // A brief FOV squeeze (chase) / zoom pulse (iso).
+    if (features.crashJuice !== false) {
+      this.fovPunch = Math.min(this.fovPunch, -7);
+      this.isoPunch = Math.max(this.isoPunch, 0.05);
+    }
   }
 
   _onPickup(e) {
@@ -427,6 +499,10 @@ export class FxDirector {
       );
     } else this.cameraOffset.set(0, 0, 0);
 
+    this.fovPunch *= Math.exp(-real * 5);
+    if (this.fovPunch > -0.05) this.fovPunch = 0;
+    this.isoPunch *= Math.exp(-real * 6);
+    if (this.isoPunch < 1e-3) this.isoPunch = 0;
     this._flash *= Math.exp(-real * 7);
     this._vig *= Math.exp(-real * 2.2);
     this._drawOverlay();
@@ -440,6 +516,7 @@ export class FxDirector {
       this._speedLines *= 0.9;
       return;
     }
+    this._crashTrail(r, dt);
     const s = this.session;
     const boosting = !!s?.boosting && !r.down;
     const base = r.baseSpeed || 1;
@@ -456,7 +533,13 @@ export class FxDirector {
         acc.wind -= 1;
         const rng = this.particles.rng;
         const side = rng.random() < 0.5 ? -1 : 1;
-        _v.set(p.x + side * (0.7 + rng.random() * 3.2), 0.35 + rng.random() * 2.6, p.z - 2 - rng.random() * 14);
+        // Some at road level (the tarmac rushing by), the rest in the air.
+        const low = rng.random() < 0.4;
+        _v.set(
+          p.x + side * (low ? 0.5 + rng.random() * 2.2 : 0.7 + rng.random() * 3.2),
+          low ? 0.03 + rng.random() * 0.2 : 0.35 + rng.random() * 2.6,
+          p.z - 2 - rng.random() * 14
+        );
         this.particles.emit('streak', _v, 1, { dir: BACK, speed: 1 + speed / (base * 4) });
       }
       acc.dust += dt * 22;
@@ -486,6 +569,18 @@ export class FxDirector {
         _v.set(p.x, 0.1, p.z + 0.6);
         this._emit('smoke', _v, 1, { size: 0.7, floor: 0 });
       }
+    }
+
+    // Kerb scrape: pressed against the edge of the lane, grit and grass fly.
+    if (r.scrape && !r.down && this._on()) {
+      acc.scrape = (acc.scrape || 0) + dt * 34;
+      while (acc.scrape >= 1) {
+        acc.scrape -= 1;
+        _v.set(p.x + r.scrape * 0.25, 0.06, p.z + 0.35);
+        _dir.set(r.scrape * 0.5, 0.8, 0.6);
+        this.particles.emit('grit', _v, 1, { dir: _dir, floor: 0 });
+      }
+      this.trauma = Math.min(0.2, this.trauma + dt * 0.6);
     }
 
     // Power-up auras.
@@ -520,6 +615,30 @@ export class FxDirector {
         this._vig = Math.max(this._vig, 0.12 + beat * 0.14);
         if (this._vig > 0.2) this._vigColor.copy(C.red);
       }
+    }
+  }
+
+  // While the rider is down: sparks off the sliding bike, dust where the
+  // courier rolls.
+  _crashTrail(r, dt) {
+    const c = r.crashFx;
+    if (!r.down || !c?.active || !this._on()) return;
+    const acc = this._crashAcc;
+    if (c.bikeGround && c.bikeVel.lengthSq() > 0.4) {
+      acc.spark += dt * 70;
+      _dir.copy(c.bikeVel).normalize().multiplyScalar(-0.6).setY(0.5);
+      while (acc.spark >= 1) {
+        acc.spark -= 1;
+        _v.copy(c.bike).setY(0.05);
+        this._emit('spark', _v, 1, { dir: _dir, speed: 0.55, floor: 0 });
+      }
+      acc.dust += dt * 7;
+    }
+    if (c.bodyGround && c.bodyVel.lengthSq() > 0.3) acc.dust += dt * 14;
+    while (acc.dust >= 1) {
+      acc.dust -= 1;
+      _v.copy(c.bodyGround ? c.body : c.bike).setY(0.08);
+      this._emit('dust', _v, 1, { size: 0.6, speed: 0.6, floor: 0 });
     }
   }
 
@@ -570,6 +689,7 @@ export class FxDirector {
   reset() {
     this.cameraOffset.set(0, 0, 0);
     this.particles?.reset();
+    this.breakables?.reset();
     this._initState();
     this._drawOverlay();
   }
@@ -578,6 +698,10 @@ export class FxDirector {
     for (const off of this._offs) off();
     this._offs = [];
     this.particles?.dispose();
+    this.breakables?.dispose();
+    this.breakables = null;
+    this._qOff?.();
+    this._qOff = null;
     this.overlay?.remove();
     this.overlay = null;
     this.session = this.rider = this.level = null;
