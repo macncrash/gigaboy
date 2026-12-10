@@ -38,7 +38,7 @@ export class Game {
     this.atmosphere = new Atmosphere(this.scene, this.quality, this.renderer);
     this.atmosphere.apply('golden_morning');
     this.cameras = new CameraDirector(this.renderer, { bus: this.bus });
-    this.input = new Input(canvas);
+    this.input = new Input(canvas, { bus: this.bus });
     this.clock = new THREE.Clock();
 
     const { scene, root, bus, time } = this;

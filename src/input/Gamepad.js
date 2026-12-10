@@ -1,0 +1,429 @@
+// Game controllers (PlayStation DualSense / DualShock, Xbox, anything the
+// browser maps to the "standard" layout).
+//
+//   In a shift                              In menus / paused
+//   left stick or D-pad   steer             stick or D-pad   move the highlight
+//   Cross  (or R1, Square) throw            Cross            choose
+//   R2 (or stick up)       boost            Circle           back / resume
+//   L2 (or Circle, stick down) brake
+//   Triangle               camera           Options          resume (when paused)
+//   Options                pause
+//   Create/Share           next music track        L3        mute
+//
+// Buttons are labelled the way the connected pad labels them (padLabels()).
+// The pad is polled; nothing here allocates per frame. Rumble is used when
+// the pad and browser support it and is silently skipped otherwise.
+
+const DEAD = 0.22; // stick deadzone
+const TRIGGER = 0.25; // analog trigger threshold
+const STICK_BTN = 0.7; // stick up/down acting as boost/brake
+const REPEAT_FIRST = 360; // ms before a held direction repeats in menus
+const REPEAT_NEXT = 140;
+
+// Standard-mapping button indices.
+const B = { cross: 0, circle: 1, square: 2, triangle: 3, l1: 4, r1: 5, l2: 6, r2: 7, share: 8, options: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 };
+
+const LABELS = {
+  ps: { throw: '✕', boost: 'R2', brake: 'L2', camera: '△', pause: 'OPTIONS', back: '○', music: 'CREATE', name: 'PlayStation controller' },
+  xbox: { throw: 'A', boost: 'RT', brake: 'LT', camera: 'Y', pause: 'MENU', back: 'B', music: 'VIEW', name: 'Xbox controller' },
+  generic: { throw: 'A', boost: 'R2', brake: 'L2', camera: 'Y', pause: 'START', back: 'B', music: 'SELECT', name: 'Controller' },
+};
+
+export function padKind(id = '') {
+  if (/054c|dualsense|dualshock|playstation|sony/i.test(id)) return 'ps';
+  if (/045e|xbox|xinput/i.test(id)) return 'xbox';
+  return 'generic';
+}
+
+const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+const MENU_ROOTS = '.pause-overlay, .screen, [data-pad-menu]';
+const BACK_TEXT = /^\s*(back|resume|close|cancel|done|not now|main menu)\b/i;
+
+const visible = (el) => {
+  if (!el || !el.isConnected) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return false;
+  const cs = getComputedStyle(el);
+  return cs.visibility !== 'hidden' && cs.display !== 'none' && cs.pointerEvents !== 'none';
+};
+
+export class GamepadInput {
+  /** opts.active(): true while a shift is live and taking gameplay input. */
+  constructor({ active = () => false, onThrow = () => {} } = {}) {
+    this.active = active;
+    this.onThrow = onThrow;
+    this.connected = false;
+    this.kind = 'generic';
+    this.id = '';
+    this.steer = 0;
+    this.boost = false;
+    this.brake = false;
+    this.used = false; // the pad was the last device the player touched
+    this.rumbleOn = true;
+    this._index = -1;
+    this._prev = new Array(18).fill(false);
+    this._dir = null;
+    this._dirAt = 0;
+    this._lastRoot = null;
+    this._raf = 0;
+    this._offs = [];
+    if (typeof navigator === 'undefined' || !navigator.getGamepads) return;
+
+    const on = (t, type, fn) => {
+      t.addEventListener(type, fn);
+      this._offs.push(() => t.removeEventListener(type, fn));
+    };
+    on(window, 'gamepadconnected', (e) => this._connect(e.gamepad));
+    on(window, 'gamepaddisconnected', (e) => {
+      if (e.gamepad.index === this._index) this._disconnect();
+    });
+    // Any keyboard, mouse or touch input hands the highlight back to them.
+    const other = () => this._setUsed(false);
+    on(window, 'keydown', (e) => e.isTrusted && other());
+    on(window, 'pointerdown', (e) => e.isTrusted && other());
+
+    const loop = () => {
+      this.poll();
+      this._raf = requestAnimationFrame(loop);
+    };
+    this._raf = requestAnimationFrame(loop);
+  }
+
+  dispose() {
+    cancelAnimationFrame(this._raf);
+    for (const off of this._offs) off();
+    this._offs.length = 0;
+  }
+
+  labels() {
+    return LABELS[this.kind];
+  }
+
+  // --- connection ------------------------------------------------------------
+
+  _connect(gp) {
+    if (!gp || this._index === gp.index) return;
+    this._index = gp.index;
+    this.connected = true;
+    this.id = gp.id || '';
+    this.kind = padKind(this.id);
+    this._prev.fill(true); // swallow whatever is held as it connects
+    const L = this.labels();
+    this._notice(`${L.name} connected`, `${L.throw} throw · ${L.boost} boost · ${L.brake} brake · ${L.camera} camera · ${L.pause} pause`);
+    window.dispatchEvent(new CustomEvent('gb:pad', { detail: { connected: true, kind: this.kind, id: this.id } }));
+  }
+
+  _disconnect() {
+    const wasActive = this.active() && this.used;
+    this._index = -1;
+    this.connected = false;
+    this.steer = 0;
+    this.boost = this.brake = false;
+    this._setUsed(false);
+    this._notice('Controller disconnected', 'Keyboard and touch still work');
+    window.dispatchEvent(new CustomEvent('gb:pad', { detail: { connected: false } }));
+    if (wasActive && !this._menuRoot()) this._key('p', { ctrlKey: true }); // pause rather than ride on blind
+  }
+
+  _pad() {
+    const pads = navigator.getGamepads?.();
+    if (!pads) return null;
+    let gp = this._index >= 0 ? pads[this._index] : null;
+    if (gp && gp.connected) return gp;
+    // No event yet (some browsers only report a pad once polled after a press).
+    for (const p of pads) {
+      if (p && p.connected && p.buttons?.length >= 4) {
+        if (this._index !== p.index) this._connect(p);
+        return p;
+      }
+    }
+    if (this.connected) this._disconnect();
+    return null;
+  }
+
+  // --- polling ----------------------------------------------------------------
+
+  poll() {
+    const gp = this._pad();
+    if (!gp) return;
+    const btn = (i) => {
+      const b = gp.buttons[i];
+      return !!b && (b.pressed || b.value > 0.5);
+    };
+    const val = (i) => gp.buttons[i]?.value ?? 0;
+    let x = gp.axes[0] ?? 0;
+    let y = gp.axes[1] ?? 0;
+    x = Math.abs(x) < DEAD ? 0 : (x - Math.sign(x) * DEAD) / (1 - DEAD);
+    y = Math.abs(y) < DEAD ? 0 : y;
+    const left = btn(B.left);
+    const right = btn(B.right);
+    const up = btn(B.up);
+    const down = btn(B.down);
+    const steer = left || right ? (right ? 1 : 0) - (left ? 1 : 0) : Math.max(-1, Math.min(1, x));
+
+    let any = Math.abs(steer) > 0 || Math.abs(y) > 0.5;
+    const edge = [];
+    for (let i = 0; i < 18; i++) {
+      const now = btn(i);
+      if (now) any = true;
+      if (now && !this._prev[i]) edge.push(i);
+      this._prev[i] = now;
+    }
+    if (any) this._setUsed(true);
+
+    const menu = this._menuRoot();
+    if (this.active() && !menu) {
+      this.steer = steer;
+      this.boost = val(B.r2) > TRIGGER || y < -STICK_BTN;
+      this.brake = val(B.l2) > TRIGGER || btn(B.circle) || y > STICK_BTN;
+      for (const i of edge) {
+        if (i === B.cross || i === B.r1 || i === B.square) this.onThrow();
+        else if (i === B.triangle) this._key('c');
+        else if (i === B.options) this._key('p', { ctrlKey: true });
+        else if (i === B.share) this._key('Tab');
+        else if (i === B.l3) this._key('m');
+      }
+      this._dir = null;
+      this._lastRoot = null;
+      return;
+    }
+
+    // Menus (and the pause card).
+    this.steer = 0;
+    this.boost = this.brake = false;
+    // A new screen or the pause card came up: put the highlight on it.
+    if (menu !== this._lastRoot) {
+      this._lastRoot = menu;
+      if (menu && this.used && !this._current(this._items(menu))) this._focus(menu.querySelector('[data-pad-default]') || this._items(menu)[0]);
+    }
+    const dir = up || y < -0.6 ? 'up' : down || y > 0.6 ? 'down' : left || x < -0.6 ? 'left' : right || x > 0.6 ? 'right' : null;
+    const t = performance.now();
+    if (dir !== this._dir) {
+      this._dir = dir;
+      this._dirAt = t + REPEAT_FIRST;
+      if (dir) this._move(dir, menu);
+    } else if (dir && t >= this._dirAt) {
+      this._dirAt = t + REPEAT_NEXT;
+      this._move(dir, menu);
+    }
+    for (const i of edge) {
+      if (i === B.cross) this._choose(menu);
+      else if (i === B.circle) this._back(menu);
+      else if (i === B.options && menu?.matches?.('.pause-overlay')) this._key('p', { ctrlKey: true });
+      else if (i === B.share) this._key('Tab');
+      else if (i === B.l3) this._key('m');
+    }
+  }
+
+  // --- menus ------------------------------------------------------------------
+
+  // The topmost visible menu surface, or null while riding.
+  _menuRoot() {
+    const roots = document.querySelectorAll(MENU_ROOTS);
+    let top = null;
+    for (const r of roots) {
+      if (!visible(r)) continue;
+      if (r.matches('.pause-overlay')) return r;
+      top = r;
+    }
+    return top;
+  }
+
+  _items(root) {
+    const out = [];
+    for (const el of (root || document).querySelectorAll(FOCUSABLE)) {
+      if (el.disabled || el.closest('.touch-controls, [data-pad-skip]') || !visible(el)) continue;
+      out.push(el);
+    }
+    return out;
+  }
+
+  _current(items) {
+    const a = document.activeElement;
+    return a && items.includes(a) ? a : null;
+  }
+
+  _focus(el) {
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  _move(dir, root) {
+    if (!root) return;
+    const items = this._items(root);
+    if (!items.length) return;
+    const cur = this._current(items);
+    if (!cur) {
+      this._focus(root.querySelector('[data-pad-default]') && items.includes(root.querySelector('[data-pad-default]')) ? root.querySelector('[data-pad-default]') : items[0]);
+      return;
+    }
+    // Sliders and pickers take left/right themselves.
+    if ((dir === 'left' || dir === 'right') && cur.tagName === 'INPUT' && cur.type === 'range') {
+      dir === 'right' ? cur.stepUp() : cur.stepDown();
+      cur.dispatchEvent(new Event('input', { bubbles: true }));
+      cur.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    if ((dir === 'left' || dir === 'right') && cur.tagName === 'SELECT') {
+      const n = cur.options.length;
+      cur.selectedIndex = Math.max(0, Math.min(n - 1, cur.selectedIndex + (dir === 'right' ? 1 : -1)));
+      cur.dispatchEvent(new Event('change', { bubbles: true }));
+      return;
+    }
+    const a = cur.getBoundingClientRect();
+    const ax = a.left + a.width / 2;
+    const ay = a.top + a.height / 2;
+    let best = null;
+    let bestScore = Infinity;
+    for (const el of items) {
+      if (el === cur) continue;
+      const b = el.getBoundingClientRect();
+      const dx = b.left + b.width / 2 - ax;
+      const dy = b.top + b.height / 2 - ay;
+      let main;
+      let cross;
+      if (dir === 'up') (main = -dy), (cross = Math.abs(dx));
+      else if (dir === 'down') (main = dy), (cross = Math.abs(dx));
+      else if (dir === 'left') (main = -dx), (cross = Math.abs(dy));
+      else (main = dx), (cross = Math.abs(dy));
+      if (main < 6) continue;
+      // Overlap along the cross axis counts as "straight ahead".
+      const overlap = dir === 'up' || dir === 'down' ? Math.min(a.right, b.right) - Math.max(a.left, b.left) : Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      const score = main + (overlap > 0 ? 0 : cross * 2.5);
+      if (score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    }
+    if (best) this._focus(best);
+  }
+
+  _choose(root) {
+    if (!root) return;
+    const items = this._items(root);
+    const cur = this._current(items);
+    if (!cur) return this._focus(items[0]);
+    if (cur.tagName === 'INPUT' && (cur.type === 'checkbox' || cur.type === 'radio')) cur.click();
+    else if (cur.tagName === 'INPUT' || cur.tagName === 'TEXTAREA' || cur.tagName === 'SELECT') return;
+    else cur.click();
+    // The screen usually changes: put the highlight on the new one next frame.
+    requestAnimationFrame(() => {
+      const next = this._menuRoot();
+      if (!next) return;
+      const list = this._items(next);
+      if (!this._current(list)) this._focus(next.querySelector('[data-pad-default]') || list[0]);
+    });
+  }
+
+  _back(root) {
+    if (!root) return;
+    const items = this._items(root);
+    const el = root.querySelector('[data-pad-back]') || items.find((b) => b.tagName === 'BUTTON' && BACK_TEXT.test(b.textContent || ''));
+    if (el && !el.disabled) {
+      el.click();
+      requestAnimationFrame(() => {
+        const next = this._menuRoot();
+        if (next) this._focus(next.querySelector('[data-pad-default]') || this._items(next)[0]);
+      });
+    }
+  }
+
+  _setUsed(on) {
+    if (this.used === on) return;
+    this.used = on;
+    document.documentElement.classList.toggle('pad-nav', on);
+    if (on) {
+      ensureStyle();
+      const root = this._menuRoot();
+      if (root && !this._current(this._items(root))) this._focus(root.querySelector('[data-pad-default]') || this._items(root)[0]);
+    }
+  }
+
+  // The game's hotkeys (pause, camera, music, mute) are keyboard handlers;
+  // drive them the same way the touch buttons do.
+  _key(key, mods = {}) {
+    const code = key.length === 1 ? `Key${key.toUpperCase()}` : key;
+    window.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, ...mods }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { key, code, bubbles: true, ...mods }));
+  }
+
+  // --- rumble -----------------------------------------------------------------
+
+  rumble(strong = 0.5, weak = 0.5, ms = 120) {
+    if (!this.rumbleOn || !this.connected || !this.used) return;
+    const gp = navigator.getGamepads?.()[this._index];
+    try {
+      const act = gp?.vibrationActuator;
+      if (act?.playEffect) act.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak });
+      else if (act?.pulse) act.pulse(Math.max(strong, weak), ms);
+      else gp?.hapticActuators?.[0]?.pulse?.(Math.max(strong, weak), ms);
+    } catch {
+      /* unsupported: stay silent */
+    }
+  }
+
+  /** Subscribe the rumble to game events. */
+  bind(bus) {
+    if (!bus?.on) return;
+    // Remind the player of the layout as each shift starts.
+    bus.on('shift:start', () => {
+      if (!this.used) return;
+      const L = this.labels();
+      this._notice(`${L.throw} throw · ${L.boost} boost · ${L.brake} brake`, `stick or D-pad steer · ${L.camera} camera · ${L.pause} pause`);
+    });
+    bus.on('hazard:hit', (e) => {
+      if (e?.kind === 'bump') this.rumble(0.25, 0.5, 90);
+      else if (e?.kind === 'train' || e?.fatal) this.rumble(1, 1, 600);
+      else this.rumble(0.8, 0.6, 260);
+    });
+    bus.on('rider:knockdown', () => this.rumble(1, 0.8, 420));
+    bus.on('hazard:nearMiss', () => this.rumble(0, 0.35, 70));
+    bus.on('break', () => this.rumble(0.3, 0.7, 140));
+    bus.on('delivery', (e) => {
+      if (e?.result === 'window') this.rumble(0.4, 0.8, 160);
+      else if (e?.result === 'bonus' || e?.quality >= 0.85) this.rumble(0, 0.45, 60);
+      else this.rumble(0, 0.25, 40);
+    });
+    bus.on('order:missed', () => this.rumble(0.2, 0, 80));
+  }
+
+  // --- a small self-contained notice ---------------------------------------------
+
+  _notice(title, sub) {
+    ensureStyle();
+    let el = document.querySelector('.pad-notice');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'pad-notice';
+      el.setAttribute('role', 'status');
+      (document.getElementById('app') || document.body).appendChild(el);
+    }
+    el.textContent = '';
+    const a = document.createElement('strong');
+    a.textContent = title;
+    const b = document.createElement('span');
+    b.textContent = sub;
+    el.append(a, b);
+    el.classList.add('show');
+    clearTimeout(this._noticeTimer);
+    this._noticeTimer = setTimeout(() => el.classList.remove('show'), 5200);
+  }
+}
+
+let styled = false;
+function ensureStyle() {
+  if (styled || typeof document === 'undefined') return;
+  styled = true;
+  const s = document.createElement('style');
+  s.textContent = `
+.pad-nav :focus { outline: 3px solid #ffd23f; outline-offset: 3px; box-shadow: 0 0 0 6px rgba(0,0,0,.55); }
+.pad-notice { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translate(-50%, 16px); z-index: 60;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 18px; border-radius: 12px; pointer-events: none;
+  background: rgba(12,16,28,.92); color: #fff; font: 600 14px/1.3 system-ui, sans-serif; border: 1px solid rgba(255,255,255,.18);
+  opacity: 0; transition: opacity .25s, transform .25s; text-align: center; max-width: 92vw; }
+.pad-notice span { font-weight: 500; font-size: 12.5px; opacity: .85; }
+.pad-notice.show { opacity: 1; transform: translate(-50%, 0); }
+`;
+  document.head.appendChild(s);
+}

@@ -4,9 +4,16 @@
 //   A / D or ← / →  -> steer      Space -> throw
 //   ↑ / W           -> boost       ↓ / S -> brake
 //   click (desktop) -> throw       touch -> on-screen buttons (this.touch)
+//   game controller -> input/Gamepad.js (this.pad): stick/D-pad steer, Cross
+//                      throw, R2 boost, L2 brake; it also drives the menus.
+import { GamepadInput } from '../input/Gamepad.js';
+
 export class Input {
-  constructor(canvas) {
+  constructor(canvas, { bus = null } = {}) {
     this.canvas = canvas;
+    this.enabled = false;
+    this.pad = new GamepadInput({ active: () => this.enabled, onThrow: () => this.onThrow?.() });
+    this.pad.bind(bus);
     this.onThrow = null; // () -> the standard directional throw
     this.boost = false;
     this.brake = false;
@@ -21,12 +28,14 @@ export class Input {
   }
 
   enable() {
+    this.enabled = true;
     window.addEventListener('keydown', this._kd);
     window.addEventListener('keyup', this._ku);
     this.canvas.addEventListener('pointerdown', this._down);
   }
 
   disable() {
+    this.enabled = false;
     window.removeEventListener('keydown', this._kd);
     window.removeEventListener('keyup', this._ku);
     this.canvas.removeEventListener('pointerdown', this._down);
@@ -38,6 +47,13 @@ export class Input {
 
   dispose() {
     this.disable();
+    this.pad.dispose();
+  }
+
+  /** 'gamepad' | 'touch' | 'keyboard' — what the player is holding right now. */
+  get scheme() {
+    if (this.pad.used) return 'gamepad';
+    return this.touch && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'touch' : 'keyboard';
   }
 
   _onKeyDown(e) {
@@ -69,9 +85,11 @@ export class Input {
     let k = 0;
     if (this._keys.has('a') || this._keys.has('arrowleft')) k -= 1;
     if (this._keys.has('d') || this._keys.has('arrowright')) k += 1;
-    this.boost = this._keys.has('arrowup') || this._keys.has('w') || !!this.touch?.boost;
-    this.brake = this._keys.has('arrowdown') || this._keys.has('s') || !!this.touch?.brake;
-    return k || (this.touch ? this.touch.steer : 0);
+    const pad = this.pad;
+    pad.poll(); // fresh state for this simulation step
+    this.boost = this._keys.has('arrowup') || this._keys.has('w') || !!this.touch?.boost || pad.boost;
+    this.brake = this._keys.has('arrowdown') || this._keys.has('s') || !!this.touch?.brake || pad.brake;
+    return k || pad.steer || (this.touch ? this.touch.steer : 0);
   }
 
   // Desktop mouse click also throws, so the game is playable without the
