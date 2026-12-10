@@ -1,66 +1,73 @@
-// Shift Summary / end-of-level tally screen.
-export function Summary({ result, levelName, campaignComplete, rank, onNext, onUpgrades, onLeaderboard, onQuit }) {
+// End of shift = tomorrow's front page. A generated headline about what
+// happened, the numbers as a ledger, the rating as a rubber stamp, and the
+// last frame of the shift showing through the photo window. A failed shift
+// prints a different, unmistakable page (black EXTRA banner, red stamp,
+// the photo in grey).
+//
+// Buttons (DOM/focus order): next (data-act next, primary), upgrades, board, quit.
+import { esc, masthead, money, stamp, stars, wire } from '../gazette/paper.js';
+import { icon } from '../gazette/icons.js';
+import { frontPage } from '../gazette/headlines.js';
+
+export function Summary({ result: r, level, levelIndex = 0, vehicle, chronicle = {}, campaignComplete, rank, newBest, issue = 1, onNext, onUpgrades, onLeaderboard, onQuit }) {
+  const fp = frontPage({ result: r, level, vehicle, chronicle, campaignComplete });
+  const fail = !r.success;
   const el = document.createElement('div');
-  el.className = 'screen';
+  el.className = `screen gz gz-summary${fail ? ' fail' : ''}${fp.tone === 'mixed' ? ' mixed' : ''}`;
+  el.dataset.screen = 'summary';
 
-  // Arcade flourish when the run cracks the top 10 (a failed run that still
-  // scored is "on the board", not a celebration).
-  const ranked = rank != null && rank >= 0 && result.score > 0;
-  const rankBanner = !ranked
-    ? ''
-    : result.success
-      ? `<div class="rating" style="color:var(--neon-cyan)">🏆 New High Score — #${rank + 1} on the leaderboard!</div>`
-      : `<div class="rating summary-muted">Still made the board — #${rank + 1}</div>`;
+  const ranked = rank != null && rank >= 0 && r.score > 0;
+  const nextLabel = campaignComplete ? 'Play Again' : r.success ? 'Next Shift' : 'Retry Shift';
+  const nextAside = campaignComplete ? 'From the top' : r.success ? `Level ${Math.min(6, levelIndex + 2)}` : `Level ${levelIndex + 1}, again`;
+  const net = +r.net || 0;
+  const rating = (+r.stars || 0).toFixed(1);
+  const stampHtml = fail
+    ? stamp(r.endReason === 'stars' ? 'Deactivated' : r.endReason === 'fatal' ? 'Wrecked' : 'Late', { tone: 'red', tilt: -11, sub: `Rated ${rating}`, cls: 'gz-big-stamp' })
+    : stamp(`${stars(r.stars, 'gz-stamp-stars')}`, { tone: r.stars >= 4 ? 'green' : 'red', tilt: -7, sub: `Rated ${rating} of 5`, cls: 'gz-big-stamp' });
 
-  const title = campaignComplete
-    ? 'You Beat the Route!'
-    : result.success
-      ? 'Shift Complete!'
-      : 'Deactivated';
-
-  // Why the shift ended (a failed shift reports its endReason).
-  const failText = {
-    time: `Out of time — ${result.delivered}/${result.target ?? '?'} delivered. Better luck next shift.`,
-    stars: 'Rating hit zero. Better luck next shift.',
-    fatal: `${result.endLabel ? `${result.endLabel}.` : 'Wrecked.'} Better luck next shift.`,
-  };
-  const failQuip = failText[result.endReason] || 'Better luck next shift.';
-  // The running joke: after fees, you can clear less than zero.
-  const negative = result.net < 0;
-  const quip = negative
-    ? `You owe the apps $${Math.abs(result.net).toFixed(2)}. Gig economy, baby. 💸${result.success ? '' : `<br/>${failQuip}`}`
-    : result.success
-      ? ''
-      : failQuip;
-
-  const nextLabel = campaignComplete
-    ? 'Play Again'
-    : result.success
-      ? `Next Shift → ${levelName}`
-      : 'Retry Shift';
-
+  const row = (label, value, cls = '') => `<tr class="${cls}"><th scope="row">${label}</th><td>${value}</td></tr>`;
+  const missedNote = r.missed ? ` (${r.missed} missed)` : '';
   el.innerHTML = `
-    <h1 class="logo summary-title${result.success ? '' : ' fail'}">${title}</h1>
-    <div class="tally">
-      <div class="tally-row"><span>Base Pay</span><span>$${result.basePay.toFixed(2)}</span></div>
-      <div class="tally-row"><span>Tips (${result.perfect} perfect)</span><span>$${result.tips.toFixed(2)}</span></div>
-      <div class="tally-row penalty"><span>Penalties (${result.missed ?? 0} missed)</span><span>-$${result.penalties.toFixed(2)}</span></div>
-      <hr/>
-      <div class="tally-row total"><span>Net Earnings</span><span style="color:${negative ? 'var(--danger)' : 'var(--gold)'}">$${result.net.toFixed(2)}</span></div>
-    </div>
-    ${rankBanner}
-    ${quip ? `<div class="rating" style="max-width:420px">${quip}</div>` : ''}
-    <div class="rating">★ Final Rating: ${result.stars.toFixed(1)} · Score ${Math.round(result.score)}${result.bestCombo >= 2 ? ` · 🔥 Best Combo ${result.bestCombo}x` : ''}</div>
-    <div style="display:flex; gap:1rem; flex-wrap:wrap; justify-content:center;">
-      <button data-act="next">${nextLabel}</button>
-      <button class="secondary" data-act="upgrades">Upgrades</button>
-      <button class="secondary" data-act="board">Leaderboard</button>
-      <button class="secondary" data-act="quit">Main Menu</button>
-    </div>
-  `;
-  el.querySelector('[data-act="next"]').onclick = onNext;
-  el.querySelector('[data-act="upgrades"]').onclick = onUpgrades;
-  el.querySelector('[data-act="board"]').onclick = onLeaderboard;
-  el.querySelector('[data-act="quit"]').onclick = onQuit;
+    <article class="gz-front gz-paper">
+      ${masthead({ issue, extra: fail ? 'Extra edition' : 'Morning edition', small: true })}
+      <p class="gz-banner">${icon(fail ? 'warn' : 'check')}<span>${esc(fp.kicker)}</span></p>
+      <h1 class="gz-headline xl" data-headline>${esc(fp.headline)}</h1>
+      <p class="gz-deck">${esc(fp.deck)}</p>
+      <div class="gz-front-grid">
+        <figure class="gz-front-photo">
+          <div class="gz-window" aria-hidden="true"></div>
+          ${stampHtml}
+          <figcaption>${icon('camera')}<span>${esc(level?.name?.replace(/^Level\s*\d+\s*[—-]\s*/, '') || '')}, end of shift. ${esc(vehicle?.driver || '')} on ${esc((vehicle?.vehicle || '').toLowerCase())}.</span></figcaption>
+        </figure>
+        <div class="gz-front-numbers">
+          <h3 class="gz-rule-title">The takings</h3>
+          <table class="gz-ledger">
+            ${row('Base pay', money(r.basePay))}
+            ${row(`Tips <small>(${r.perfect | 0} perfect)</small>`, money(r.tips))}
+            ${row(`Penalties <small>${missedNote}</small>`, money(-(+r.penalties || 0)), 'neg')}
+            ${row('Net earnings', money(net), `total${net < 0 ? ' neg' : ''}`)}
+          </table>
+          <h3 class="gz-rule-title">The box score</h3>
+          <table class="gz-ledger box">
+            ${row('Delivered', `${r.delivered | 0} <small>of ${r.target ?? '?'}</small>`)}
+            ${row('Best run', `${r.bestCombo | 0} in a row`)}
+            ${chronicle.mailbox ? row('Mailbox bonus', chronicle.mailbox) : ''}
+            ${chronicle.windows ? row('Windows broken', chronicle.windows, 'neg') : ''}
+            ${r.nearMisses ? row('Close calls', r.nearMisses | 0) : ''}
+            ${row('Score', Math.round(r.score || 0).toLocaleString('en-US'), 'total')}
+          </table>
+          ${ranked ? `<p class="gz-ranked">${icon('trophy')}<span>${r.success ? 'New high score' : 'Still made the board'}: <b>No. ${rank + 1}</b> on the leaderboard</span></p>` : ''}
+          ${newBest && !ranked ? `<p class="gz-ranked">${icon('star')}<span>Your best on this street.</span></p>` : ''}
+        </div>
+        <div class="gz-front-story"><p><span class="gz-dropcap">${esc(fp.story.charAt(0))}</span>${esc(fp.story.slice(1))}</p></div>
+      </div>
+      <nav class="gz-front-actions" aria-label="What next">
+        <button type="button" class="gz-btn primary" data-act="next"><span class="gz-btn-kicker">${esc(nextAside)}</span><span class="gz-btn-label">${esc(nextLabel)}</span>${icon('next', 'gz-btn-ico')}</button>
+        <button type="button" class="gz-chip" data-act="upgrades">${icon('wrench')}<span>Upgrades</span></button>
+        <button type="button" class="gz-chip" data-act="board">${icon('trophy')}<span>Leaderboard</span></button>
+        <button type="button" class="gz-chip" data-act="quit">${icon('back')}<span>Main Menu</span></button>
+      </nav>
+    </article>`;
+  wire(el, { next: onNext, upgrades: onUpgrades, board: onLeaderboard, quit: onQuit });
   return el;
 }

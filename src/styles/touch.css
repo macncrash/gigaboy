@@ -30,24 +30,29 @@
   align-items: center;
   justify-content: center;
   border-radius: 999px;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  background: rgba(14, 20, 36, 0.55);
-  color: #fff;
+  border: 2px solid rgba(240, 228, 200, 0.7);
+  background: rgba(43, 34, 51, 0.55);
+  color: var(--paper);
+  font-family: var(--f-shout);
   font-weight: 800;
+  letter-spacing: 0.05em;
   box-shadow: none;
   backdrop-filter: blur(2px);
   bottom: var(--tc-bottom);
 }
+.tc-btn .gi {
+  stroke-width: 2.6;
+}
 .tc-btn.active {
-  background: rgba(57, 255, 20, 0.4);
-  border-color: var(--neon-green);
+  background: rgba(255, 138, 43, 0.55);
+  border-color: var(--orange);
   transform: scale(0.94);
 }
 /* Steer buttons, bottom-left. */
 .tc-steer {
   width: var(--tc-steer);
   height: var(--tc-steer);
-  font-size: calc(var(--tc-steer) * 0.5);
+  font-size: calc(var(--tc-steer) * 0.42);
   line-height: 1;
 }
 .tc-steer[data-steer='-1'] {
@@ -60,16 +65,16 @@
 .tc-throw {
   width: var(--tc-throw);
   height: var(--tc-throw);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   right: calc(env(safe-area-inset-right, 0px) + var(--tc-edge));
-  background: rgba(57, 255, 20, 0.28);
-  border-color: var(--neon-green);
+  background: rgba(194, 69, 61, 0.62);
+  border-color: var(--paper);
 }
 .tc-boost,
 .tc-brake {
   width: var(--tc-side);
   height: var(--tc-side);
-  font-size: clamp(0.6rem, 2.6vw, 0.72rem);
+  font-size: clamp(0.75rem, 3vw, 0.85rem);
   right: calc(env(safe-area-inset-right, 0px) + var(--tc-edge) + var(--tc-throw) + var(--tc-gap));
 }
 .tc-boost {
@@ -92,7 +97,7 @@
 .tc-cam {
   width: 46px;
   height: 46px;
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   letter-spacing: 0.04em;
   bottom: auto;
   top: calc(env(safe-area-inset-top, 0px) + 108px);
@@ -123,15 +128,16 @@
      above the steer buttons. */
   .tc-pause,
   .tc-cam {
-    /* below the left HUD column and its power-up chips */
-    top: calc(env(safe-area-inset-top, 0px) + max(150px, 40vh));
+    /* in the sky, left of the clock: the left HUD column (power-ups, the two
+       toasts) keeps its full height and nothing sits over the street */
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
     transform: none;
   }
   .tc-pause {
-    left: calc(env(safe-area-inset-left, 0px) + var(--tc-edge));
+    left: calc(50% - 82px - 2 * 46px - var(--tc-gap));
   }
   .tc-cam {
-    left: calc(env(safe-area-inset-left, 0px) + var(--tc-edge) + 46px + var(--tc-gap));
+    left: calc(50% - 82px - 46px);
   }
   .tc-cam.active,
   .tc-pause.active {

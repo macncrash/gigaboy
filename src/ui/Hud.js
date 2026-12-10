@@ -14,6 +14,7 @@
 //   intro        the controls, once per shift, fitted to keyboard or touch
 // `update(state)` takes Session.hudState(); ui/bindings feeds the events.
 import * as THREE from 'three';
+import { icon } from './gazette/icons.js';
 
 const TOAST_MAX = 2;
 const POP_MAX = 3;
@@ -22,6 +23,7 @@ const TOAST_LIFE = 1700; // ms
 const INTRO_LIFE = 9000; // ms, wall-clock fallback
 const INTRO_RIDE = 6; // s of riding
 const EDGE = 34; // px margin for the edge indicator
+const PU_ICON = { energy: 'can', star: 'star', cash: 'cash', shield: 'shield', magnet: 'magnet' };
 
 export class Hud {
   constructor(root) {
@@ -32,10 +34,10 @@ export class Hud {
     this.el.innerHTML = `
       <div class="hud-bar">
         <div class="hb-left">
-          <div class="hb-pill hb-orders"><span class="hb-ico">📦</span><b data-del>0</b><small>/ <span data-tgt>0</span></small>
+          <div class="hb-pill hb-orders"><span class="hb-ico">${icon('box')}</span><b data-del>0</b><small>/ <span data-tgt>0</span></small>
             <i class="hb-prog"><i data-prog></i></i></div>
-          <div class="hb-pill hb-ammo" data-ammo-wrap><span class="hb-pips" data-ammo></span><em data-ammo-note></em></div>
-          <div class="hb-boost" data-boost><span>⚡</span><i><i data-boost-fill></i></i></div>
+          <div class="hb-pill hb-ammo" data-ammo-wrap><span class="hb-ico">${icon('bag')}</span><span class="hb-pips" data-ammo></span><em data-ammo-note></em></div>
+          <div class="hb-boost" data-boost><span>${icon('bolt')}</span><i><i data-boost-fill></i></i></div>
           <div class="hud-pu" data-pu></div>
           <div class="hud-toasts" data-toasts></div>
         </div>
@@ -50,7 +52,7 @@ export class Hud {
       <div class="hud-pops" data-pops></div>
       <div class="hud-next" data-next><i class="hn-arrow"></i><span data-next-d></span></div>
       <div class="hud-side" data-side></div>
-      <div class="hud-down" data-down>WIPED OUT!<span>getting back on…</span></div>
+      <div class="hud-down" data-down><b>WIPED OUT!</b><span>getting back on…</span></div>
       <div class="hud-intro" data-intro></div>
     `;
     const q = (k) => this.el.querySelector(`[data-${k}]`);
@@ -224,10 +226,10 @@ export class Hud {
     const left = a.side < 0;
     const other = left ? 'right' : 'left';
     // The key that switches to the other side (mirrored levels flip it).
-    const sw = left !== !!a.invert ? '▶' : '◀';
+    const sw = left !== !!a.invert ? icon('right', 'hs-key') : icon('left', 'hs-key');
     const off = a.nextSide && a.nextSide !== a.side; // the next order is on the other side
     const hint = off ? `order is ${other} · hold ${sw}` : `hold ${sw} for ${other}`;
-    el.innerHTML = left ? `<b>◀ LEFT</b><small>${hint}</small>` : `<small>${hint}</small><b>RIGHT ▶</b>`;
+    el.innerHTML = left ? `<b>${icon('left')}LEFT</b><small>${hint}</small>` : `<small>${hint}</small><b>RIGHT${icon('right')}</b>`;
     el.className = `hud-side show ${left ? 'l' : 'r'}${off ? ' off' : ''}${this._sideNear ? ' near' : ''}`;
   }
 
@@ -236,7 +238,7 @@ export class Hud {
     if (key !== this._last.puKey) {
       this._last.puKey = key;
       this.$.pu.innerHTML = list
-        .map((p) => `<div class="pu-chip pu-${p.id}" data-id="${p.id}"><span class="pu-ring"><b>${p.icon}</b></span><em>${p.name}</em></div>`)
+        .map((p) => `<div class="pu-chip pu-${p.id}" data-id="${p.id}"><span class="pu-ring"><b>${icon(PU_ICON[p.id] || 'bolt')}</b></span><em>${p.name}</em></div>`)
         .join('');
       this._puEls = [...this.$.pu.children];
     }
@@ -356,7 +358,7 @@ export class Hud {
    * the rider. A pop that would land on a live one stacks above it; at most
    * POP_MAX are up at once (the oldest goes).
    */
-  pop(text, kind, x, y, big = false) {
+  pop(text, kind, x, y, big = false, glyph = '') {
     const W = window.innerWidth;
     const H = window.innerHeight;
     const phone = Math.min(W, H) < 500;
@@ -377,6 +379,7 @@ export class Hud {
     const f = document.createElement('div');
     f.className = `hud-pop ${kind}${big ? ' big' : ''}`;
     f.textContent = text;
+    if (glyph) f.insertAdjacentHTML('afterbegin', glyph);
     f.style.left = `${px}px`;
     f.style.top = `${py}px`;
     this.$.pops.appendChild(f);
@@ -404,23 +407,25 @@ export class Hud {
       ? 'Orders on <b>both sides</b>: steer to pick a side; riding straight throws toward the next order.'
       : 'Ride to the <b class="hi-ring">orange ring</b> and throw — mailbox = bonus.';
     el.innerHTML = `
+      <p class="hi-kicker">Today's route</p>
       <h3>${esc(shortName(level.name))}</h3>
       <p class="hi-goal">${goal}</p>
       <div class="hi-keys">
         <span><kbd>A</kbd><kbd>D</kbd> steer</span>
-        <span><kbd>↑</kbd> boost</span>
-        <span><kbd>↓</kbd> brake</span>
+        <span><kbd>${icon('up')}</kbd> boost</span>
+        <span><kbd>${icon('down')}</kbd> brake</span>
         <span><kbd class="wide">SPACE</kbd> throw</span>
       </div>
       <div class="hi-touch">
-        <span><kbd>‹</kbd><kbd>›</kbd> steer</span>
-        <span><kbd>BOOST</kbd> <kbd>BRAKE</kbd> hold</span>
+        <span><kbd>${icon('left')}</kbd><kbd>${icon('right')}</kbd> steer</span>
+        <span><kbd>BOOST</kbd><kbd>BRAKE</kbd> hold</span>
         <span><kbd>THROW</kbd> toss</span>
       </div>
-      <p class="hi-tip">${arc}<br>${sideTip}${level.invertSteer ? '<br><b class="hi-warn">⟲ Controls are MIRRORED</b>' : ''}</p>
-      <p class="hi-more">C camera · Tab music · ⌘P pause</p>`;
+      <p class="hi-tip">${arc}<br>${sideTip}${level.invertSteer ? `<br><b class="hi-warn">${icon('mirror')} Controls are MIRRORED</b>` : ''}</p>
+      <p class="hi-more">C camera · Tab music · Esc pause</p>`;
     el.classList.remove('out');
     el.classList.add('show');
+    el.classList.toggle('two', two); // two-sided: sit above the throw-side chip on touch
     clearTimeout(this._introTimer);
     this._introTimer = setTimeout(() => this.hideIntro(), INTRO_LIFE);
   }

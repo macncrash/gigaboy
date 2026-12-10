@@ -1,21 +1,35 @@
-// Screen flow: menus -> loadout -> shift -> summary, plus the pause overlay,
-// toasts, global hotkeys (pause, music, volume, mute, camera) and the Konami
-// easter egg. Owns the campaign position (persisted in profile.levelIndex).
+// Screen flow: title -> route map / garage -> shift -> front page, plus the
+// pause card, settings, toasts, global hotkeys (pause, music, volume, mute,
+// camera), menu keyboard navigation and the Konami easter egg. Owns the
+// campaign position (persisted in profile.levelIndex) and drives the live
+// attract street behind the menus (game/Attract.js).
+//
+// Screens are plain DOM (.screen) built by ui/screens/*; every actionable
+// element is a real <button>/<input>, and focus order is DOM order. A
+// controller layer can drive focus with `flow.focusMove(±1)`, `flow.back()`
+// and `flow.activate()` (the same functions the keyboard uses here).
 import { Hud } from './Hud.js';
 import { TouchControls } from './TouchControls.js';
 import { CameraDirector } from '../render/camera/CameraDirector.js';
 import { bindUi } from './bindings.js';
 import { MainMenu } from './screens/MainMenu.js';
+import { RouteMap } from './screens/RouteMap.js';
 import { Loadout } from './screens/Loadout.js';
 import { Summary } from './screens/Summary.js';
 import { Shop } from './screens/Shop.js';
 import { Leaderboard } from './screens/Leaderboard.js';
+import { Settings } from './screens/Settings.js';
 import { submitScore } from '../data/leaderboard.js';
 import { loadProfile, saveProfile } from '../data/profile.js';
-import { UPGRADES, upgradeCost } from '../data/upgrades.js';
+import { UPGRADES, upgradeCost, upgradeBonuses } from '../data/upgrades.js';
 import { LEVELS } from '../data/levels.js';
+import { getVehicle } from '../data/vehicles.js';
 import { isTyping } from '../game/Input.js';
-import { features } from '../game/features.js';
+import { Attract } from '../game/Attract.js';
+import { EV } from '../core/events.js';
+import { icon } from './gazette/icons.js';
+import { esc, installPaperDefs, streetName } from './gazette/paper.js';
+import { records, recordShift } from './gazette/records.js';
 
 // Run fn, swallowing (and logging once) anything it throws: optional features
 // such as audio must never stop the game.
@@ -29,19 +43,21 @@ function safe(fn) {
 }
 
 const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled])';
 
 export function mountFlow({ game, audio, uiRoot, appEl }) {
+  installPaperDefs();
   const hud = new Hud(uiRoot);
   let profile = loadProfile();
+  records(profile);
   bindUi(game.bus, {
     hud,
     project: (v) => game.worldToScreen(v),
     aim: () => game.porchScreenPos,
   });
 
-  // The chase camera is the default; a player's own choice (C or the touch
-  // CAM button) is remembered. `cameraPick` replaces the old `camera` field,
-  // which every existing profile had saved as 'iso' without anyone choosing it.
+  // The chase camera is the default; a player's own choice (C, the touch
+  // CAM button or Settings) is remembered in `cameraPick`.
   game.cameras.set(profile.cameraPick || CameraDirector.preferredMode(), { instant: true });
 
   // On-screen touch controls (mobile). Shown only on touch devices; the game
@@ -56,22 +72,112 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   touch.onPause = () => setPaused(!game.paused);
   appEl.classList.toggle('is-touch', isTouch);
 
-  // --- transient toast (top-center) ---
+  // ---- the live street behind the menus -----------------------------------
+  const attract = new Attract(game);
+  game.attract = attract;
+  const dip = document.createElement('div');
+  dip.className = 'gz-dip';
+  dip.setAttribute('aria-hidden', 'true');
+  appEl.insertBefore(dip, uiRoot);
+  attract.onCut = () => {
+    dip.classList.remove('on');
+    void dip.offsetWidth;
+    dip.classList.add('on');
+  };
+
+  // ---- settings (kept on the profile, applied at boot) ---------------------
+  function applySettings() {
+    const s = records(profile).settings;
+    audio.volume = Math.max(0, Math.min(1, +s.volume || 0));
+    safe(() => audio.setMuted(!!s.muted));
+    if (Number.isInteger(s.track) && audio.tracks?.length) {
+      audio.trackIndex = ((s.track % audio.tracks.length) + audio.tracks.length) % audio.tracks.length;
+      audio.tempo = audio.tracks[audio.trackIndex].tempo;
+    }
+    if (s.quality && s.quality !== 'auto') safe(() => game.quality.set(s.quality));
+    else if (s.quality === 'auto' && game.quality.detected && game.quality.tier !== game.quality.detected) safe(() => game.quality.set(game.quality.detected));
+    attract.reduceMotion = !!s.reduceMotion;
+    game.reduceMotion = !!s.reduceMotion; // read by presentation code that honours it (see B5 contract requests)
+    appEl.classList.toggle('reduce-motion', !!s.reduceMotion);
+  }
+  applySettings();
+
+  function settingsState() {
+    const s = records(profile).settings;
+    return {
+      muted: !!audio.muted,
+      volume: audio.volume,
+      track: audio.tracks?.[audio.trackIndex]?.name || '',
+      camera: profile.cameraPick || 'auto',
+      quality: s.quality || 'auto',
+      tier: game.quality.tier,
+      reduceMotion: !!s.reduceMotion,
+      touch: isTouch,
+    };
+  }
+
+  function changeSetting(key, value) {
+    const s = records(profile).settings;
+    if (key === 'muted') {
+      s.muted = !!value;
+      audio.setMuted(s.muted);
+    } else if (key === 'volume') {
+      s.volume = value;
+      audio.volume = value;
+      if (value > 0 && audio.muted) {
+        s.muted = false;
+        audio.setMuted(false);
+      } else audio.setMuted(audio.muted);
+    } else if (key === 'track') {
+      audio.nextTrack();
+      s.track = audio.trackIndex;
+    } else if (key === 'camera') {
+      profile.cameraPick = value === 'auto' ? null : value;
+      game.cameras.set(profile.cameraPick || CameraDirector.preferredMode(), { instant: true });
+    } else if (key === 'quality') {
+      s.quality = value;
+      safe(() => game.quality.set(value === 'auto' ? game.quality.detected || 'high' : value));
+    } else if (key === 'reduceMotion') {
+      s.reduceMotion = !!value;
+    }
+    saveProfile(profile);
+    applySettings();
+    return settingsState();
+  }
+
+  // ---- shift chronicle (for the front page) --------------------------------
+  let chronicle = null;
+  const newChronicle = () => ({ windows: 0, mailbox: 0, hits: {}, knockdowns: 0, fatalKind: null });
+  game.bus.on(EV.SHIFT_START, () => (chronicle = newChronicle()));
+  game.bus.on(EV.DELIVERY, (e) => {
+    if (!chronicle) return;
+    if (e?.result === 'window') chronicle.windows++;
+    else if (e?.result === 'bonus') chronicle.mailbox++;
+  });
+  game.bus.on(EV.HAZARD_HIT, (e) => {
+    if (!chronicle || !e) return;
+    if (e.outcome === 'damage' || e.outcome === 'knockdown' || e.outcome === 'fatal') chronicle.hits[e.kind] = (chronicle.hits[e.kind] || 0) + 1;
+    if (e.outcome === 'knockdown') chronicle.knockdowns++;
+    if (e.outcome === 'fatal') chronicle.fatalKind = e.kind;
+  });
+
+  // ---- transient toast (music / volume / camera) ---------------------------
   let toastEl = null;
   let toastTimer = null;
-  function toast(text) {
+  function toast(text, glyph = '') {
     if (!toastEl) {
       toastEl = document.createElement('div');
       toastEl.className = 'toast';
+      toastEl.setAttribute('role', 'status');
       uiRoot.appendChild(toastEl);
     }
-    toastEl.textContent = text;
+    toastEl.innerHTML = `${glyph ? icon(glyph) : ''}<span>${esc(text)}</span>`;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1300);
   }
 
-  // --- pause overlay (Cmd/Ctrl+P, the touch ❚❚ button, or the page hidden) ---
+  // ---- pause card (Esc, Cmd/Ctrl+P, the touch pause button, or the page hidden)
   // Everything on the card is a button, so a touch player never needs a key.
   let pauseEl = null;
   function setPaused(p) {
@@ -85,28 +191,43 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         pauseEl.className = 'pause-overlay';
         uiRoot.appendChild(pauseEl);
       }
-      const keys = isTouch
-        ? ''
-        : '<p class="pause-keys">⌘/Ctrl + P resume · Tab music · +/- volume · M mute · C camera</p>';
-      pauseEl.innerHTML = `<div class="pause-card">
-          <h2>Paused</h2>
-          ${keys}
-          <button data-act="resume">Resume</button>
+      const keys = isTouch ? '' : '<p class="pause-keys">Esc resume · Tab music · +/− volume · M mute · C camera</p>';
+      const lvl = currentLevel();
+      pauseEl.innerHTML = `<div class="pause-card gz-paper" role="dialog" aria-modal="true" aria-labelledby="gz-pause-title">
+          <p class="gz-kicker">${icon('pause')}<span>Stop the presses</span></p>
+          <h2 id="gz-pause-title">Paused</h2>
+          <p class="pause-where">${esc(streetName(lvl.name))} · ${esc(getVehicle(profile.selectedVehicle).driver)}</p>
+          <button type="button" class="gz-btn primary" data-act="resume"><span class="gz-btn-kicker">Back on the bike</span><span class="gz-btn-label">Resume</span>${icon('play', 'gz-btn-ico')}</button>
           <div class="pause-row">
-            <button class="secondary" data-act="mute">${audio.muted ? 'Sound: off' : 'Sound: on'}</button>
-            <button class="secondary" data-act="music">Music ▸</button>
+            <button type="button" class="gz-chip" data-act="mute">${icon(audio.muted ? 'mute' : 'sound')}<span>${audio.muted ? 'Sound: off' : 'Sound: on'}</span></button>
+            <button type="button" class="gz-chip" data-act="music">${icon('music')}<span>Next track</span></button>
+            <button type="button" class="gz-chip" data-act="camera">${icon('camera')}<span>${game.cameras.mode === 'chase' ? 'Camera: chase' : 'Camera: iso'}</span></button>
           </div>
-          <button class="secondary" data-act="quit">Quit to menu</button>
+          <button type="button" class="gz-chip quiet" data-act="quit">${icon('back')}<span>Quit to menu</span></button>
+          ${keys}
         </div>`;
-      pauseEl.querySelector('[data-act="resume"]').onclick = () => setPaused(false);
-      pauseEl.querySelector('[data-act="mute"]').onclick = (e) => {
-        e.currentTarget.textContent = audio.toggleMute() ? 'Sound: off' : 'Sound: on';
+      const q = (a) => pauseEl.querySelector(`[data-act="${a}"]`);
+      q('resume').onclick = () => setPaused(false);
+      q('mute').onclick = (e) => {
+        const m = audio.toggleMute();
+        records(profile).settings.muted = m;
+        saveProfile(profile);
+        e.currentTarget.innerHTML = `${icon(m ? 'mute' : 'sound')}<span>${m ? 'Sound: off' : 'Sound: on'}</span>`;
       };
-      pauseEl.querySelector('[data-act="music"]').onclick = (e) => {
-        e.currentTarget.textContent = `♪ ${audio.nextTrack()}`;
+      q('music').onclick = (e) => {
+        const name = audio.nextTrack();
+        records(profile).settings.track = audio.trackIndex;
+        saveProfile(profile);
+        e.currentTarget.innerHTML = `${icon('music')}<span>${esc(name)}</span>`;
       };
-      pauseEl.querySelector('[data-act="quit"]').onclick = quitShift;
+      q('camera').onclick = (e) => {
+        profile.cameraPick = game.cameras.toggle();
+        saveProfile(profile);
+        e.currentTarget.innerHTML = `${icon('camera')}<span>${profile.cameraPick === 'chase' ? 'Camera: chase' : 'Camera: iso'}</span>`;
+      };
+      q('quit').onclick = quitShift;
       pauseEl.style.display = 'flex';
+      q('resume').focus({ preventScroll: true });
     } else {
       game.resume();
       audio.resume?.();
@@ -114,6 +235,7 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
       if (pauseEl) pauseEl.style.display = 'none';
     }
   }
+  const pauseOpen = () => !!pauseEl && pauseEl.style.display !== 'none';
 
   // Leave a shift from the pause card: nothing is paid or recorded.
   function quitShift() {
@@ -137,37 +259,88 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   window.addEventListener('pagehide', onHide);
   window.addEventListener('blur', onHide);
 
+  // ---- menu focus (keyboard now, a controller package later) ---------------
+  const focusables = () => {
+    const scope = pauseOpen() ? pauseEl : current;
+    return scope ? [...scope.querySelectorAll(FOCUSABLE)].filter((b) => b.offsetParent !== null) : [];
+  };
+  function focusMove(dir) {
+    const list = focusables();
+    if (!list.length) return null;
+    const i = list.indexOf(document.activeElement);
+    const next = list[i < 0 ? (dir > 0 ? 0 : list.length - 1) : (i + dir + list.length) % list.length];
+    next.focus();
+    next.scrollIntoView?.({ block: 'nearest' });
+    return next;
+  }
+  function back() {
+    if (pauseOpen()) return setPaused(false);
+    const b = current?.querySelector('[data-act="back"], [data-act="quit"]');
+    if (b && !b.disabled) b.click();
+  }
+  function activate() {
+    const a = document.activeElement;
+    if (a && a.tagName === 'BUTTON' && uiRoot.contains(a)) a.click();
+  }
+
   // Global hotkeys: mute, music switch, volume, pause, camera. Never while the
   // player is typing (e.g. their leaderboard handle).
   window.addEventListener('keydown', (e) => {
-    if (isTyping(e)) return;
+    if (isTyping(e)) {
+      if (e.key === 'Escape') e.target.blur?.();
+      return;
+    }
     const k = e.key;
-    if ((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'p') {
+    const inMenus = !game.running || pauseOpen();
+    if (((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'p') || (k === 'Escape' && game.running)) {
       e.preventDefault();
       if (game.running) setPaused(!game.paused);
       return;
     }
-    if (k === 'Tab') {
+    if (inMenus) {
+      if (k === 'ArrowDown' || k === 'ArrowRight') {
+        e.preventDefault();
+        return void focusMove(1);
+      }
+      if (k === 'ArrowUp' || k === 'ArrowLeft') {
+        e.preventDefault();
+        return void focusMove(-1);
+      }
+      if (k === 'Escape' || k === 'Backspace') {
+        e.preventDefault();
+        return void back();
+      }
+    }
+    // Tab moves focus in menus; in play it switches the music.
+    if (k === 'Tab' && game.running && !pauseOpen()) {
       e.preventDefault();
-      toast(`♪ ${audio.nextTrack()}`);
+      toast(audio.nextTrack(), 'music');
       return;
     }
     if (k === '+' || k === '=') {
-      toast(`🔊 Volume ${audio.volumeUp()}%`);
+      toast(`Volume ${audio.volumeUp()}%`, 'sound');
+      records(profile).settings.volume = audio.volume;
+      records(profile).settings.muted = false;
+      saveProfile(profile);
       return;
     }
     if (k === '-' || k === '_') {
-      toast(`🔉 Volume ${audio.volumeDown()}%`);
+      toast(`Volume ${audio.volumeDown()}%`, 'sound');
+      records(profile).settings.volume = audio.volume;
+      saveProfile(profile);
       return;
     }
     if (k.toLowerCase() === 'm') {
-      toast(audio.toggleMute() ? '🔇 Muted' : '🔊 Unmuted');
+      const m = audio.toggleMute();
+      records(profile).settings.muted = m;
+      saveProfile(profile);
+      toast(m ? 'Muted' : 'Sound on', m ? 'mute' : 'sound');
       return;
     }
-    if (k.toLowerCase() === 'c' && !(e.metaKey || e.ctrlKey || e.altKey)) {
+    if (k.toLowerCase() === 'c' && !(e.metaKey || e.ctrlKey || e.altKey) && game.running) {
       profile.cameraPick = game.cameras.toggle();
       saveProfile(profile);
-      toast(`🎥 ${profile.cameraPick === 'chase' ? 'Chase' : 'Isometric'} camera`);
+      toast(`${profile.cameraPick === 'chase' ? 'Chase' : 'Isometric'} camera`, 'camera');
     }
   });
 
@@ -180,7 +353,7 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     if (konamiBuf.length === KONAMI.length && KONAMI.every((k, i) => konamiBuf[i] === k)) {
       konamiBuf = [];
       const on = appEl.classList.toggle('retro-1985');
-      toast(on ? '▚ 1985 MODE ▞' : 'Back to the future ⏩');
+      toast(on ? '1985 mode' : 'Back to the future', 'clock');
       audio.deliver(true);
     }
   });
@@ -189,39 +362,124 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   const clampLevel = (i) => Math.max(0, Math.min(i | 0, LEVELS.length - 1));
   let levelIndex = clampLevel(profile.levelIndex ?? 0);
   const currentLevel = () => LEVELS[levelIndex];
-  // Loadout shows a one-line neighborhood blurb derived from the level config.
-  function levelBlurb(lvl) {
-    const sides = lvl.deliverSide == null ? 'BOTH sides' : 'one side (glowing green porches)';
-    return `${lvl.name} · deliver to ${sides} · ${lvl.timeLimit}s`;
-  }
 
-  // --- tiny screen manager -----------------------------------------------
+  // ---- tiny screen manager -------------------------------------------------
   let current = null;
-  function show(node) {
+  let frozen = false; // the summary shows the shift's last frame (no attract)
+  function show(node, { live = true, focus = true } = {}) {
     if (current) current.remove();
     current = node;
-    if (node) uiRoot.appendChild(node);
+    attract.showroom(null);
+    appEl.classList.remove('gz-fail', 'gz-frozen');
+    frozen = !live && !!node;
+    if (node) {
+      uiRoot.appendChild(node);
+      if (live && !game.running) attract.start(currentLevel(), profile.selectedVehicle);
+      if (frozen) appEl.classList.add('gz-frozen');
+      node.mountViews?.();
+      appEl.classList.toggle('gz-menu', true);
+      reframe();
+      if (focus) {
+        const first = node.querySelector('.primary:not([disabled])') || node.querySelector(FOCUSABLE);
+        first?.focus({ preventScroll: true });
+      }
+    } else appEl.classList.remove('gz-menu');
   }
+
+  // Put the live street's subject in the middle of the page's photo area.
+  function reframe() {
+    const photo = current?.querySelector('.gz-photo');
+    if (!photo || frozen) return attract.frame(0, 0);
+    const r = photo.getBoundingClientRect();
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    if (r.width < 40 || r.height < 40) return attract.frame(0, 0);
+    const top = Math.max(r.top, 0);
+    const bottom = Math.min(r.bottom, H);
+    if (bottom - top < 40) return attract.frame(0, 0);
+    const clamp = (v) => Math.max(-0.32, Math.min(0.32, v));
+    attract.frame(clamp((r.left + r.width / 2) / W - 0.5), clamp((top + bottom) / 2 / H - 0.5));
+  }
+  window.addEventListener('resize', () => {
+    if (frozen && !game.running) game.render(); // a resize clears the canvas: redraw the shift's last frame
+    requestAnimationFrame(reframe);
+  });
 
   function toMenu() {
     hud.unmount();
     profile = loadProfile();
-    show(MainMenu({ profile, onStart: toLoadout, onUpgrades: toShop, onLeaderboard: toLeaderboard }));
+    const gz = records(profile);
+    show(
+      MainMenu({
+        profile,
+        level: currentLevel(),
+        levelIndex,
+        levelCount: LEVELS.length,
+        reached: gz.reached,
+        best: gz.best[levelIndex] || null,
+        vehicle: getVehicle(profile.selectedVehicle),
+        onStart: toLoadout,
+        onRoute: toRoute,
+        onUpgrades: toShop,
+        onLeaderboard: toLeaderboard,
+        onSettings: toSettings,
+      })
+    );
   }
 
-  function showSummary(result, rank, campaignComplete) {
+  let previewTimer = 0;
+  function toRoute() {
+    const gz = records(profile);
+    show(
+      RouteMap({
+        levels: LEVELS,
+        levelIndex,
+        reached: gz.reached,
+        best: gz.best,
+        onPreview: (i) => {
+          clearTimeout(previewTimer);
+          previewTimer = setTimeout(() => {
+            if (current?.dataset.screen === 'route') attract.start(LEVELS[i], profile.selectedVehicle);
+          }, 380);
+        },
+        onPick: (i) => {
+          clearTimeout(previewTimer);
+          levelIndex = clampLevel(i);
+          profile.levelIndex = levelIndex;
+          saveProfile(profile);
+          toLoadout();
+        },
+        onBack: () => {
+          clearTimeout(previewTimer);
+          toMenu();
+        },
+      })
+    );
+    const cur = current.querySelector(`.gz-stop[data-i="${levelIndex}"]`);
+    cur?.focus({ preventScroll: true });
+    cur?.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  function showSummary(result, rank, campaignComplete, extra) {
     show(
       Summary({
         result,
-        levelName: currentLevel().name,
+        level: extra.level,
+        levelIndex: extra.levelIndex,
+        vehicle: getVehicle(extra.vehicleId),
+        chronicle: extra.chronicle,
+        newBest: extra.newBest,
+        issue: extra.issue,
         campaignComplete,
         rank,
         onNext: toLoadout,
         onUpgrades: toShop,
-        onLeaderboard: () => toLeaderboard(() => showSummary(result, rank, campaignComplete)),
+        onLeaderboard: () => toLeaderboard(() => showSummary(result, rank, campaignComplete, { ...extra, live: true })),
         onQuit: toMenu,
-      })
+      }),
+      { live: !!extra.live }
     );
+    if (!result.success && !extra.live) appEl.classList.add('gz-fail');
   }
 
   function toLeaderboard(back) {
@@ -237,6 +495,10 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         onBack,
       })
     );
+  }
+
+  function toSettings() {
+    show(Settings({ state: settingsState(), onChange: changeSetting, onBack: toMenu }));
   }
 
   function toShop() {
@@ -259,8 +521,12 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     show(
       Loadout({
         profile,
-        shift: { ...lvl, neighborhood: levelBlurb(lvl) },
+        shift: lvl,
+        levelIndex,
+        bagBonus: upgradeBonuses(profile.upgrades).ammoBonus,
         onBack: toMenu,
+        onSelect: (id) => attract.setVehicle(id),
+        onViews: (list) => attract.showroom(list),
         onConfirm: (vehicleId) => {
           profile.selectedVehicle = vehicleId;
           saveProfile(profile);
@@ -275,25 +541,32 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   function startShiftSoon(vehicleId) {
     safe(() => audio.init()); // inside the tap (autoplay-safe)
     const card = document.createElement('div');
-    card.className = 'screen starting';
-    card.innerHTML = `<div class="starting-text">Clocking in…</div>`;
-    show(card);
+    card.className = 'screen starting gz';
+    card.innerHTML = `<div class="starting-card gz-paper" role="status">
+        <p class="gz-kicker">${icon('clock')}<span>Level ${levelIndex + 1} · ${esc(streetName(currentLevel().name))}</span></p>
+        <div class="starting-text">Clocking in…</div>
+        <div class="gz-press" aria-hidden="true"><i></i><i></i><i></i></div>
+      </div>`;
+    show(card, { focus: false });
     requestAnimationFrame(() => requestAnimationFrame(() => startShift(vehicleId)));
   }
 
   function startShift(vehicleId) {
+    clearTimeout(previewTimer);
+    attract.stop(); // (Game.start stops it too) — nothing of the menu scene survives into play
     show(null); // clear menu; canvas + HUD take over
     hud.mount();
     if (isTouch) touch.mount();
     // Audio is optional: a browser that refuses it still gets a shift.
     safe(() => audio.init()); // this call chain originates from a click (autoplay-safe)
     safe(() => audio.startMusic());
-    if (currentLevel().invertSteer) setTimeout(() => toast('⟲ CONTROLS MIRRORED!'), 400);
+    if (currentLevel().invertSteer) setTimeout(() => hud.toast('CONTROLS MIRRORED', 'power', { icon: icon('mirror'), key: 'mirror', life: 2600 }), 400);
+    const playedIndex = levelIndex;
     game.start(vehicleId, currentLevel(), profile.upgrades, {
       onHud: (s) => hud.update(s),
       onComplete: (result) => {
         audio.stopMusic();
-        const playedLevel = currentLevel().name; // capture before advancing
+        const playedLevel = LEVELS[playedIndex]; // capture before advancing
         // Tips can go negative on paper, but never claw back the saved balance.
         profile.tips += Math.max(0, Math.round(result.net));
         profile.starRating = result.stars;
@@ -303,11 +576,12 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
             ? submitScore({
                 name: profile.name,
                 score: result.score,
-                level: playedLevel,
+                level: playedLevel.name,
                 delivered: result.delivered,
                 date: Date.now(),
               })
             : null;
+        const { newBest } = recordShift(profile, playedIndex, result, { levels: LEVELS.length });
         // Advance the campaign only on a successful shift.
         const isLast = levelIndex >= LEVELS.length - 1;
         if (result.success && !isLast) levelIndex++;
@@ -315,7 +589,14 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         saveProfile(profile);
         hud.unmount();
         touch.unmount();
-        showSummary(result, rank, result.success && isLast);
+        showSummary(result, rank, result.success && isLast, {
+          level: playedLevel,
+          levelIndex: playedIndex,
+          vehicleId,
+          chronicle: chronicle || newChronicle(),
+          newBest,
+          issue: records(profile).issue,
+        });
       },
     });
   }
@@ -328,8 +609,18 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     setPaused,
     toMenu,
     toLoadout,
+    toRoute,
     toShop,
     toLeaderboard,
+    toSettings,
+    attract,
+    // Focus driving for keyboard / controller layers.
+    focusMove,
+    back,
+    activate,
+    get screen() {
+      return pauseOpen() ? 'pause' : current?.dataset.screen || (game.running ? 'play' : null);
+    },
     // Harness: jump straight into a level (0-based index).
     startLevel(index, vehicleId = profile.selectedVehicle) {
       levelIndex = clampLevel(index);

@@ -5,4 +5,5 @@ export const features = {
   particles: true, // particle juice (engine/Particles via fx/FxDirector)
   chaseDefault: true, // default camera = chase instead of iso (portrait phones always chase)
   customersOnly: false, // two-sided streets: only some houses are orders (awaiting the owner's call)
+  gazette: true, // B5: the live 3D attract street behind the title / menus (game/Attract.js); off = menus over a plain page
 };

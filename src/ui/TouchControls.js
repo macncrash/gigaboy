@@ -3,6 +3,7 @@
 // Multi-touch works because each button captures its own pointer, so you can
 // steer with one thumb and throw with the other. The CAM button (top
 // centre, under pause) toggles chase / isometric.
+import { icon } from './gazette/icons.js';
 export class TouchControls {
   constructor(root) {
     this.root = root;
@@ -18,12 +19,12 @@ export class TouchControls {
     this.el = document.createElement('div');
     this.el.className = 'touch-controls';
     this.el.innerHTML = `
-      <button class="tc-btn tc-steer" data-steer="-1" aria-label="steer left">‹</button>
-      <button class="tc-btn tc-steer" data-steer="1" aria-label="steer right">›</button>
+      <button class="tc-btn tc-steer" data-steer="-1" aria-label="steer left">${icon('left')}</button>
+      <button class="tc-btn tc-steer" data-steer="1" aria-label="steer right">${icon('right')}</button>
       <button class="tc-btn tc-brake" data-hold="brake">BRAKE</button>
       <button class="tc-btn tc-boost" data-hold="boost">BOOST</button>
       <button class="tc-btn tc-throw" data-throw aria-label="throw">THROW</button>
-      <button class="tc-btn tc-pause" data-pause aria-label="pause">❚❚</button>
+      <button class="tc-btn tc-pause" data-pause aria-label="pause">${icon('pause')}</button>
       <button class="tc-btn tc-cam" data-camera aria-label="switch camera">CAM</button>
     `;
     this._wire();

@@ -1,4 +1,4 @@
-/* Easter egg: 1985 retro mode (Konami code) (split from the former src/style.css; rules unchanged). */
+/* Easter egg: 1985 retro mode (Konami code): green-phosphor street and wordmark. */
 
 #app.retro-1985 #game-canvas {
   filter: grayscale(1) brightness(1.08) sepia(1) hue-rotate(55deg) saturate(5) contrast(1.06);
@@ -20,7 +20,10 @@
     radial-gradient(circle at 50% 50%, transparent 55%, rgba(0, 40, 0, 0.45) 100%);
   mix-blend-mode: multiply;
 }
-#app.retro-1985 .logo {
-  color: #39ff14;
-  text-shadow: 0 0 10px #39ff14;
+#app.retro-1985 .wordmark .wm-i,
+#app.retro-1985 .wordmark .wm-i.wm-a {
+  stroke: #39ff14;
+}
+#app.retro-1985 .wordmark .wm-p {
+  stroke: #0c3a06;
 }
