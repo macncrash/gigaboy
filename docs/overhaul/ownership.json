@@ -354,6 +354,7 @@
       ]
     },
     "Z1": {"owns": ["src/gameplay/**", "src/game/Input.js", "src/input/**", "src/data/**", "src/online/**", "src/ui/bindings.js", "src/ui/Hud.js", "src/ui/flow.js", "src/ui/screens/NameEntry.js", "src/world/ambient/**", "src/world/street/Lots.js", "src/audio/**", "src/styles/hud.css", "src/game/features.js", "src/core/events.js", "scripts/smoke.mjs", "scripts/harness/**"]},
-    "Z2": {"owns": ["src/world/street/**", "src/render/**", "assets/**", "src/assets/**", "src/game/features.js", "scripts/harness/scenarios/z2.mjs"]}
+    "Z2": {"owns": ["src/world/street/**", "src/render/**", "assets/**", "src/assets/**", "src/game/features.js", "scripts/harness/scenarios/z2.mjs"]},
+    "Z3": {"owns": ["src/core/Quality.js", "src/core/Debug.js", "src/assets/**", "src/render/ShadowRig.js", "src/main.js", "src/ui/screens/**", "src/ui/gazette/**", "src/styles/**", "src/game/features.js", "scripts/harness/scenarios/z3.mjs"]}
   }
 }
