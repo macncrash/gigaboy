@@ -10,8 +10,11 @@
 import * as THREE from 'three';
 import { clamp, damp, lambdaFor } from '../core/math.js';
 import { EV } from '../core/events.js';
+import { features } from '../game/features.js';
 import { disposeObject3D } from '../engine/dispose.js';
 import { LANE_HALF, Z_SCALE } from './layout.js';
+import { hashRand } from '../core/Rng.js';
+import { Crash, classify } from './rider/Crash.js';
 import { CourierAnim } from './rider/CourierAnim.js';
 import { resolveRide } from './rider/couriers.js';
 
@@ -31,7 +34,28 @@ const LEAN_ZETA = 0.62;
 const HEAD_MAX = 0.38;
 const HEAD_LAMBDA = 9;
 
+// Stagger springs (a hit you ride through): bike pitch and a heading wobble.
+const PITCH_K = 140;
+const PITCH_ZETA = 0.42;
+const WOB_K = 80;
+const WOB_ZETA = 0.3;
+// Body sway: the upper body lags lateral / forward acceleration a little.
+const SWAY_K = 55;
+const SWAY_ZETA = 0.5;
+const ROCK = 0.085; // bike rock (rad) when standing on the pedals
+const SHOULDER_CHECK = 0.55; // s: quick look back over the throw-side shoulder
+const CHECK_AHEAD = [11, 17]; // m: when the next porch enters this window
+
+const _hitAt = new THREE.Vector3();
 const _v = new THREE.Vector3();
+const _w = new THREE.Vector3();
+
+// Damped spring step: state { x, v }, toward `target`.
+function spring(s, target, k, zeta, dt) {
+  const c = 2 * zeta * Math.sqrt(k);
+  s.v += (k * (target - s.x) - c * s.v) * dt;
+  s.x += s.v * dt;
+}
 
 export class Rider {
   constructor(root, assets) {
@@ -45,6 +69,7 @@ export class Rider {
     this.downTimer = 0;
     this._lookAt = null;
     this._offs = [];
+    this.reset();
   }
 
   get position() {
@@ -64,6 +89,14 @@ export class Rider {
       bus.on(EV.HAZARD_TELEGRAPH, (e) => {
         if (e?.kind === 'bump' || e?.kind === 'pothole') this._braceT = Math.max(0.25, Math.min(1, e.lead ?? 0.6));
       }),
+      // Remember what hit us (a knockdown follows in the same call chain) and
+      // react to the hits we ride through.
+      bus.on(EV.HAZARD_HIT, (e) => {
+        if (!e) return;
+        this._lastHit = { kind: e.kind, at: e.at ? _hitAt.copy(e.at) : null, vehicle: e.def?.collide === 'box' || e.kind === 'train', outcome: e.outcome };
+        if (e.outcome === 'damage' || e.outcome === 'blocked') this.stagger(this._lastHit, e.outcome === 'blocked' ? 0.45 : 1);
+      }),
+      bus.on(EV.HAZARD_NEAR_MISS, (e) => this.flinch(e?.at)),
     ];
   }
 
@@ -141,6 +174,7 @@ export class Rider {
     const p = this.object.position;
     this.shieldBubble.visible = !!shield;
     this.shieldBubble.rotation.y += dt * 1.5;
+    this._lastHit = null; // a hit is only "what knocked us down" within its own frame
 
     // Swerving costs forward progress (you have to crank the bars to turn), and
     // braking nearly stops you. Boost is a strong burst.
@@ -153,10 +187,12 @@ export class Rider {
     p.z -= speed * dt;
     p.x += steer * STEER_RATE * dt;
     p.x = clamp(p.x, -LANE_HALF, LANE_HALF);
+    // Pressed against the edge of the ride lane (the kerb): FX scrape.
+    this.scrape = Math.abs(p.x) >= LANE_HALF - 1e-3 && steer * Math.sign(p.x) > 0.3 ? Math.sign(p.x) : 0;
     const vx = dt > 0 ? (p.x - x0) / dt : 0; // 0 against the lane edge
     this._pose(dt, steer, vx, speed);
     for (const w of this.wheels) w.rotation.x += speed * dt * this.wheelSpin; // roll forward
-    if (this.anim) this._animate(dt, { steer, boost, brake, speed });
+    if (this.anim) this._animate(dt, { steer, boost, brake, speed, vx });
     // Vertical hop physics (bumps/potholes launch the bike a little).
     if (this.hopVel !== 0 || p.y > 0) {
       p.y += this.hopVel * dt;
@@ -171,7 +207,9 @@ export class Rider {
   }
 
   // Lean (spring) and heading (where the bike is actually going), and the
-  // handlebars turned into the steer.
+  // handlebars turned into the steer. Stagger springs (pitch, wobble) and the
+  // out-of-the-saddle rock go on the inner `turn` group, so the lean spring
+  // (which the chase camera reads) stays clean.
   _pose(dt, steer, vx, speed) {
     const o = this.object;
     if (dt > 0) {
@@ -180,28 +218,46 @@ export class Rider {
       this._leanV += (LEAN_K * (target - o.rotation.z) - c * this._leanV) * dt;
       o.rotation.z += this._leanV * dt;
       o.rotation.z = clamp(o.rotation.z, -0.6, 0.6);
+      spring(this._pitch, 0, PITCH_K, PITCH_ZETA, dt);
+      spring(this._wob, 0, WOB_K, WOB_ZETA, dt);
+      this._pitch.x = clamp(this._pitch.x, -0.5, 0.5);
+      this._wob.x = clamp(this._wob.x, -0.6, 0.6);
     }
     const heading = clamp(-Math.atan2(vx, Math.max(speed, 6)) * 0.85, -HEAD_MAX, HEAD_MAX);
     o.rotation.y = damp(o.rotation.y, heading, HEAD_LAMBDA, dt);
+    if (this.turn) {
+      // Kerb scrape: a fine judder.
+      const jud = this.scrape ? Math.sin(this._time * 83) * 0.025 + Math.sin(this._time * 57) * 0.015 : 0;
+      this.turn.rotation.set(-this._pitch.x, Math.PI + this._wob.x, this._rock + jud);
+    }
     if (this.steerPivot) {
-      this.steerPivot.rotation.y = damp(this.steerPivot.rotation.y, this.steerRest - steer * 0.5, STEER_LAMBDA, dt);
+      this.steerPivot.rotation.y = damp(this.steerPivot.rotation.y, this.steerRest - steer * 0.5 - this._wob.x * 1.4, STEER_LAMBDA, dt);
     }
   }
 
   // Courier animation: pedal cadence follows speed (the crank stays in step
-  // with the feet), tuck on boost, coast on the brakes, lean the body into the
-  // steer, look at the next porch, brace for bumps.
-  _animate(dt, { steer, boost, brake, speed }) {
+  // with the feet), out of the saddle on boost (the bike rocks under them),
+  // coast on the brakes, weight into the turns, the upper body lags
+  // acceleration, look at the next porch, shoulder-check before it, brace
+  // for bumps.
+  _animate(dt, { steer, boost, brake, speed, vx }) {
     const a = this.anim;
-    const base = brake ? 'coast' : boost ? 'boost_tuck' : 'pedal';
-    const cadence = THREE.MathUtils.clamp(speed / 5.2, 0.5, 2.2); // crank revs per second
-    a.setBase(base, base === 'pedal' ? cadence : 1);
+    this._time += dt;
+    const stand = boost && this.ride?.pedals && a.has('pedal_stand');
+    const base = brake ? 'coast' : stand ? 'pedal_stand' : boost ? 'boost_tuck' : 'pedal';
+    const cadence = THREE.MathUtils.clamp(speed / (stand ? 6.5 : 5.2), 0.5, 2.2); // crank revs per second
+    const pedalling = base === 'pedal' || base === 'pedal_stand';
+    a.setBase(base, pedalling ? cadence : 1);
     this._steer = damp(this._steer, steer, STEER_LAMBDA, dt);
     a.steer(Math.max(0, this._steer), Math.max(0, -this._steer));
+    // Rocking the bike under a standing rider, in step with the crank.
+    const ph = a.part(base, 'lower')?.time ?? 0;
+    this._rockW = damp(this._rockW, stand ? 1 : 0, 6, dt);
+    this._rock = ROCK * this._rockW * Math.sin(ph * Math.PI * 2);
     // Brace for a telegraphed bump (held pose), unless something bigger plays.
     if (this._braceT > 0) {
       this._braceT -= dt;
-      if (!a.fullName && a.has('brace')) a.fullShot('brace', { hold: true, fade: 0.15 });
+      if (!a.fullName && a.has('brace')) a.fullShot('brace', { hold: true, fade: 0.12 });
       if (this._braceT <= 0 && a.fullName === 'brace') a.clearFull();
     }
     // A perfect: a fist pump once the throw's follow-through is done.
@@ -212,35 +268,71 @@ export class Rider {
         else a.upperShot('celebrate', { fadeIn: 0.12, fadeOut: 0.25, timeScale: 1.15 });
       }
     }
-    a.update(dt, this._lookPose(dt));
-    if (this.crank && !brake && base === 'pedal') {
+    // Body sway: lateral acceleration rolls the upper body the other way,
+    // forward acceleration pitches it back (and braking forward).
+    if (dt > 0) {
+      const ax = (vx - this._lastVx) / dt;
+      const az = (speed - this._lastSpeed) / dt;
+      this._lastVx = vx;
+      this._lastSpeed = speed;
+      // Courier-local +x is world −x: lag to the outside of an acceleration.
+      spring(this._swayX, clamp(ax * 0.012, -0.18, 0.18), SWAY_K, SWAY_ZETA, dt);
+      spring(this._swayZ, clamp(-az * 0.01, -0.16, 0.16), SWAY_K, SWAY_ZETA, dt);
+    }
+    const look = this._lookPose(dt);
+    // Weight into the turn: the upper body leans further than the bike.
+    look.lean = this._steer * 0.16 + this._swayX.x - this._rock * 0.6;
+    look.pitch = this._swayZ.x + (stand ? 0.04 : 0) + (brake ? -0.08 : 0) + this._lurch.x;
+    // Road texture: a small head bob with speed.
+    look.nod = Math.sin(this._time * (6 + speed * 0.5)) * 0.018 + this._duck;
+    this._duck = Math.max(0, this._duck - dt * 0.8);
+    spring(this._lurch, 0, 90, 0.45, dt);
+    a.update(dt, look);
+    if (this.crank && !brake && pedalling) {
       this._crank += cadence * dt * Math.PI * 2;
       this.crank.rotation.x = this._crank;
     }
   }
 
-  // Head toward the next porch (when it's coming up), or over the shoulder
-  // after a miss. Courier-local yaw: + turns toward the courier's left, which
-  // (the courier faces -Z) is world -X.
+  // Head toward the next porch (when it's coming up) with a quick shoulder
+  // check as it comes into range, over the shoulder after a miss or a near
+  // miss, otherwise an idle look around. Courier-local yaw: + turns toward
+  // the courier's left, which (the courier faces -Z) is world -X.
   _lookPose(dt) {
-    const out = this._look || (this._look = { look: 0, twist: 0 });
+    const out = this._look || (this._look = { look: 0, twist: 0, lean: 0, pitch: 0, nod: 0 });
     let look = 0;
     let twist = 0;
+    const p = this.object.position;
+    const t = this._lookAt;
+    const dz = t ? p.z - t.z : -1; // + ahead
+    // Shoulder check: once per porch, as it enters the throw window.
+    if (t && t !== this._checked && dz > CHECK_AHEAD[0] && dz < CHECK_AHEAD[1] && this._glance <= 0) {
+      this._checked = t;
+      this._check = SHOULDER_CHECK;
+      this._checkSide = Math.sign(t.x - p.x) || 1;
+    }
     if (this._glance > 0) {
       this._glance -= dt;
       const k = Math.sin(Math.min(1, this._glance / 0.9) * Math.PI);
       look = -this._glanceSide * 1.35 * k;
       twist = -this._glanceSide * 0.55 * k;
-    } else if (this._lookAt && this.object) {
-      const p = this.object.position;
-      const dx = this._lookAt.x - p.x;
-      const dz = p.z - this._lookAt.z; // + ahead
-      if (dz > 2 && dz < 34) {
-        const yaw = Math.atan2(dx, dz) - this.object.rotation.y * -1;
-        const w = THREE.MathUtils.smoothstep(dz, 2, 6) * (1 - THREE.MathUtils.smoothstep(dz, 24, 34));
-        look = clamp(-yaw, -1.0, 1.0) * w;
-        twist = look * 0.18;
-      }
+    } else if (this._check > 0) {
+      this._check -= dt;
+      const k = Math.sin(clamp(1 - this._check / SHOULDER_CHECK, 0, 1) * Math.PI);
+      look = -this._checkSide * 1.55 * k;
+      twist = -this._checkSide * 0.35 * k;
+    } else if (t && dz > 2 && dz < 34) {
+      const yaw = Math.atan2(t.x - p.x, dz) - this.object.rotation.y * -1;
+      const w = THREE.MathUtils.smoothstep(dz, 2, 6) * (1 - THREE.MathUtils.smoothstep(dz, 24, 34));
+      look = clamp(-yaw, -1.0, 1.0) * w;
+      twist = look * 0.18;
+    } else {
+      // Nothing to look at: glance around now and then.
+      const n = this._time * 0.37;
+      const i = Math.floor(n);
+      const f = n - i;
+      const g = (hashRand(i * 12.9 + 3.1) - 0.5) * 0.9 * (hashRand(i * 7.7) > 0.45 ? 1 : 0.15);
+      look = g * Math.sin(Math.PI * clamp(f * 1.6, 0, 1));
     }
     out.look = look;
     out.twist = twist;
@@ -260,7 +352,63 @@ export class Rider {
     } else if (kind === 'miss' || kind === 'window') {
       this._glance = 0.9;
       this._glanceSide = side;
+      if (kind === 'window') this._duck = 0.22; // wince
     }
+  }
+
+  /** A near miss: flinch away from it, duck, and look back at it. at = the hazard (world). */
+  flinch(at) {
+    if (!this.object || this.down || features.crashJuice === false) return;
+    const p = this.object.position;
+    const side = at ? Math.sign(at.x - p.x) || 1 : 1;
+    // Lean away (lean spring: + rotation.z tips the top toward −X).
+    this._leanV += side * 2.4;
+    this._wob.v += -side * 1.2;
+    this._duck = 0.2;
+    this._swayX.v += side * 1.5;
+    if (this.anim) {
+      this._glance = 0.8;
+      this._glanceSide = side;
+      this._check = 0;
+    }
+    this._bus?.emit(EV.RIDER_FLINCH, { side, at: at ?? null });
+  }
+
+  /**
+   * A hit we ride through (damage / shield): the bike is knocked about and
+   * the courier with it. Presentation only. hit = { kind, at, vehicle }.
+   */
+  stagger(hit, strength = 1) {
+    if (!this.object || this.down || features.crashJuice === false) return;
+    const p = this.object.position;
+    const { kind, away } = classify(hit, p, Math.sign(this.object.rotation.z) || 1);
+    const s = strength;
+    const awayW = -away; // turn-local side -> world side
+    if (kind === 'trip') {
+      this._pitch.v += 4.2 * s; // front drops into the hole
+      this._lurch.v += 3.2 * s; // thrown over the bars a little
+      this._wob.v += awayW * 1.6 * s;
+    } else if (kind === 'side') {
+      this._leanV += awayW * 4.5 * s;
+      this._wob.v += awayW * 3.4 * s; // fishtail
+      this._swayX.v += awayW * 2.5 * s;
+    } else if (kind === 'shunt') {
+      this._pitch.v -= 2.6 * s;
+      this._lurch.v -= 2.5 * s;
+      this._wob.v += awayW * 2 * s;
+    } else {
+      this._pitch.v += 3.0 * s; // ran into it: nose dips, body pitches on
+      this._lurch.v += 3.6 * s;
+      this._wob.v += awayW * 2.4 * s;
+      this._leanV += awayW * 1.8 * s;
+    }
+    this._duck = 0.25 * s;
+    if (this.anim) {
+      this._braceT = Math.max(this._braceT, 0.35);
+      this._glance = 0.7;
+      this._glanceSide = Math.sign(hit?.at ? hit.at.x - p.x : -awayW) || 1;
+    }
+    this._bus?.emit(EV.RIDER_STAGGER, { kind, side: awayW, at: p.clone(), strength: s });
   }
 
   // Headlight for evening and night moods (no shadow; one extra light).
@@ -306,47 +454,60 @@ export class Rider {
 
   knockdown(duration) {
     this.downTimer = duration;
-    this._down = { t: 0, dur: duration, getup: false, slide: Math.min(2.6, this.speed * 0.28 + 0.4), side: Math.sign(this.object?.rotation.z || 0) || 1 };
+    const o = this.object;
+    const lean = o?.rotation.z || 0;
+    // `slide` is the free distance ahead (Hazards clamps it to the vehicle).
+    this._down = { t: 0, dur: duration, getup: false, slide: Math.min(2.6, this.speed * 0.28 + 0.4), side: Math.sign(lean) || 1 };
     this._celebrate = 0;
     this._glance = 0;
-    this.anim?.fullShot('wipeout', { hold: true, fade: 0.05 });
+    this._check = 0;
+    this._braceT = 0;
+    this.crash = null;
+    if (!o) return;
+    const p = o.position;
+    const hit = this._lastHit;
+    this._lastHit = null;
+    const { kind, away } = classify(hit, p, Math.sign(p.x) || 1);
+    if (features.crashJuice !== false && this.anim && this.bike && this.who) {
+      // Zero the wrapper's lean and heading: the lean carries into the bike.
+      o.rotation.set(0, 0, 0);
+      this._leanV = 0;
+      this._pitch.x = this._pitch.v = 0;
+      this._wob.x = this._wob.v = 0;
+      this._rock = 0;
+      if (this.turn) this.turn.rotation.set(0, Math.PI, 0);
+      this.anim.upper?.action?.setEffectiveWeight(0);
+      this.anim.upper = null;
+      this.crash = new Crash(
+        { bike: this.bike, who: this.who, anim: this.anim, wheels: this.wheels, wheelSpin: this.wheelSpin },
+        { kind, away, speed: this.speed, dur: duration, lean, seed: Math.round(-p.z * 7) }
+      );
+    }
+    this.crashFx = this.crashFx || { kind, body: new THREE.Vector3(), bike: new THREE.Vector3(), bodyVel: new THREE.Vector3(), bikeVel: new THREE.Vector3(), bodyGround: false, bikeGround: false, focus: new THREE.Vector3(), active: false };
+    this.crashFx.kind = kind;
+    this.crashFx.active = !!this.crash;
+    this._bus?.emit(EV.RIDER_CRASH, { kind, side: -away, at: p.clone(), speed: this.speed, duration });
   }
 
-  // While knocked down: the bike skids and drops on its side, the courier
-  // tumbles off ahead of it, gets up and climbs back on. Returns true on the
-  // frame the rider gets back up.
+  // While knocked down: the bike and courier separate and tumble (Crash),
+  // the courier gets up and climbs back on. Returns true on the frame the
+  // rider gets back up.
   tickDown(dt) {
     this.downTimer -= dt;
     const downed = this.downTimer > 0;
     const k = this._down;
-    if (this.anim && k) {
+    const c = this.crash;
+    if (this.anim && k && c) {
       k.t += dt;
-      const o = this.object;
-      o.rotation.z = damp(o.rotation.z, 0, TILT_LAMBDA, dt);
-      o.rotation.y = damp(o.rotation.y, 0, TILT_LAMBDA, dt);
-      this._leanV = 0;
-      // Remount over the last 0.55 s: everything slides back under the wrapper.
-      const back = THREE.MathUtils.smoothstep(k.t, k.dur - 0.6, k.dur - 0.05);
-      const skid = k.slide * (1 - Math.exp(-k.t * 4.5)) * (1 - back);
-      const tip = THREE.MathUtils.smoothstep(k.t, 0.02, 0.3) * (1 - back);
-      // Bike: skids forward (turn space +Z = world forward), drops on its side,
-      // slews a little.
-      this.bike.position.set(0, 0.06 * tip, skid);
-      this.bike.rotation.set(0, k.side * 0.5 * tip, k.side * 1.35 * tip);
-      for (const w of this.wheels) w.rotation.x += Math.max(0, 1 - k.t * 1.4) * this.speed * dt * this.wheelSpin;
-      // Courier: thrown further ahead and off to the side.
-      this.who.position.set(-k.side * 0.55 * tip, 0, skid * 1.25);
-      if (!k.getup && this.downTimer < 1.0) {
-        k.getup = true;
-        this.anim.fullShot('getup', { hold: true, timeScale: 1.2, fade: 0.1 });
-      }
+      c.setFree(k.slide);
+      c.tick(dt, this.object.position.x);
       this.anim.update(dt);
+      this._crashFx(c);
       if (!downed) {
-        this.bike.position.set(0, 0, 0);
-        this.bike.rotation.set(0, 0, 0);
-        this.who.position.set(0, 0, 0);
-        this.anim.clearFull();
+        c.restore();
+        this.crash = null;
         this._down = null;
+        if (this.crashFx) this.crashFx.active = false;
       }
     } else {
       this.object.rotation.z = damp(this.object.rotation.z, downed ? 1.2 : 0, TILT_LAMBDA, dt);
@@ -357,6 +518,26 @@ export class Rider {
       return true;
     }
     return false;
+  }
+
+  // World-space crash state for FX and the cameras (turn-local -> world:
+  // x and z flip), and the one-shot impacts as bus events.
+  _crashFx(c) {
+    const f = this.crashFx;
+    const p = this.object.position;
+    const toW = (out, l) => out.set(p.x - l.x, p.y + l.y, p.z - l.z);
+    toW(f.body, c.body);
+    toW(f.bike, c.bikePos);
+    f.bodyVel.set(-c.bodyVel.x, c.bodyVel.y, -c.bodyVel.z);
+    f.bikeVel.set(-c.bikeVel.x, 0, -c.bikeVel.z);
+    f.bodyGround = c.bodyGround;
+    f.bikeGround = c.bikeGround;
+    // Camera focus: between the courier and the bike, leaning to the courier.
+    f.focus.copy(f.body).lerp(f.bike, 0.35).setY(0.5);
+    for (const e of c.events) {
+      this._bus?.emit(EV.RIDER_IMPACT, { part: e.type, at: (e.type === 'body' ? f.body : f.bike).clone().setY(0.05), strength: e.strength, kind: c.kind });
+    }
+    c.events.length = 0;
   }
 
   // Debug/harness: jump to a distance down the street.
@@ -381,8 +562,26 @@ export class Rider {
     this._glance = 0;
     this._glanceSide = 1;
     this._celebrate = 0;
+    this.crash = null; // its objects go with this.object below
+    this.crashFx = null;
     this._down = null;
     this._lookAt = null;
+    this._lastHit = null;
+    this._pitch = { x: 0, v: 0 };
+    this._wob = { x: 0, v: 0 };
+    this._swayX = { x: 0, v: 0 };
+    this._swayZ = { x: 0, v: 0 };
+    this._lurch = { x: 0, v: 0 };
+    this._rock = 0;
+    this._rockW = 0;
+    this._time = 0;
+    this._duck = 0;
+    this._check = 0;
+    this._checkSide = 1;
+    this._checked = null;
+    this._lastVx = 0;
+    this._lastSpeed = 0;
+    this.scrape = 0;
     if (this.object) {
       this.root.remove(this.object);
       disposeObject3D(this.object);

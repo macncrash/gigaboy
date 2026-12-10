@@ -23,6 +23,8 @@ const LEAD = 0.34; // look this far ahead of the rider (down the street), x the 
 // the rider sits in the lower part of the view with the road ahead above
 const SIDE_SHIFT = 1.6; // toward the delivery side on one-sided levels
 const BIAS_LAMBDA = 2;
+const KNOCK_ZOOM = 1.1; // wipe-out: punch in this much (2.1x) on the wreck
+const KNOCK_CENTRE = 1; // ... and bring it this far toward the centre of the view
 
 export class IsoCam {
   constructor() {
@@ -32,6 +34,7 @@ export class IsoCam {
     this.look = new THREE.Vector3();
     this.side = 0; // delivery-side bias target (set by the director)
     this._bias = 0;
+    this._knock = 0;
     this.viewSize = VIEW_SIZE;
     this.viewWidth = VIEW_SIZE * (16 / 9);
   }
@@ -53,6 +56,7 @@ export class IsoCam {
 
   reset(rider) {
     this._bias = this.side;
+    this._knock = 0;
     this.update(0, rider);
   }
 
@@ -60,8 +64,23 @@ export class IsoCam {
     this._bias = damp(this._bias, this.side, BIAS_LAMBDA, realDt);
     // (the street runs diagonally across the screen: a narrow portrait view
     // can only lead by a share of its width)
-    const z = (rider ? rider.position.z : 0) - LEAD * Math.min(this.viewSize, this.viewWidth);
-    const x = this._bias * SIDE_SHIFT;
+    // Wipe-out: a quick punch-in centred on the wreck (fast in, eased out),
+    // plus fx.isoPunch (a brief zoom pulse, 0..~0.1) for smaller hits.
+    const down = !!rider?.down;
+    this._knock = damp(this._knock, down ? 1 : 0, down ? 9 : 3, realDt);
+    const k = this._knock;
+    const fo = rider?.crashFx?.active ? rider.crashFx.focus : null;
+    if (fo) (this._fo ??= new THREE.Vector3()).copy(fo);
+    const fz = this._fo && k > 0.001 ? this._fo.z : rider ? rider.position.z : 0;
+    const fx0 = this._fo && k > 0.001 ? this._fo.x : 0;
+    const zoom = 1 + KNOCK_ZOOM * k + (typeof fx?.isoPunch === 'number' ? fx.isoPunch : 0);
+    if (Math.abs(this.camera.zoom - zoom) > 1e-4) {
+      this.camera.zoom = zoom;
+      this.camera.updateProjectionMatrix();
+    }
+    const lead = LEAD * Math.min(this.viewSize, this.viewWidth) * (1 - KNOCK_CENTRE * k);
+    const z = (rider ? rider.position.z : 0) * (1 - k) + fz * k - lead;
+    const x = this._bias * SIDE_SHIFT * (1 - k) + fx0 * k * KNOCK_CENTRE;
     const o = fx?.cameraOffset;
     const ox = o?.x || 0;
     const oy = o?.y || 0;
@@ -75,7 +94,7 @@ export class IsoCam {
   pose(out, dist = 60) {
     out.look.copy(this.look);
     out.dist = dist;
-    out.height = this.viewSize;
+    out.height = this.viewSize / (this.camera.zoom || 1);
     out.quat.copy(this.camera.quaternion);
     return out;
   }

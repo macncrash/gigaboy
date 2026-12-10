@@ -60,6 +60,20 @@ export const EV = {
    *  open order's side changed. side: where a throw released now goes (±1); nextSide: the next open
    *  order's side (0 = none); fixed: one-sided level; invert: mirrored controls. */
   THROW_AIM: 'throw:aim',
+
+  // ---- wave 2 (B4: impact). Presentation events for audio / HUD. ----
+  /** { kind: 'rear'|'headon'|'side'|'trip'|'shunt', side, at, speed, duration } — Rider.knockdown:
+   *  the wipe-out starts (kind = which way the hit sends you; side = world side the courier goes). */
+  RIDER_CRASH: 'rider:crash',
+  /** { part: 'body'|'bike', at, strength 0..1, kind } — during a wipe-out: the courier hits the
+   *  ground / the bike lands on its side and starts to slide (thud / scrape). */
+  RIDER_IMPACT: 'rider:impact',
+  /** { kind, side, at, strength } — a hit the rider rides through (damage / shield): bike knocked about. */
+  RIDER_STAGGER: 'rider:stagger',
+  /** { side, at } — a near miss: the courier flinches away and looks back (side = the hazard's world side). */
+  RIDER_FLINCH: 'rider:flinch',
+  /** { kind: 'window', at, lotId } — Breakables: a pane shattered (the hole stays for the shift). */
+  BREAK: 'break',
 };
 
 // Richer optional payload fields wave-1 emitters may add to the events above

@@ -5,4 +5,6 @@ export const features = {
   particles: true, // particle juice (engine/Particles via fx/FxDirector)
   chaseDefault: true, // default camera = chase instead of iso (portrait phones always chase)
   customersOnly: false, // two-sided streets: only some houses are orders (awaiting the owner's call)
+  crashJuice: true, // B4: tumbling wipe-outs, crash cameras, staggers, near-miss flinch, landing weight
+  breakables: true, // B4: windows stay smashed for the shift (gameplay/Breakables.js)
 };

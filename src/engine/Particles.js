@@ -7,6 +7,9 @@
 //   const fx = new Particles(root, { max: 900, quality: 1 })
 //   fx.emit('dust', at, 8, { color, dir, speed, size, floor })
 //   fx.update(dt)        fx.reset()        fx.dispose()
+//   fx.setQuality(q)     emission multiplier follows the quality tier (the
+//                        pools are sized once, for the tier at construction
+//                        or 1, whichever is larger — so stepping up works too)
 //
 // Each particle is a camera-facing billboard (mode 0), a flat decal lying on
 // the ground (mode 1) or a billboard stretched along its velocity (mode 2).
@@ -44,6 +47,7 @@ const TYPES = {
   ring: { layer: 'glow', cell: 'ring', mode: 1, life: [0.55, 0.55], speed: [0, 0], size: [0.6, 9], grow: 1, alpha: 0.9, colors: [0xffd23f] },
   pulse: { layer: 'glow', cell: 'ring', life: [0.4, 0.4], speed: [0, 0], size: [0.3, 2.6], grow: 1, alpha: 0.9, colors: [0xffffff] },
   streak: { layer: 'glow', cell: 'streak', mode: 2, life: [0.28, 0.45], speed: [16, 24], up: 0, cone: 0, size: [0.035, 0.035], stretch: 0.1, alpha: 0.42, fadeIn: 0.25, colors: [0xffffff] },
+  grit: { layer: 'soft', cell: 'chunk', life: [0.35, 0.6], speed: [2, 4], up: 0.6, cone: 0.5, gravity: 14, drag: 1, size: [0.09, 0.07], jitter: 0.4, spin: 12, alpha: 1, bounce: 0.3, colors: [0x9c8a5a, 0x6f7a3a, 0x8a8790] },
   flash: { layer: 'glow', cell: 'puff', life: [0.22, 0.22], speed: [0, 0], size: [1.5, 4], alpha: 0.85, colors: [0xfff1c4] },
 };
 
@@ -334,7 +338,7 @@ export class Particles {
   constructor(root, { max = 900, quality = 1 } = {}) {
     this.root = root;
     this.quality = Math.max(0.1, quality);
-    const cap = Math.max(48, Math.floor(max * Math.min(1, this.quality)));
+    const cap = Math.max(48, Math.floor(max * Math.min(1, Math.max(0.6, this.quality))));
     this.rng = new Rng(0x9e3779b1);
     this.types = [];
     this.byName = new Map();
@@ -345,6 +349,11 @@ export class Particles {
     this.light = 1;
     this._c = new THREE.Color();
     this._lightProbe = 0;
+  }
+
+  /** Emission multiplier (the quality tier's `particles`), e.g. after a runtime step-down. */
+  setQuality(q) {
+    if (typeof q === 'number' && q > 0) this.quality = Math.max(0.1, q);
   }
 
   /** Register (or replace) an effect type. */
