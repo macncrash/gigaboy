@@ -466,3 +466,14 @@ Scripts: `node scripts/shot.mjs`, `node scripts/smoke.mjs` (see CONTRIBUTING).
   `src/online/config.js` (`ONLINE.baseUrl`, `ONLINE.game`, both empty). With
   either missing the game makes no network request. Tests use only
   `scripts/harness/mock-score-server.mjs` on 127.0.0.1.
+
+## Added in wave 2, step 2 — audio (package B7)
+
+- All sound is synthesised (`src/audio/{mixer,synth,sfx,ride,ambience,traffic,music}.js`); no audio files.
+  `audio.attach({ time, hazards })` (called from `main.js`) gives the true slow-motion scale and live hazard
+  positions; `audio.stats()`; `features.audioWorld` turns off ambience, spot sounds, hazard loops and menu sounds.
+- **`ambient:*` convention**: emit `ambient:<kind>` with `{ at: Vector3, kind?, mood?: 'happy'|'angry'|'shrug',
+  duration?, size?, n? }`. The audio picks a voice by keyword in the event name / payload (dog, bark, sprinkler,
+  hose, kid, chatter, bus, garage, door, ball, chime, radio, flock, bird, cat, mower, horn, customer + mood).
+  Unknown names stay silent and are counted in `audio.stats().ambientUnknown`.
+- Harness: `b7:sounds`, `b7:beds`, `b7:load`, `b7:shifts` render and measure every sound offline.

@@ -66,6 +66,7 @@ async function boot() {
   const game = new Game(document.getElementById('game-canvas'), { assets });
   const audio = new AudioEngine();
   bindAudio(game.bus, audio);
+  audio.attach?.({ time: game.time, hazards: game.hazards }); // true slow-motion scale + live hazard positions for the loops
   const flow = mountFlow({
     game,
     audio,
