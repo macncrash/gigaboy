@@ -7,4 +7,5 @@ export const features = {
   customersOnly: false, // two-sided streets: only some houses are orders (awaiting the owner's call)
   crashJuice: true, // B4: tumbling wipe-outs, crash cameras, staggers, near-miss flinch, landing weight
   breakables: true, // B4: windows stay smashed for the shift (gameplay/Breakables.js)
+  gazette: true, // B5: the live 3D attract street behind the title / menus (game/Attract.js); off = menus over a plain page
 };

@@ -62,6 +62,7 @@ export class Game {
     this.running = false;
     this.paused = false;
     this.hold = false; // an external driver (the harness) owns the clock
+    this.attract = null; // B5: title-screen scene (game/Attract.js), set by ui/flow; stopped before every shift
     this.cb = {};
     this._raf = 0;
     this._onResize = this._resize.bind(this);
@@ -93,6 +94,7 @@ export class Game {
     this.ctx.level = shift;
     this.cb = callbacks;
 
+    this.attract?.stop(); // B5: the menu's attract scene never runs alongside a shift
     this.reset();
     this.atmosphere.apply(shift.preset);
     this.session.begin({ vehicle: this.vehicle, shift, boostDrain: 0.5 * bonus.drainMult, rider: this.rider, street: this.street });
@@ -153,6 +155,7 @@ export class Game {
   }
 
   dispose() {
+    this.attract?.dispose(); // B5
     this.stop();
     cancelAnimationFrame(this._raf);
     window.removeEventListener('resize', this._onResize);
