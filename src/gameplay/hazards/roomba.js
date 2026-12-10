@@ -25,7 +25,7 @@ export default {
     g.position.set(((dist * 13) % 6) - 3, Y, at.z);
     ctx.root.add(g);
     const { glow } = fxOf(ctx);
-    const led = glow?.add(bot, 0.11, 0.21, -0.17, LIGHT.green, 0.22, 1);
+    const led = glow?.add(bot, 0.11, 0.21, -0.17, LIGHT.green, 0.3, 1);
     let dir = 1;
     let t = 0;
     const face = (target, rate, dt) => {

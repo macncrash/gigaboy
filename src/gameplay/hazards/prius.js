@@ -46,6 +46,7 @@ export default {
     settle();
     return {
       mesh,
+      rig, // Hazards drives the lights once it has crashed
       radius: this.radius,
       dormant(dt) {
         rig.update(dt, { lights: 0 });

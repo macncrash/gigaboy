@@ -22,7 +22,9 @@ body,
 #app {
   width: 100%;
   height: 100%;
+  height: 100dvh; /* the visible height on phones (browser bars excluded) */
   overflow: hidden;
+  overscroll-behavior: none; /* no pull-to-refresh / rubber-band on the page */
   background: var(--bg-dark);
   color: #fff;
   -webkit-user-select: none;
@@ -34,6 +36,7 @@ body,
   position: fixed;
   inset: 0;
   display: block;
+  touch-action: none; /* the play surface never pans, zooms or double-tap zooms */
 }
 
 #ui-root {
@@ -46,4 +49,29 @@ body,
 #ui-root button,
 #ui-root .interactive {
   pointer-events: auto;
+}
+
+/* While a shift is on, nothing on the play surface starts a browser gesture
+   (menus are .screen, which pans vertically). */
+#ui-root .hud,
+#ui-root .touch-controls {
+  touch-action: none;
+}
+
+/* Boot: the static "Loading…" in index.html, and the message that replaces
+   it if the game cannot start. (index.html carries a copy of these rules
+   inline so they work even before this stylesheet loads.) */
+.boot {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8rem;
+  padding: 1.5rem;
+  text-align: center;
+  background: var(--bg-dark);
+  color: #fff;
+  z-index: 100;
 }

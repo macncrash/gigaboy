@@ -28,6 +28,7 @@ const ISO_HALF_X = 36;
 const ISO_AHEAD = 42;
 const ISO_BEHIND = 30;
 const CLOUD_STEPS = { high: 12, medium: 9, low: 6 };
+const SHADOW_EVERY = 3; // shadow refresh interval (frames) after a runtime step-down to a no-shadow tier
 
 const _half = new THREE.Vector3();
 const _center = new THREE.Vector3();
@@ -99,9 +100,29 @@ export class Atmosphere {
     return this.preset?.emit ?? 0;
   }
 
+  // Runtime tier changes must not recompile shaders: toggling castShadow
+  // changes every lit program's shadow defines (a multi-second stall on a
+  // phone, exactly when the game is already struggling). So castShadow is
+  // fixed by the tier the game STARTS at; a later step-down to a no-shadow
+  // tier keeps the (now small) map and refreshes it every SHADOW_EVERY frames
+  // instead of every frame.
   _syncQuality() {
     const q = this.quality;
-    if (this.sun.castShadow !== !!q.shadows) this.sun.castShadow = !!q.shadows;
+    if (this._castFixed === undefined) {
+      this._castFixed = !!q.shadows;
+      this.sun.castShadow = this._castFixed;
+    }
+    const throttle = this._castFixed && !q.shadows;
+    if (throttle !== this._throttle) {
+      this._throttle = throttle;
+      this.sun.shadow.autoUpdate = !throttle;
+      this.sun.shadow.needsUpdate = true;
+      this._shadowTick = 0;
+    }
+    if (throttle && ++this._shadowTick >= SHADOW_EVERY) {
+      this._shadowTick = 0;
+      this.sun.shadow.needsUpdate = true;
+    }
     if (q.shadowMapSize !== this._shadowSize) {
       this._shadowSize = q.shadowMapSize;
       this.rig.configure({ size: q.shadowMapSize });

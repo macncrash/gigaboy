@@ -36,6 +36,7 @@ export default {
     let wob = 0;
     return {
       mesh,
+      rig, // Hazards drives the lights once it has crashed
       radius: this.radius,
       // Drifting down the centre line with a drunken wobble that settles to
       // the weave's starting pose (x = 0, nose 0.25 rad right) at activation.
@@ -58,7 +59,10 @@ export default {
         telegraph(c, 'sedan', mesh.position, 0, (c.rider.position.z - zAct) / (riderSpeed(c) + VZ));
       },
       update(dt) {
-        t += dt;
+        // The weave follows the car's own progress: a car braking behind
+        // something in its way stops weaving too (a stopped car cannot slide
+        // sideways). At full speed (k = 1) this is the tuned weave, unchanged.
+        t += dt * driver.k;
         q.laneX = Math.sin(t * W) * A; // weave across lanes
         q.z = mesh.position.z;
         q.canBrake = true;

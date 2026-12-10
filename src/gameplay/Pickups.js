@@ -18,6 +18,12 @@ import { GlowField } from './hazards/lib/glow.js';
 const CRATE_R = 0.95;
 const TOKEN_R = 1.1;
 const MAGNET_RANGE = 3.4; // stretched along Z by Z_SCALE (see _magnetPull)
+// The crate model is a 0.6 m cube; full size it filled the chase camera's
+// foreground like a placeholder box as the rider rolled through it. Drawn at
+// 70 % it reads as a parcel. (Height and pickup radius are unchanged, so the
+// reach is exactly what it was.)
+const CRATE_SIZE = 0.7;
+const CRATE_Y = 0.5;
 const CRATE_AHEAD = 26 * Z_SCALE; // crates become collectable this far ahead of the rider (unchanged)
 const TOKEN_AHEAD = 30 * Z_SCALE; // power-up tokens likewise (unchanged)
 const VISIBLE = 100; // ... and are in the world from this far ahead
@@ -178,7 +184,7 @@ export class Pickups {
 
   // A floating pickup: bob (keyed on the rider's distance, as before), spin,
   // a soft glow on the road under it and a halo that reads at night.
-  _float(g, baseY, amp, spinRate, phase, color, collectable) {
+  _float(g, baseY, amp, spinRate, phase, color, collectable, size = 1) {
     const r = this.rider;
     const pad = this.decals.add({ follow: g, color, a: 0.4, w: 1.5, d: 1.5, shape: DISC });
     const halo = this.glow.add(g, 0, 0, 0, color, 1.1, 0.35);
@@ -188,7 +194,7 @@ export class Pickups {
       g.rotation.y += dt * spinRate * (pulled ? 3 : 1);
       g.position.y = baseY + Math.sin(toyDistance(r) * 1.5 + phase) * amp;
       const s = pulled ? 1 + Math.sin(t * 20) * 0.08 : 1;
-      g.scale.setScalar(s);
+      g.scale.setScalar(s * size);
       if (pad) {
         pad.a = (0.28 + 0.12 * Math.sin(t * 3)) * (collectable() ? 1 : 0.7);
         pad.color.copy(pulled ? MAGNET : color);
@@ -202,11 +208,11 @@ export class Pickups {
     const g = this.assets.instance('pickup_crate');
     // Place in a reachable lane, alternating sides so it isn't always centered.
     const lane = (((p.dist * 7) % (LANE_HALF * 2)) - LANE_HALF) * 0.85;
-    g.position.set(lane, 0.5, p.z);
+    g.position.set(lane, CRATE_Y, p.z);
     this.root.add(g);
     const phase = hashRand(p.z) * Math.PI * 2;
     const item = { mesh: g, dead: false, color: COLOR.crate, active: false };
-    const anim = this._float(g, 0.5, 0.12, 2, phase, COLOR.crate, () => item.active);
+    const anim = this._float(g, CRATE_Y, 0.1, 2, phase, COLOR.crate, () => item.active, CRATE_SIZE);
     item.update = (dt) => anim(dt, item.active && this._magnetPull(g, dt));
     return item;
   }

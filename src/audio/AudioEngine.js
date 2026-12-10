@@ -71,15 +71,28 @@ export class AudioEngine {
 
   // ---- lifecycle -----------------------------------------------------------
 
+  // Never throws: a browser that refuses audio (no AudioContext, autoplay
+  // policy, a context that cannot be created) just plays a silent game.
   init(ctx = null) {
     if (this.ctx) {
-      this.ctx.resume?.();
-      return;
+      this.resume();
+      return true;
     }
+    try {
+      this._init(ctx);
+      return !!this.ctx;
+    } catch (e) {
+      this.ctx = null;
+      this._ride = null;
+      return false;
+    }
+  }
+
+  _init(ctx) {
     const Ctx = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
     if (!ctx && !Ctx) return;
-    this.ctx = ctx || new Ctx();
-    const c = this.ctx;
+    const c = ctx || new Ctx();
+    this.ctx = c;
     const comp = c.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.knee.value = 10;
@@ -108,6 +121,26 @@ export class AudioEngine {
     this._nb = c.createBuffer(1, n, c.sampleRate);
     const d = this._nb.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  }
+
+  /** Silence everything (page hidden / paused): stops the music and the
+   * ride loop and suspends the context so nothing runs in the background. */
+  suspend() {
+    this.stopMusic();
+    try {
+      if (this.ctx && this.ctx.state === 'running') this.ctx.suspend?.();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  /** Undo suspend() (the music is restarted separately by startMusic). */
+  resume() {
+    try {
+      if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume?.()?.catch?.(() => {});
+    } catch {
+      /* ignore */
+    }
   }
 
   get now() {
@@ -646,6 +679,19 @@ export class AudioEngine {
     const t = this.now;
     this.rideGain.gain.setTargetAtTime(0, t, 0.08);
     this.ambGain.gain.setTargetAtTime(0, t, 0.2);
+    // Then stop the loop's sources for good (they used to run for ever at
+    // gain 0); the next _startLive builds a fresh set.
+    const r = this._ride;
+    const a = this._amb;
+    this._ride = null;
+    this._amb = null;
+    for (const src of [r.tyreSrc, r.motorA, r.motorB, r.windSrc, a?.src]) {
+      try {
+        src?.stop(t + 1.2);
+      } catch {
+        /* already stopped */
+      }
+    }
   }
 
   // ~25 Hz: follow the rider's speed, schedule ambience events.
@@ -735,6 +781,7 @@ export class AudioEngine {
   // stops it on pause / shift end), so the ride loop and ambience follow it.
   startMusic() {
     if (!this.ctx || this._musicPlaying) return false;
+    this.resume();
     this._musicPlaying = true;
     this._step = 0;
     this._nextNote = this.ctx.currentTime + 0.1;
