@@ -9,6 +9,7 @@ import { GROUND_HALF, KERB_H, KERB_W, LOT_LINE, ROAD_HALF, SIDEWALK_IN, STREET_W
 import { disposeObject3D } from '../../engine/dispose.js';
 import { paletteColor } from '../../render/MaterialLibrary.js';
 import { Rng } from '../../core/Rng.js';
+import { streetLightMaterial } from '../../render/StreetLights.js'; // B3: light pools, wet road
 
 const css = (key) => `#${paletteColor(key).getHexString()}`;
 const rgba = (key, a) => {
@@ -236,7 +237,8 @@ export class Ground {
     const crosses = plan ? plan.crossings(zA, zB) : [];
     const rails = plan?.rails ? plan.rails(zA, zB) : [];
     const cutFor = (side, half) => crosses.filter((c) => c.sides.includes(side)).map((c) => [c.z + half, c.z - half]);
-    const std = (opts) => new THREE.MeshStandardMaterial({ roughness: 0.95, ...opts });
+    // B3: every ground material takes the street's light pools; road + decals go wet in rain, the rest damp.
+    const std = (opts, wet = false) => streetLightMaterial(new THREE.MeshStandardMaterial({ roughness: 0.95, ...opts }), { wet, damp: !wet });
     const add = (q, material, name) => {
       const m = new THREE.Mesh(q.geometry(), material);
       m.name = `ground:${name}`;
@@ -289,13 +291,13 @@ export class Ground {
     for (const r of rails) this._railDecals(decal, r.z);
     this._roadDecals(decal, zA, zB, [...crosses, ...rails], plan);
 
-    const roadMat = std({ map: roadTexture() });
+    const roadMat = std({ map: roadTexture() }, true);
     add(road, roadMat, 'road');
     add(walk, std({ map: sidewalkTexture() }), 'sidewalk');
     add(strip, std({ map: stripTexture(), roughness: 1 }), 'strip');
     add(kerb, std({ color: curb, roughness: 0.9 }), 'kerb');
     add(lawn, std({ map: lawnTexture(), roughness: 1 }), 'lawn');
-    const dm = add(decal, std({ map: noiseTexture(), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), 'decals');
+    const dm = add(decal, std({ map: noiseTexture(), vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, true), 'decals');
     dm.renderOrder = -1;
   }
 

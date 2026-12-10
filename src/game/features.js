@@ -8,4 +8,7 @@ export const features = {
   crashJuice: true, // B4: tumbling wipe-outs, crash cameras, staggers, near-miss flinch, landing weight
   breakables: true, // B4: windows stay smashed for the shift (gameplay/Breakables.js)
   gazette: true, // B5: the live 3D attract street behind the title / menus (game/Attract.js); off = menus over a plain page
+  rain: true, // B3: rain on overcast_rain (streaks, splashes, wet road, lightning)
+  nightLights: true, // B3: light pools under streetlights/porch lights, lit windows, dead/flickering lamps
+  backdropVariety: true, // B3: a different skyline per mood, with parallax and passing landmarks
 };

@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { materials } from '../../render/MaterialLibrary.js';
 import { occluderVariant } from '../../render/camera/Occlusion.js';
+import { streetLit } from '../../render/StreetLights.js'; // B3: lamp pools, wet ground, lit windows
 
 const WHITE = new THREE.Color(1, 1, 1);
 const PAINT_WHITE = { A: 'white', B: 'white', C: 'white', skin: 'white' };
@@ -30,14 +31,15 @@ export class Batcher {
   /**
    * Register geometry under `key`: parts = { [materialKey]: geometry }.
    * flat: drawn without shadows. lit: also register M_Glass parts in the lit batch.
+   * glass (B3): a building — its M_Glass goes to the 'M_Glass|bldg' batch, whose windows light up at night.
    */
-  define(key, parts, { flat = false, lit = false } = {}) {
+  define(key, parts, { flat = false, lit = false, glass = false } = {}) {
     if (this.built) throw new Error(`[street] define(${key}) after build`);
     const list = [];
     const litList = [];
     for (const [mat, geometry] of Object.entries(parts)) {
       if (!geometry) continue;
-      const batch = flat ? `${mat}|flat` : mat;
+      const batch = flat ? `${mat}|flat` : glass && mat === 'M_Glass' ? 'M_Glass|bldg' : mat; // B3: |bldg
       list.push({ batch, mat, geometry });
       litList.push({ batch: mat === 'M_Glass' ? 'LIT' : batch, mat, geometry });
     }
@@ -67,7 +69,9 @@ export class Batcher {
       // Roadside scenery may be cut away in front of the rider / next porch;
       // flat ground batches never are, so they keep the plain program.
       const base = key === 'LIT' ? this.lit : materials.get(s.mat, PAINT_WHITE);
-      const material = key.endsWith('|flat') ? base : occluderVariant(base);
+      let material = key.endsWith('|flat') ? base : occluderVariant(base);
+      // B3: street light pools / damp ground / night windows (not on glowing parts)
+      if (key !== 'LIT' && s.mat !== 'M_Emit') material = streetLit(material, { damp: key.endsWith('|flat'), windows: key === 'M_Glass|bldg' });
       const bm = new THREE.BatchedMesh(512, s.v, s.i, material);
       bm.name = `street:${key}`;
       bm.frustumCulled = false; // per-instance culling still runs
@@ -88,7 +92,8 @@ export class Batcher {
 
   /**
    * Place `key` at world `matrix`. paint = { A, B, C } THREE.Colors (paint
-   * slots), tint = colour for non-paint parts (default white). Returns an
+   * slots), tint = colour for non-paint parts (default white), or (B3) a map
+   * { [materialKey]: colour } for some parts only. Returns an
    * item (pass to setVisible / setMatrix / remove), or null if undefined.
    */
   add(key, matrix, paint = null, tint = null) {
@@ -105,7 +110,7 @@ export class Batcher {
       b.live++;
       b.bm.setMatrixAt(id, matrix);
       const slot = b.bm.userData.paint;
-      b.bm.setColorAt(id, (slot && paint?.[slot]) || tint || WHITE);
+      b.bm.setColorAt(id, (slot && paint?.[slot]) || (tint && !tint.isColor ? tint[d.mat] : tint) || WHITE); // B3: per-material tint
       item.entries.push(b, id);
     }
     this.items.add(item);

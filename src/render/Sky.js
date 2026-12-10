@@ -30,7 +30,8 @@ varying vec3 vDir;
 uniform vec3 uTop, uMid, uHorizon, uGround, uSunDir, uSunColor;
 uniform vec3 uCloudLit, uCloudShade, uCloudUnder, uMoonDir, uMoonColor;
 uniform vec3 uFogOut, uFogSunOut; // output (sRGB) space, as the world fog
-uniform float uCover, uThick, uUnder, uCirrus, uTime, uStars, uDisc, uGlow, uMoon, uMoonSize, uFogGlow, uHaze;
+uniform float uCover, uThick, uUnder, uCirrus, uTime, uStars, uDisc, uGlow, uMoon, uMoonSize, uFogGlow, uHaze, uSteps, uFlash;
+uniform vec3 uFlashDir;
 uniform sampler2D uNoise;
 
 const vec4 FBM = vec4(0.5, 0.27, 0.15, 0.08);
@@ -52,13 +53,16 @@ vec4 cumulus(vec3 d) {
   float t0 = HB / d.y;
   if (t0 > 11.0 || uCover <= 0.0) return vec4(0.0);
   float t1 = min((HB + uThick) / d.y, t0 + 1.6);
-  float dt = (t1 - t0) / float(STEPS - 1);
+  // STEPS is the compile-time maximum; uSteps (quality tier) is how many run
+  float nSteps = clamp(uSteps, 3.0, float(STEPS));
+  float dt = (t1 - t0) / (nSteps - 1.0);
   float lod = clamp(log2(t0 * 0.07 / max(d.y, 0.05)), 0.0, 4.0);
   vec2 wind = vec2(uTime, uTime * 0.35);
   // keep a little clear sky around a visible sun (art direction, not physics)
   float edge = 1.0 - uCover + 0.3 * uDisc * pow(max(dot(d, uSunDir), 0.0), 60.0);
   float t = t0, prevD = -1.0, prevT = t0, hitT = -1.0, maxD = -1.0;
   for (int i = 0; i < STEPS; i++) {
+    if (float(i) >= nSteps) break;
     vec3 p = d * t;
     float hf = clamp((p.y - HB) / uThick, 0.0, 1.0);
     float dens = cloudDensity(p.xz * SCALE + wind, hf, edge, lod);
@@ -156,6 +160,11 @@ void main() {
     cl.rgb += uSunColor * pow(s, 10.0) * 0.35 * cl.a * uDisc;
     col = col * (1.0 - cl.a) + cl.rgb;
     cloudA = cl.a;
+    // lightning: the cloud deck lights up from within, brightest toward the strike
+    if (uFlash > 0.0) {
+      float fd = pow(max(dot(d, uFlashDir), 0.0), 3.0);
+      col += vec3(0.75, 0.8, 1.0) * uFlash * (0.25 + 0.75 * fd) * (0.35 + 0.65 * cloudA) * smoothstep(-0.02, 0.15, h);
+    }
   }
 
   col += uSunColor * smoothstep(0.9993, 0.9997, dot(d, uSunDir)) * 1.5 * uDisc * (1.0 - cloudA);
@@ -168,11 +177,13 @@ void main() {
   gl_FragColor.rgb += (hash(gl_FragCoord.xy) - 0.5) / 255.0; // dither the gradients
 }`;
 
+const MAX_STEPS = 12;
 const _c = new THREE.Color();
 const out = (target, hex) => target.copy(_c.set(hex)).convertLinearToSRGB();
 
 export class Sky {
-  // steps: cloud ray-march samples (quality); noise: a shared noise texture
+  // steps: cloud ray-march samples (quality) — follows setSteps() without a
+  // recompile up to MAX_STEPS; noise: a shared noise texture
   constructor({ steps = 10, noise = null } = {}) {
     this._ownNoise = !noise;
     this.noise = noise ?? makeNoiseTexture();
@@ -185,19 +196,31 @@ export class Sky {
       uCover: { value: 0.45 }, uThick: { value: 0.45 }, uUnder: { value: 0 }, uCirrus: { value: 0 },
       uTime: { value: 0 }, uStars: { value: 0 }, uDisc: { value: 1 }, uGlow: { value: 0.3 },
       uMoon: { value: 0 }, uMoonSize: { value: 0.035 }, uFogGlow: { value: 0.4 }, uHaze: { value: 0.6 },
+      uSteps: { value: steps }, uFlash: { value: 0 }, uFlashDir: { value: new THREE.Vector3(0.3, 0.35, -0.9).normalize() },
       uNoise: { value: this.noise },
     };
     this.speed = 0.004;
     this.mesh = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 16),
       new THREE.ShaderMaterial({
-        uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { STEPS: steps },
+        uniforms: this.uniforms, vertexShader: VERT, fragmentShader: FRAG, defines: { STEPS: Math.max(steps, MAX_STEPS) },
         side: THREE.BackSide, depthWrite: false, depthTest: true, fog: false, toneMapped: false,
       }),
     );
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1e6; // after every opaque: fills only what is left
     this.mesh.name = 'sky';
+  }
+
+  /** Cloud ray-march samples for the current quality tier (no recompile). */
+  setSteps(n) {
+    this.uniforms.uSteps.value = Math.min(n, MAX_STEPS);
+  }
+
+  /** Lightning flash 0..1 (and where in the sky it struck). */
+  setFlash(k, dir = null) {
+    this.uniforms.uFlash.value = k;
+    if (dir) this.uniforms.uFlashDir.value.copy(dir);
   }
 
   get time() {

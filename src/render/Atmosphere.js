@@ -5,7 +5,9 @@
 //
 // Owns (and disposes) everything it adds to the scene: hemisphere fill, the
 // sun (the only shadow caster), a rim/kicker light opposite the sun, the sky
-// dome, the backdrop (atmosphere/Backdrop.js) and the shared noise texture.
+// dome, the backdrop (atmosphere/Backdrop.js), the rain (Rain.js), the street
+// light pools / wet road / lit windows (StreetLights.js) and the shared noise
+// texture. Feature flags: rain, nightLights, backdropVariety (game/features.js).
 // Fog: three's fog chunks are patched once, globally (atmosphere/fogChunks.js)
 // into height-aware distance fog with sun in-scatter and cloud shadows.
 import * as THREE from 'three';
@@ -15,6 +17,9 @@ import { ShadowRig } from './ShadowRig.js';
 import { Backdrop } from './atmosphere/Backdrop.js';
 import { makeNoiseTexture } from './atmosphere/noise.js';
 import { FOG_UNIFORM, installFog, resetFog, setFog } from './atmosphere/fogChunks.js';
+import { Rain } from './Rain.js';
+import { streetLights } from './StreetLights.js';
+import { features } from '../game/features.js';
 
 installFog();
 
@@ -31,6 +36,8 @@ const CLOUD_STEPS = { high: 12, medium: 9, low: 6 };
 const SHADOW_EVERY = 3; // shadow refresh interval (frames) after a runtime step-down to a no-shadow tier
 
 const _half = new THREE.Vector3();
+const _flashCol = new THREE.Color(0.75, 0.8, 1.0);
+const _flashDir = new THREE.Vector3();
 const _center = new THREE.Vector3();
 
 export class Atmosphere {
@@ -53,6 +60,11 @@ export class Atmosphere {
     this.noise = makeNoiseTexture();
     this.sky = new Sky({ steps: CLOUD_STEPS[quality.tier] ?? 10, noise: this.noise });
     this.backdrop = new Backdrop(scene);
+    this.rain = new Rain(scene, quality);
+    this.lights = streetLights;
+    this._tier = quality.tier;
+    this._hemiBase = 1;
+    this._isoLift = 0;
     scene.add(this.hemi, this.sun, this.sun.target, this.rim, this.rim.target, this.sky.mesh);
     this._focus = new THREE.Vector3();
     this._sunDir = new THREE.Vector3(0, 1, 0);
@@ -68,6 +80,7 @@ export class Atmosphere {
     this.hemi.color.set(p.hemi.sky);
     this.hemi.groundColor.set(p.hemi.ground);
     this.hemi.intensity = p.hemi.intensity;
+    this._hemiBase = p.hemi.intensity;
     this.sun.color.set(p.sun.color);
     this.sun.intensity = p.sun.intensity;
     this._sunDir.set(...p.sun.dir).normalize();
@@ -80,7 +93,15 @@ export class Atmosphere {
     const hl = Math.hypot(hx, hz) || 1;
     this.rim.position.set((hx / hl) * 0.82, 0.57, (hz / hl) * 0.82);
     this.sky.apply(p);
-    this.backdrop.apply(p);
+    this.backdrop.apply(p, { variety: features.backdropVariety !== false, name });
+    this.rain.apply(p, features.rain !== false);
+    const wet = features.rain !== false ? (p.rain?.wet ?? 0) : 0;
+    this._wet = wet;
+    this._windows = p.windows ?? THREE.MathUtils.clamp((p.emit ?? 0) - 0.3, 0, 0.7) / 0.7;
+    this.lights.enabled = features.nightLights !== false;
+    this.lights.setPuddles(p.rain?.puddles ?? 0.5);
+    // the wet road mirrors the low sky (linear)
+    this.lights.setWetSky(new THREE.Color(p.sky.horizon).lerp(new THREE.Color(p.fog.color), 0.5), 0.9);
     setFog(p, this._sunDir);
     // Orthographic (iso) views never see the dome; the flat colour is only a
     // fallback behind everything.
@@ -112,6 +133,10 @@ export class Atmosphere {
       this._castFixed = !!q.shadows;
       this.sun.castShadow = this._castFixed;
     }
+    if (q.tier !== this._tier) {
+      this._tier = q.tier;
+      this.sky.setSteps(CLOUD_STEPS[q.tier] ?? 10);
+    }
     const throttle = this._castFixed && !q.shadows;
     if (throttle !== this._throttle) {
       this._throttle = throttle;
@@ -140,6 +165,25 @@ export class Atmosphere {
     this.sky.update(dt);
     FOG_UNIFORM.value.cloudTime = this.sky.time * 3.0;
     this.backdrop.update(dt, camera);
+
+    // rain, lightning, street light
+    this.rain.update(dt, camera, focus);
+    const flash = this.rain.flash;
+    if (flash > 0 || this._flashOn) {
+      this._flashOn = flash > 0;
+      _flashDir.set(0.35, 0.3, -0.88).normalize();
+      this.sky.setFlash(flash, _flashDir);
+      this.backdrop.setFlash(flash, _flashCol);
+    }
+    // iso at night: a little more moonlight so the rider and porches read from above
+    const night = (this.preset?.emit ?? 0) > 0.8 && !chase;
+    this._isoLift += ((night ? 1 : 0) - this._isoLift) * Math.min(1, dt * 4 + (dt === 0 ? 1 : 0));
+    this.hemi.intensity = this._hemiBase * (1 + 0.35 * this._isoLift) + flash * 2.2;
+    if (this.renderer) this.renderer.three.toneMappingExposure = (this.preset?.exposure ?? 1) * (1 + 0.12 * this._isoLift);
+    this.lights.update({
+      scene: this.scene, camera, focus, emit: this.emit, wet: this._wet ?? 0, dt, tier: this.quality.tier,
+      windows: this._windows ?? 0,
+    });
 
     if (chase) {
       // lateral half-width: what the camera can see 2/3 of the way out, kept
@@ -174,6 +218,8 @@ export class Atmosphere {
     this.rim.dispose();
     this.sky.dispose();
     this.backdrop.dispose();
+    this.rain.dispose();
+    this.lights.dispose();
     this.noise.dispose();
     resetFog();
     this.scene.background = null;

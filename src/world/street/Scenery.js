@@ -20,6 +20,7 @@ import { LANDING_Y, LANDING_Z, RAIL_HALF, STYLES } from './plan.js';
 import { Rng } from '../../core/Rng.js';
 import { KERB_H, LOD_NEAR, LOT_LINE, SEGMENT } from '../layout.js';
 import { paletteColor } from '../../render/MaterialLibrary.js';
+import { streetLights } from '../../render/StreetLights.js'; // B3: light pools
 
 export const pick = (list, t) => list[Math.min(list.length - 1, Math.floor(t * list.length))];
 
@@ -62,6 +63,8 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _fm = new THREE.Matrix4();
 const _fr = new THREE.Matrix4();
+const _lp = new THREE.Vector3(); // B3
+const LAMP_OFF = { M_Emit: new THREE.Color(0.05, 0.05, 0.06) }; // B3: a dead streetlight's bulb
 
 /** out = base * T(x, y, z) * Ry(ry) * S(sx, sy, sz) */
 function local(out, base, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) {
@@ -124,6 +127,7 @@ export class Scenery {
     const b = this.batcher;
     const defineModel = (name, mirror) => {
       const rec = { span: A.info(name)?.lots ?? 1, anchors: {}, box: null, lod1: false, nodes: [[], []], nodeMats: {} };
+      const glass = /^(house_|apt_|shop_|bldg_|far_)/.test(name); // B3: windows light up at night
       for (const lod of [0, 1]) {
         const ex = extract(A, name, lod);
         if (!ex) continue;
@@ -142,9 +146,9 @@ export class Scenery {
         }
         for (const v of mirror ? ['n', 'm'] : ['n']) {
           const fix = v === 'm' ? mirrorGeometry : (g) => g;
-          b.define(`${name}|${lod}|${v}`, mapParts(ex.body, fix));
+          b.define(`${name}|${lod}|${v}`, mapParts(ex.body, fix), { glass });
           for (const [node, parts] of Object.entries(baked)) {
-            b.define(`${name}|${lod}|${v}|${node}`, mapParts(parts, fix), { lit: node.startsWith('window_pane') });
+            b.define(`${name}|${lod}|${v}|${node}`, mapParts(parts, fix), { lit: node.startsWith('window_pane'), glass });
             if (v === 'n') rec.nodes[lod].push(node);
           }
         }
@@ -167,6 +171,7 @@ export class Scenery {
   }
 
   begin(emit, { twoSided = false } = {}) {
+    streetLights.clear(); // B3
     this.emit = emit;
     this.twoSided = twoSided;
     this._flags.length = 0;
@@ -411,7 +416,7 @@ export class Scenery {
     }
     if (this.emit > 0.3) {
       const pl = this.anchorIn(L, set.porchlight);
-      if (pl) this.put(row, 'p:porch_lamp', local(this._m[1], SL, pl.x, pl.y, pl.z));
+      if (pl) this._porchLamp(row, local(this._m[1], SL, pl.x, pl.y, pl.z)); // B3
     }
     // The deck around the target, as world half-extents (+ centre).
     let porchHalf = null;
@@ -475,7 +480,7 @@ export class Scenery {
         const z0 = -1.38;
         const len = z0 - porch.z + 0.02;
         if (len > 0.1) this.put(row, 'p:slab_walk', local(M, SL, porch.x, 0, z0 - len / 2, 0, 1.15, 1, len), { small: true });
-        if (this.emit > 0.3) this.put(row, 'p:porch_lamp', local(M, SL, porch.x + 1.15, 1.45, -1.2));
+        if (this.emit > 0.3) this._porchLamp(row, local(M, SL, porch.x + 1.15, 1.45, -1.2)); // B3
       } else if (porch && porch.z < -0.15) {
         const len = -porch.z + 0.02;
         this.put(row, 'p:slab_walk', local(M, SL, porch.x, 0, -len / 2 + 0.01, 0, 1.15, 1, len), { small: true });
@@ -644,7 +649,7 @@ export class Scenery {
     if ((i + (side > 0 ? 0 : 1)) % 3 === 0) {
       for (const x of [HALF - 1, -HALF + 1, 0, 3, -3]) {
         if (!free(x, low) || !free(x, blocked)) continue;
-        this.model(row, 'prop_streetlight', local(M, SL, x, 0, STRIP, 0));
+        this._streetlight(row, local(M, SL, x, 0, STRIP, 0)); // B3
         break;
       }
     }
@@ -794,13 +799,28 @@ export class Scenery {
     }
   }
 
+  // B3: a streetlight, registered for its light pool (some are out: dark bulb, no pool).
+  _streetlight(row, M) {
+    const a = this.models.get('prop_streetlight')?.anchors?.lamp;
+    _lp.set(a?.x ?? 0, a?.y ?? 4.7, a?.z ?? 1.1).applyMatrix4(M);
+    const state = streetLights.add('street', _lp.x, _lp.y, _lp.z);
+    return this.model(row, 'prop_streetlight', M, state === 'out' ? { tint: LAMP_OFF } : {});
+  }
+
+  // B3: a porch light (night moods), registered for its pool a little out from the wall; some houses leave it off.
+  _porchLamp(row, M) {
+    const e = M.elements;
+    if (streetLights.add('porch', e[12] + e[8] * 0.7, e[13], e[14] + e[10] * 0.7) === 'out') return null;
+    return this.put(row, 'p:porch_lamp', M);
+  }
+
   // A cross street on this side: corner furniture and houses lining it, into the fog.
   _cross(ctx) {
     const { row, SL, R } = ctx;
     const M = this._m[1];
     // Stop sign on the right of traffic arriving at the main road (slot-local -x).
     this.put(row, 'p:stop_sign', local(M, SL, -4.7, 0, -0.2, Math.PI));
-    this.model(row, 'prop_streetlight', local(M, SL, 5.4, 0, STRIP, 0));
+    this._streetlight(row, local(M, SL, 5.4, 0, STRIP, 0)); // B3
     this.model(row, 'prop_hydrant', local(M, SL, -5.5, 0, STRIP, 0.4), { small: true });
     // Trees and lamps along the side street, houses facing it.
     const heroes = this.heroes();
@@ -815,7 +835,7 @@ export class Scenery {
         const setb = 1 + R.random() * 3;
         this.model(row, name, local(M, SL, sgn * (6 + setb), 0, z, -sgn * Math.PI / 2), { paint, mirror: R.random() < 0.5 && name.startsWith('house_'), lod: name.startsWith('house_') ? (k < 1 ? null : 1) : null, dist: LOD_BACK });
       }
-      this.model(row, 'prop_streetlight', local(M, SL, sgn * 4.6, 0, -22 - R.random() * 8, sgn > 0 ? Math.PI / 2 : -Math.PI / 2));
+      this._streetlight(row, local(M, SL, sgn * 4.6, 0, -22 - R.random() * 8, sgn > 0 ? Math.PI / 2 : -Math.PI / 2)); // B3
     }
   }
 }
