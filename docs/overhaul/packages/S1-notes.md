@@ -32,3 +32,17 @@ Width × height × depth in metres; paint is siding / trim / roof. Every house i
 - `house_midcentury_a` 13.6 × 5.3 × 12.2 — two shed roofs with clerestory band, breeze-block screen, flat-roof garage. `var_sunshade`, `var_planter`, `var_solar`, `var_cooler`, `var_satdish`. Roof reads plain from above (iso).
 - `house_shotgun_a` 8.3 × 9.4 × 16.5 — 5.5 m wide, raised on piers, front gable. `var_camelback` (second storey at the rear: changes the silhouette), `var_shutters`, `var_porch_rail`, `var_ac`, `var_ferns`. Saturated colours with white trim. Narrow: suits tight city lots.
 - **Palette**: the builder's view is that today's siding colours are mostly high-saturation pastels and that sameness is part of the "simulation town" look. Wanted: off-whites (chalk, bone), two or three warm greys, tan/khaki, hunter green and black-green trim, muted barn red and red-brown, galvanised-grey metal roof, asphalt brown-grey.
+
+## B6c — ten city-street buildings
+x is along the street in the building frame; two-slot buildings span x −7..22. Paint is A / B / C; brick, stone and signs are fixed colours.
+- `shop_corner_a` (1 slot, 2 storeys) — chamfered corner entrance and second shopfront face **+X**: put it on the lot just before a cross street on its +X side, or mirror it for the other corner; the −X wall has a painted ghost sign, so either end may face out. Order door on the chamfer (x 4.8). `var_awning_b`, `var_sign_blade`, `var_ac`, `var_crates_b`, `var_satdish`.
+- `shop_cafe_a` (1, 2 + mansard) door x 3.75. `var_sign_blade`, `var_shutters`, `var_planters`, `var_chalkboard`, `var_ac`.
+- `shop_laundromat_a` (1, single storey, plain by design) door x −4.6. `var_sign_blade`, `var_bench`, `var_shutters_closed`, `var_vents`, `var_hvac`.
+- `shop_mixeduse_a` (2 slots, 3 storeys: bakery + hardware with flats over) doors x −0.4 and 18.8. `var_fire_escape`, `var_awning_b`, `var_sign_blade`, `var_ac`, `var_scaffold`.
+- `apt_brick_b` (2 slots, 4 storeys, U-shaped court) stoops x −1.75 and 16.25. `var_fire_escape_b`, `var_ac`, `var_satdish`, `var_laundry`, `var_scaffold`.
+- `apt_courtyard_a` (2 slots, 2 storeys, open court) doors x −4.75 and 19.25. `var_awnings`, `var_ac`, `var_planters`, `var_laundry`, `var_satdish`.
+- `house_rowhouse_b` (2 slots: three different houses, 3–4 storeys) stoops x −4.85 and 17.7. `var_scaffold`, `var_window_boxes`, `var_ac`, `var_satdish`, `var_roof_deck`.
+- `house_rowhouse_c` (1 slot, 7 m wide, high 8-riser stoop over a garden door) x −2.05. `var_window_boxes`, `var_ac`, `var_shutters`, `var_bins`, `var_satdish`. Any light siding colour.
+- `bldg_church_a` (2 slots, spire 22.8 m — a landmark; at most one per level) — **one** order door only (office porch, x −3.3); there are no `_2` anchors, so slot 2 is not deliverable. `var_scaffold`, `var_banner`, `var_benches`, `var_lamps`, `var_ac`.
+- `bldg_garage_a` (1 slot; office + workshop behind a forecourt) door x −5.6; `anchor_driveway` at (2.7, 0) for a car on the forecourt; node `door_roll` (pivot at the head of the opening; lift or scale to open; dark bay behind). `var_car_blocks`, `var_sign_pole`, `var_tyres_b`, `var_drums`, `var_ac`.
+- Runtime needs: register `shop_*`/`bldg_*` as buildings (Scenery only takes `house_`/`apt_` today); show/hide `var_*` per parcel (today all would show at once).
