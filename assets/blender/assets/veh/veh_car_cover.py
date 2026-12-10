@@ -12,7 +12,6 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gb import mesh  # noqa: E402
 import _a4_body as B  # noqa: E402
 import _b6d_car as C  # noqa: E402
 from _b6d_car import S  # noqa: E402
@@ -53,8 +52,8 @@ def build(ctx):
                   bevel=0.0, sharp_deg=60)
     P = [body.obj]
     for sd, side in (('L', 1), ('R', -1)):
-        P.append(mesh.finalize(mesh.sphere(f'mirror_{sd}', 0.09, (side * 0.88, -0.82, 0.95), 'M_Cloth', PAINT,
-                                           segs=6, rings=4, scale=(1.2, 0.9, 0.8)), bevel=0))
+        P.append(B.box(f'mirror_{sd}', (0.2, 0.13, 0.13), (side * 0.86, -0.82, 0.95), mat='M_Cloth', color=PAINT,
+                       bevel=0.045))
     for i, y in enumerate((-0.95, 1.05)):
         P.append(body.patch(f'strap{i}', (y - 0.03, y + 0.03), (0.4, S(0.4)), mat='M_Base', color='ink', ny=1, ns=18,
                             proud=0.006, thick=0.02))
