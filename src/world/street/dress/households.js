@@ -40,13 +40,13 @@ export function districtClass(name = '') {
 
 const KINDS = {
   //            plain family gardener older cookout renov neglected moved student vacant
-  bungalow: { plain: 34, family: 14, gardener: 13, older: 13, cookout: 6, renovation: 5, neglected: 5, moved_in: 4, student: 3, vacant: 2 },
-  victorian: { plain: 34, family: 11, gardener: 14, older: 13, cookout: 4, renovation: 9, neglected: 4, moved_in: 4, student: 5, vacant: 2 },
-  postwar: { plain: 36, family: 18, gardener: 8, older: 12, cookout: 9, renovation: 4, neglected: 5, moved_in: 5, student: 2, vacant: 2 },
-  leafy: { plain: 34, family: 15, gardener: 16, older: 12, cookout: 8, renovation: 6, neglected: 2, moved_in: 4, student: 1, vacant: 1 },
-  urban: { plain: 38, family: 8, gardener: 6, older: 10, cookout: 4, renovation: 7, neglected: 9, moved_in: 5, student: 10, vacant: 4 },
-  city: { plain: 44, family: 4, gardener: 6, older: 8, cookout: 2, renovation: 9, neglected: 9, moved_in: 4, student: 10, vacant: 4 },
-  mixed: { plain: 34, family: 13, gardener: 11, older: 11, cookout: 7, renovation: 7, neglected: 6, moved_in: 5, student: 4, vacant: 2 },
+  bungalow: { plain: 18, family: 14, gardener: 13, older: 13, cookout: 6, renovation: 5, neglected: 5, moved_in: 4, student: 3, vacant: 2 },
+  victorian: { plain: 18, family: 11, gardener: 14, older: 13, cookout: 4, renovation: 9, neglected: 4, moved_in: 4, student: 5, vacant: 2 },
+  postwar: { plain: 20, family: 18, gardener: 8, older: 12, cookout: 9, renovation: 4, neglected: 5, moved_in: 5, student: 2, vacant: 2 },
+  leafy: { plain: 18, family: 15, gardener: 16, older: 12, cookout: 8, renovation: 6, neglected: 2, moved_in: 4, student: 1, vacant: 1 },
+  urban: { plain: 20, family: 8, gardener: 6, older: 10, cookout: 4, renovation: 7, neglected: 9, moved_in: 5, student: 10, vacant: 4 },
+  city: { plain: 24, family: 4, gardener: 6, older: 8, cookout: 2, renovation: 9, neglected: 9, moved_in: 4, student: 10, vacant: 4 },
+  mixed: { plain: 18, family: 13, gardener: 11, older: 11, cookout: 7, renovation: 7, neglected: 6, moved_in: 5, student: 4, vacant: 2 },
 };
 
 // Front boundaries by district class (before the household bends them).

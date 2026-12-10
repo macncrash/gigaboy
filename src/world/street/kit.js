@@ -648,6 +648,51 @@ function dressKit() {
     for (let i = 0; i < 5; i++) s.box((h(i + 700) - 0.5) * 0.9, 0, (h(i + 710) - 0.5) * 0.6, 0.18, 0.08, 0.14, i % 2 ? 'cloth.white' : 'concrete.foundation', { ry: h(i + 720) * 3 });
     kit.litter = { M_Base: s.geometry() };
   }
+  // Pot plants by a stoop / on a side path: three pots, different sizes and flowers.
+  {
+    const s = new Shape();
+    const fl = ['flower.red', 'flower.pink', 'flower.yellow', 'flower.white', 'flower.purple'];
+    [[-0.3, 0.05, 0.17, 0.26], [0.05, -0.08, 0.13, 0.2], [0.32, 0.08, 0.1, 0.16]].forEach(([x, z, r, hh], i) => {
+      s.prism(x, 0, z, r, hh, 8, 'flower.pot');
+      s.blob(x, hh - 0.02, z, r * 1.15, r * 1.3, i === 1 ? 'foliage.hedge' : 'foliage.lime');
+      if (i !== 1) s.blob(x + r * 0.3, hh + r * 0.5, z + r * 0.2, r * 0.5, r * 0.5, fl[(i * 2) % fl.length]);
+    });
+    kit.pots = { M_Base: s.geometry() };
+  }
+  // Wooden crates stacked by a shop's side door, a milk crate on top.
+  {
+    const s = new Shape();
+    s.box(-0.25, 0, 0, 0.55, 0.42, 0.5, 'wood.natural');
+    s.box(0.32, 0, 0.04, 0.55, 0.42, 0.5, 'wood.fence', { ry: 0.12 });
+    s.box(-0.2, 0.42, 0.02, 0.55, 0.42, 0.5, 'wood.deck', { ry: -0.08 });
+    s.box(-0.22, 0.84, 0, 0.36, 0.26, 0.36, 'cloth.red');
+    kit.crates = { M_Base: s.geometry() };
+  }
+  // A pallet with sacks / a tarp-wrapped load (behind shops, in yards being worked on).
+  {
+    const s = new Shape();
+    s.box(0, 0, 0, 1.2, 0.14, 1.0, 'wood.fence');
+    s.blob(-0.25, 0.14, 0.1, 0.32, 0.26, 'cloth.khaki');
+    s.blob(0.25, 0.14, -0.1, 0.32, 0.24, 'cloth.khaki');
+    s.blob(0.0, 0.34, 0.0, 0.3, 0.22, 'concrete.foundation');
+    kit.pallet = { M_Base: s.geometry() };
+  }
+  // A tree grate set in paving (main street trees).
+  {
+    const s = new Shape();
+    s.box(0, 0, 0, 1.3, 0.02, 1.3, 'metal.steel');
+    for (let i = 0; i < 5; i++) s.box(-0.5 + i * 0.25, 0.02, 0, 0.05, 0.006, 1.1, 'ink');
+    s.box(0, 0.026, 0, 0.42, 0.006, 0.42, 'foliage.mulch');
+    kit.grate = { flat: true, M_Base: s.geometry() };
+  }
+  // Paving (main street frontage and service yards): 1 x 1 with flag joints
+  // every ~0.15 (1.5 m on a 10 m scale), scaled to the area.
+  {
+    const s = new Shape().box(0, 0, 0, 1, 0.022, 1, 'concrete.sidewalk');
+    for (let i = 1; i < 7; i++) s.box(-0.5 + i / 7, 0.022, 0, 0.004, 0.002, 1, 'concrete.curb');
+    for (let i = 1; i < 7; i++) s.box(0, 0.022, -0.5 + i / 7, 1, 0.002, 0.004, 'concrete.curb');
+    kit.paving = { flat: true, M_Base: s.geometry() };
+  }
   // Car on blocks: four cinder blocks.
   {
     const s = new Shape();

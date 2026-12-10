@@ -79,6 +79,81 @@ export default ({ dbg, startAndStep }) => {
         return [];
       },
     },
+    // Placed vs rejected per keep-clear rule and per district, household mix,
+    // and how many distinguishing things each lot shows (levels' own seeds).
+    's1b:density': {
+      async run(page, ctx) {
+        const total = {};
+        for (const level of [1, 2, 3, 4, 5, 6]) {
+          await startAndStep(page, { level, hazards: false, camera: ctx.camera }, 0);
+          await dbg(page, () => { window.__game.street.scenery.dressStats = {}; });
+          for (let dist = 0; dist <= 900; dist += 60) {
+            await dbg(page, (d) => window.__game.debug.teleport(d), dist);
+            await dbg(page, () => window.__game.debug.step(2, 1 / 60, { steer: 0 }));
+          }
+          const st = await dbg(page, () => window.__game.street.scenery.dressStats);
+          for (const [d, s] of Object.entries(st)) {
+            const t = (total[d] ??= { lots: 0, placed: 0, fill: 0, rej: {}, tells: { ok: 0, fail: 0 }, failed: {}, kinds: {}, shown: [0, 0, 0, 0, 0] });
+            t.lots += s.lots;
+            t.placed += s.placed;
+            t.fill += s.fill;
+            t.tells.ok += s.tells.ok;
+            t.tells.fail += s.tells.fail;
+            for (const [k, v] of Object.entries(s.rej)) t.rej[k] = (t.rej[k] ?? 0) + v;
+            for (const [k, v] of Object.entries(s.failed)) t.failed[k] = (t.failed[k] ?? 0) + v;
+            for (const [k, v] of Object.entries(s.kinds)) t.kinds[k] = (t.kinds[k] ?? 0) + v;
+            s.shown.forEach((v, i) => { t.shown[i] += v; });
+          }
+        }
+        console.log('[s1b] density district | lots | plain% | placed | rejected (lotline house drive taken walk throw parcel backfence) | tells ok/fail | fills | lots showing 0/1/2/3/4+ | most failed tells');
+        for (const [d, t] of Object.entries(total)) {
+          const r = t.rej;
+          const plain = t.lots ? Math.round((100 * (t.kinds.plain ?? 0)) / Math.max(1, t.lots - (t.kinds.shop ?? 0) - (t.kinds.civic ?? 0))) : 0;
+          const failed = Object.entries(t.failed).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k}:${v}`).join(' ');
+          console.log(`[s1b] density ${d} | ${t.lots} | ${plain}% | ${t.placed} | ${r.lotline ?? 0} ${r.house ?? 0} ${r.drive ?? 0} ${r.taken ?? 0} ${r.walk ?? 0} ${r.throw ?? 0} ${r.parcel ?? 0} ${r.backfence ?? 0} | ${t.tells.ok}/${t.tells.fail} | ${t.fill} | ${t.shown.join('/')} | ${failed}`);
+        }
+        return [];
+      },
+    },
+    // The tier forced low: small clutter goes first (instances by batch, high vs low).
+    's1b:tier': {
+      async run(page, ctx) {
+        const out = [];
+        for (const tier of ['high', 'low']) {
+          await dbg(page, (t) => window.__game?.quality?.set?.(t), tier);
+          await go(page, ctx, 1, 120, 1);
+          await dbg(page, (t) => window.__game.quality.set(t), tier); // hold it (auto may move it)
+          const s = await stats(page, `tier=${tier} L1@120 ${ctx.camera}`);
+          const sc = await dbg(page, () => ({ tier: window.__game.street.scenery.tier, clutter: window.__game.street.scenery.clutter, smallDist: window.__game.street.scenery.smallDist }));
+          console.log(`[s1b] tier ${tier} scenery ${JSON.stringify(sc)} inst ${s.inst}`);
+          out.push(await ctx.snap(`L1-120-${tier}`));
+        }
+        await dbg(page, () => window.__game.quality.set('high'));
+        return out;
+      },
+    },
+    // What the street publishes for the neighbourhood (scenery.places).
+    's1b:places': {
+      async run(page, ctx) {
+        for (const level of [1, 2, 4]) {
+          await go(page, ctx, level, 200, level);
+          const r = await dbg(page, (withSample) => {
+            const pl = window.__game.street.scenery.places;
+            const kinds = {};
+            for (const p of pl) kinds[p.kind] = (kinds[p.kind] ?? 0) + 1;
+            const sample = {};
+            for (const p of pl) if (!sample[p.kind]) sample[p.kind] = { ...p, parcel: p.parcel ? { model: p.parcel.model, kind: p.parcel.kind, z0: p.parcel.z0 } : null, unit: p.unit ? { set: p.unit.set, order: p.unit.order } : undefined };
+            const lots = window.__game.street.lots?.lots ?? window.__game.street.lots ?? [];
+            const matched = Array.isArray(lots) ? lots.filter((l) => pl.some((p) => p.kind === 'door' && p.parcel === l.parcel)).length : null;
+            const withParcel = Array.isArray(lots) ? lots.filter((l) => l.parcel).length : null;
+            const doors = pl.filter((p) => p.kind === 'door').length;
+            return { total: pl.length, kinds, lots: Array.isArray(lots) ? lots.length : null, lotsWithParcel: withParcel, doors, matched, sample: withSample ? sample : undefined };
+          }, level === 1);
+          console.log(`[s1b] places L${level} ${JSON.stringify(r)}`);
+        }
+        return [];
+      },
+    },
     // Batch keys and live instances, and every draw call's owner in one frame.
     's1b:batches': {
       async run(page, ctx) {
