@@ -1,18 +1,32 @@
-// Hazards: streams hazard instances ahead of the rider on the engine Spawner,
-// ticks them, and resolves collisions into Session.hazardHit(). The hazard
-// kinds themselves live one-per-file in ./hazards/ (auto-registered).
+// Hazards: plans hazard instances far ahead of the rider, shows them early in
+// a harmless "dormant" pose (parked, idling, approaching out of the fog), and
+// switches each one to its hand-tuned behaviour at exactly the distance it
+// used to pop into existence (def.activateDz, default 30·Z_SCALE m), so the
+// time the player has to react once it acts is unchanged. Active instances
+// are ticked and culled on the engine Spawner, collide (spheres for small
+// things, oriented boxes for vehicles), and pay a near miss when slipped past.
+// The hazard kinds live one-per-file in ./hazards/ (auto-registered).
+import { EV } from '../core/events.js';
 import { Spawner } from '../engine/Spawner.js';
+import { disposeObject3D } from '../engine/dispose.js';
 import { SEGMENT, Z_SCALE } from '../world/layout.js';
 import { HAZARDS, HAZARD_KINDS_ALL } from './hazards/index.js';
+import { RIDER_HALF_LEN, RIDER_R, boxGap, footprint, halfX, halfZ } from './hazards/lib/collide.js';
+import { DecalField } from './hazards/lib/decals.js';
+import { refreshEnv } from './hazards/lib/env.js';
+import { GlowField } from './hazards/lib/glow.js';
 
-const SPAWN_AHEAD = 30 * Z_SCALE; // hazards appear this far ahead of the rider
-const HIT_PAD = 0.7; // rider radius added to every hazard's radius
+import { ACT } from './hazards/lib/ctx.js';
+
+export const ACTIVATE_DZ = ACT; // hazards used to appear (and act) this far ahead
+const VISIBLE_AHEAD = 120; // default: a hazard is in the world (dormant) from this far ahead
+const PLAN_LOOK = 260; // trigger lines are planned this far ahead of the rider
+const HIT_PAD = 0.7; // rider radius added to every point hazard's radius
 const BAND_HALF = 0.7; // half-depth of full-width (band) hazards (matches the model, not scaled)
 const CULL_BEHIND = 12 * Z_SCALE; // hazards are dropped this far behind the rider
-
-// The deterministic kind/side/cadence picks are keyed on the distance in the
-// original (toy-scale) units so the hazard sequence is unchanged by Z_SCALE.
-const toyDistance = (rider) => rider.distance / Z_SCALE;
+const NEAR_MARGIN = 0.6; // a pass this close (m of clear air) without a hit is a near miss
+const RAIL_CLEAR = 9;
+const RADIUS_SLACK = 0; // extra on box hazards' equivalent radius (see _equivalentRadii) // keep hazards (and their approach runs) this far from a railway
 
 export class Hazards {
   // ctx = { root, assets, bus, time, rider, street, level, world }
@@ -22,8 +36,14 @@ export class Hazards {
     this.spawner = null;
     this.kinds = HAZARD_KINDS_ALL;
     this.enabled = true;
+    this.pending = []; // planned, not yet active: { def, at, triggerZ, item }
+    this.live = []; // every instance in the world (active + dormant), for traffic queries
+    this.glow = new GlowField(192).attach(ctx.root);
+    this.decals = new DecalField(64).attach(ctx.root);
+    this._seq = 0;
   }
 
+  /** Active hazards (the ones that act and collide). */
   get items() {
     return this.spawner ? this.spawner.items : [];
   }
@@ -32,28 +52,35 @@ export class Hazards {
     this.reset();
     this.kinds = kinds && kinds.length ? kinds.filter((k) => HAZARDS[k]) : HAZARD_KINDS_ALL;
     this.enabled = true;
-    const rider = this.ctx.rider;
+    this._seq = 0;
+    this.nextTrigger = -SEGMENT * 0.8; // first hazard acts early in the run
     this.spawner = new Spawner({
       root: this.ctx.root,
-      firstZ: -SEGMENT * 0.8, // first hazard appears early in the run
+      firstZ: -Infinity, // planning is ours; the Spawner only ticks and culls
       cullMargin: CULL_BEHIND,
-      // Denser, constant threat: a hazard roughly every ~1 house row.
-      cadence: () => SEGMENT * (0.85 + Math.abs((toyDistance(rider) * 0.0007) % 0.7)),
-      spawn: () => (this.enabled ? this._spawnNext() : null),
+      cadence: () => SEGMENT,
+      spawn: () => null,
     });
+    this.glow.attach(this.ctx.root);
+    this.decals.attach(this.ctx.root);
   }
 
-  // Kind cycles deterministically with distance.
-  _spawnNext() {
+  // Cadence and the deterministic kind/side picks are keyed on the toy-scale
+  // distance at the trigger line, so the plan does not depend on frame timing.
+  _plan(triggerZ) {
+    const dist = -triggerZ / Z_SCALE;
     const kinds = this.kinds;
-    const kind = kinds[(this.spawner.items.length + Math.round(toyDistance(this.ctx.rider))) % kinds.length];
-    return this._make(kind, this._defaultAt());
-  }
-
-  _defaultAt() {
-    const r = this.ctx.rider;
-    // Placed close enough ahead that they're actually reached within a level.
-    return { z: r.position.z - SPAWN_AHEAD, side: toyDistance(r) % 2 < 1 ? -1 : 1 };
+    // (As before: the live count + the distance; the count is of the hazards
+    // acting right now, which is what the old spawner's item list held.)
+    this._seq++;
+    const kind = kinds[(this.items.length + Math.round(dist)) % kinds.length];
+    const def = HAZARDS[kind];
+    const at = { z: triggerZ - (def.activateDz ?? ACTIVATE_DZ), side: dist % 2 < 1 ? -1 : 1, dist };
+    // Nothing parks, waits or approaches across a railway crossing.
+    const [z0, z1] = def.span ? def.span(at, this.ctx) : [at.z - 6, at.z + 6];
+    const trains = this.ctx.world?.trains;
+    if (trains?.railBetween?.(Math.min(z0, z1) - RAIL_CLEAR, Math.max(z0, z1) + RAIL_CLEAR) != null) return;
+    this.pending.push({ def, at, triggerZ, item: null });
   }
 
   _make(kind, at) {
@@ -61,6 +88,7 @@ export class Hazards {
     if (!def) throw new Error(`unknown hazard: ${kind}`);
     const inst = def.spawn(this.ctx, at);
     const ctx = this.ctx;
+    const box = inst.box ?? (def.collide === 'box' ? footprint(ctx.assets, def.model) : null);
     return {
       def,
       kind: def.id,
@@ -68,18 +96,42 @@ export class Hazards {
       mesh: inst.mesh,
       extra: inst.extra,
       radius: inst.radius ?? def.radius,
+      solidR: inst.solidR,
+      box,
+      inst,
       onHit: inst.onHit,
       hit: false,
+      active: false,
+      nearGap: Infinity,
+      nearDone: false,
       update: (dt) => inst.update(dt, ctx),
     };
   }
 
-  // Add a hazard straight into the live stream (the Spawner ticks + culls it).
-  // `at` defaults to the usual spawn point ahead of the rider.
+  _activate(item) {
+    item.active = true;
+    item.inst.activate?.(this.ctx);
+  }
+
+  // Add a hazard straight into the live stream, active (the drone drops
+  // `package` this way; the harness spawns with it). `at` defaults to the
+  // usual activation point ahead of the rider.
   spawn(kind, at = this._defaultAt()) {
     const item = this._make(kind, { ...this._defaultAt(), ...at });
+    this._activate(item);
     this.spawner.items.push(item);
     return item;
+  }
+
+  _defaultAt() {
+    const r = this.ctx.rider;
+    const dist = r.distance / Z_SCALE;
+    return { z: r.position.z - ACTIVATE_DZ, side: dist % 2 < 1 ? -1 : 1, dist };
+  }
+
+  /** Emit `hazard:telegraph` (helper for the definitions). */
+  telegraph(kind, at, side = 0, lead = null) {
+    this.ctx.bus.emit(EV.HAZARD_TELEGRAPH, { kind, at: at?.clone?.() ?? at, side, lead: lead == null ? null : +lead.toFixed(2) });
   }
 
   // Speed multiplier from slow-zone hazards (Karen) around `pos`. The zone is
@@ -96,40 +148,165 @@ export class Hazards {
   }
 
   update(dt) {
-    this.spawner.update(dt, this.ctx.rider.position.z);
+    const ctx = this.ctx;
+    refreshEnv(ctx.world);
+    const pz = ctx.rider.position.z;
+    // The harness may switch hazards off or change the roster right after
+    // begin(): forget whatever was planned (but not yet acting) and re-plan.
+    if (this.pending.length && (!this.enabled || this.kinds !== this._planKinds)) {
+      this.nextTrigger = this.pending[0].triggerZ;
+      this._seq -= this.pending.length;
+      for (const p of this.pending) this._drop(p.item);
+      this.pending.length = 0;
+    }
+    this._planKinds = this.kinds;
+    if (this.enabled && this.spawner) {
+      while (pz - PLAN_LOOK < this.nextTrigger) {
+        const dist = -this.nextTrigger / Z_SCALE;
+        this._plan(this.nextTrigger);
+        // Denser, constant threat: a hazard roughly every ~1 house row.
+        this.nextTrigger -= SEGMENT * (0.85 + Math.abs((dist * 0.0007) % 0.7));
+      }
+    }
+    // Planned -> dormant (in the world, harmless) -> active.
+    const P = this.pending;
+    let w = 0;
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i];
+      if (p.visible == null) {
+        const v = p.def.visibleAhead;
+        p.visible = typeof v === 'function' ? v(ctx, p.at) : (v ?? VISIBLE_AHEAD);
+      }
+      if (!p.item && pz - p.at.z < p.visible) p.item = this._make(p.def.id, p.at);
+      if (pz < p.triggerZ) {
+        if (!p.item) p.item = this._make(p.def.id, p.at);
+        this._activate(p.item);
+        this.spawner.items.push(p.item);
+        continue;
+      }
+      if (p.item) p.item.inst.dormant?.(dt, ctx, pz - p.triggerZ);
+      P[w++] = p;
+    }
+    P.length = w;
+    this._gatherLive();
+    this.spawner?.update(dt, pz);
     this._collide();
+    this._equivalentRadii(dt);
+    this.glow.update();
+    this.decals.update();
   }
 
-  // Each hazard collides at most once (hz.hit).
+  _gatherLive() {
+    const L = this.live;
+    L.length = 0;
+    for (const it of this.items) L.push(it);
+    for (const p of this.pending) if (p.item) L.push(p.item);
+  }
+
+  // Each hazard collides at most once (hz.hit). Misses within NEAR_MARGIN
+  // pay a near miss once the hazard is behind the rider.
   _collide() {
+    if (!this.spawner) return;
     const pp = this.ctx.rider.position;
+    const down = this.ctx.rider.down;
     for (const hz of this.spawner.items) {
       if (hz.hit) continue;
-      const mode = hz.def.collide || 'point';
-      const hit =
-        mode === 'band'
-          ? Math.abs(hz.mesh.position.z - pp.z) < BAND_HALF
-          : mode === 'point' && hz.mesh.position.distanceTo(pp) < hz.radius + HIT_PAD;
+      const m = hz.mesh.position;
+      const mode = hz.def.collide || (hz.box ? 'box' : 'point');
+      let gap = null;
+      let hit = false;
+      if (mode === 'band') hit = Math.abs(m.z - pp.z) < BAND_HALF;
+      else if (mode === 'point') {
+        gap = m.distanceTo(pp) - (hz.radius + HIT_PAD);
+        hit = gap < 0;
+      } else if (mode === 'box') {
+        gap = boxGap(pp.x, pp.z, m.x, m.z, hz.mesh.rotation.y, hz.box.hx, hz.box.hz);
+        hit = gap < 0;
+      }
+      if (hit && hz.inst.harmless?.()) hit = false; // e.g. a drone still climbing in
       if (hit) {
         hz.hit = true;
         hz.onHit?.(this.ctx);
-        this.session.hazardHit(hz.def, hz.mesh.position.clone());
+        this.session.hazardHit(hz.def, m.clone());
+        continue;
+      }
+      if (gap == null || hz.nearDone || hz.def.nearMiss === false || hz.def.damage?.harmless) continue;
+      if (!down && gap < hz.nearGap) hz.nearGap = gap;
+      const reach = hz.box ? halfZ(hz.mesh.rotation.y, hz.box.hx, hz.box.hz) : hz.radius;
+      if (m.z - pp.z > reach + 1.5) {
+        hz.nearDone = true;
+        if (hz.nearGap < NEAR_MARGIN) this.session.nearMiss?.(hz.kind, m.clone(), +hz.nearGap.toFixed(2));
       }
     }
   }
 
-  // Debug/harness: clear the stream and restart spawning just ahead of `z`.
+  // Box hazards also carry `radius`: the sphere a circle-based reader (the
+  // harness autopilot, Debug's view) should treat them as: the distance to the
+  // edge of the box-plus-rider region in the direction of closest approach of
+  // their relative motion (the current direction once they separate), plus a
+  // little slack — so a car reads as wide as it is when you are about to pass
+  // it, and as long as it is when you are behind or ahead of it.
+  _equivalentRadii(dt) {
+    const r = this.ctx.rider;
+    const p = r.position;
+    const vrz = -(r.speed || 0);
+    for (const hz of this.items) {
+      if (!hz.box) continue;
+      const m = hz.mesh.position;
+      const vx = hz._px == null || dt <= 0 ? 0 : (m.x - hz._px) / dt;
+      const vz = hz._pz == null || dt <= 0 ? 0 : (m.z - hz._pz) / dt;
+      hz._px = m.x;
+      hz._pz = m.z;
+      const yaw = hz.mesh.rotation.y;
+      const HX = halfX(yaw, hz.box.hx, hz.box.hz) + RIDER_R;
+      const HZ = halfZ(yaw, hz.box.hx, hz.box.hz) + RIDER_R + RIDER_HALF_LEN;
+      const rx = p.x - m.x;
+      const rz = p.z - m.z;
+      const wx = -vx;
+      const wz = vrz - vz;
+      const ww = wx * wx + wz * wz;
+      const ts = ww > 1e-6 ? Math.max(0, -(rx * wx + rz * wz) / ww) : 0;
+      const cx = rx + wx * ts;
+      const cz = rz + wz * ts;
+      const len = Math.hypot(cx, cz);
+      const ux = len > 1e-3 ? Math.abs(cx) / len : 1;
+      const uz = len > 1e-3 ? Math.abs(cz) / len : 0;
+      const edge = Math.min(ux > 1e-4 ? HX / ux : Infinity, uz > 1e-4 ? HZ / uz : Infinity);
+      const d = hz.def.damage || {};
+      hz.radius = Math.max(0.2, edge - HIT_PAD + RADIUS_SLACK + (d.fatal ? 0.6 : d.knockdown ? 0.3 : 0));
+    }
+  }
+
+  _drop(item) {
+    if (!item) return;
+    for (const o of [item.mesh, ...(item.extra || [])]) {
+      o.removeFromParent();
+      disposeObject3D(o);
+    }
+  }
+
+  // Debug/harness: clear the stream and restart planning just ahead of `z`.
   teleport(z) {
-    this.spawner.clear();
-    this.spawner.nextZ = z - SEGMENT * 0.8;
+    this.spawner?.clear();
+    for (const p of this.pending) this._drop(p.item);
+    this.pending.length = 0;
+    this.live.length = 0;
+    this.nextTrigger = z - SEGMENT * 0.8;
   }
 
   reset() {
     this.spawner?.clear();
+    for (const p of this.pending) this._drop(p.item);
+    this.pending.length = 0;
+    this.live.length = 0;
+    this.glow.clear();
+    this.decals.clear();
   }
 
   dispose() {
     this.reset();
     this.spawner = null;
+    this.glow.dispose();
+    this.decals.dispose();
   }
 }
