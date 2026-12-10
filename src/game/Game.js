@@ -21,6 +21,7 @@ import { Pickups } from '../gameplay/Pickups.js';
 import { Trains } from '../gameplay/Trains.js';
 import { FxDirector } from '../fx/FxDirector.js';
 import { Input } from './Input.js';
+import { Ambient } from '../world/ambient/Ambient.js'; // B2
 
 const HUD_INTERVAL = 0.066; // throttle per-frame HUD pushes to ~15 fps
 
@@ -53,6 +54,7 @@ export class Game {
     this.pickups = new Pickups(deps, this.session);
     this.trains = new Trains(deps, this.session);
     this.fx = new FxDirector(bus, { canvas, particles: new Particles(root, { quality: this.quality.particles }), time: this.time, cameras: this.cameras });
+    this.ambient = new Ambient(this); // B2: the living neighbourhood (builds itself on shift:start)
 
     this.street.onMissed = (lot) => this.session.orderMissed(lot);
     bus.on(EV.THROW, (e) => this.rider.playThrow(e.side));
@@ -161,6 +163,7 @@ export class Game {
     this.street.reset();
     this.rider.reset();
     this.fx.reset();
+    this.ambient.reset(); // B2
     this.time.reset();
     this.session.reset();
   }
@@ -171,7 +174,7 @@ export class Game {
     cancelAnimationFrame(this._raf);
     window.removeEventListener('resize', this._onResize);
     this.input.dispose();
-    for (const s of [this.throws, this.hazards, this.pickups, this.trains, this.street, this.rider, this.fx, this.session])
+    for (const s of [this.throws, this.hazards, this.pickups, this.trains, this.street, this.rider, this.fx, this.session, this.ambient])
       s.dispose();
     this.atmosphere.dispose();
     this.cameras.dispose();
@@ -263,6 +266,7 @@ export class Game {
     if (flash > 0.05 && !this._flashing) this.bus.emit(EV.LIGHTNING, { power: flash });
     this._flashing = flash > 0.02;
     this.fx.update(dt);
+    this.ambient.update(dt); // B2
   }
 
   _hudState() {
