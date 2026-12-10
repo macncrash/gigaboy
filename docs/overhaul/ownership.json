@@ -339,7 +339,11 @@
         "src/game/features.js",
         "src/core/events.js",
         "scripts/harness/scenarios/g.mjs",
-        "scripts/harness/mock-score-server.mjs"
+        "scripts/harness/mock-score-server.mjs",
+        "src/ui/gazette/**",
+        "src/data/profile.js",
+        "src/data/leaderboard.js",
+        "src/ui/TouchControls.js"
       ]
     },
     "B7": {

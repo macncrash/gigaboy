@@ -81,3 +81,30 @@ pad; finish a shift and see it in the local table; with the flag on and the
 mock server, the full JOIN → ticket → submit → leaderboard round trip, a
 rejected signature, and offline queueing; with the flag off, zero non-file
 requests. Screenshots of every new screen at 1280×720 and 390×844.
+
+## What B5 left for you (merged; read `src/ui/gazette/**`, `src/ui/flow.js`)
+
+- Screens are `.screen.gz[data-screen=main|route|loadout|shop|leaderboard|settings|summary]`
+  under `#ui-root`; pause is `.pause-overlay > .pause-card`. Actions carry
+  `data-act` (main: start, route, upgrades, leaderboard, settings; route:
+  pick + `data-i`; garage: ride + `data-id`, confirm; shop: buy; settings:
+  set + `data-key`/`data-value`, vol, track; summary: next, upgrades, board,
+  quit; pause: resume, mute, music, camera, quit; everywhere: back).
+- Flow hooks made for a gamepad: `flow.focusMove(dir)`, `flow.back()`,
+  `flow.activate()`, `flow.screen` ('pause' | 'play' | a screen id). The pad
+  currently moves DOM focus itself (`Gamepad.js` `_move/_choose/_back`) and
+  that works on these screens — switch to the flow hooks if they behave
+  better (e.g. returning focus to the item you came from, which is a known
+  gap: coming back from a sub-screen lands on Start Shift).
+- `Leaderboard({rows})` takes `{rank, name, score, you, level?, delivered?}`
+  from any source; `el.setRows(rows, {title, note})` swaps rows live;
+  `localRows(name)` builds the local list. Name entry is
+  `input#gz-name[data-name]` (maxlength 12).
+- The profile has an additive `profile.gz` field (`reached`, `best{level:
+  {score, net, stars, delivered, target, success}}`, `issue`, `settings
+  {volume, muted, track, quality, reduceMotion}`) — document and migrate it.
+- Open items handed to you: the two-sided throw chip says "hold [<] for
+  left" on touch and to pad players (wording must follow the device); add a
+  camera-mode class on `#app` (`cam-iso` / `cam-chase`) and use it to keep
+  the landscape-phone throw-side chip off the next porch in iso; on
+  landscape phones the main menu shows only two items above the fold.
