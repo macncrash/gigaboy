@@ -6,31 +6,31 @@ couriers). Root on the ground at the origin, facing -Y; the game moves the
 root. Only `hips` translates (the runtime rescales it by hip height / 0.95).
 Pose maths in _b1_npc_anim.py.
 
-Clips (30 fps; loops end on their first frame):
+Clips in this GLB (30 fps; loops end on their first frame):
   rest         2 frames, every bone zero (reference for additive poses)
-  idle         4.0 s loop: breathing, weight shift, glances around
+  idle         3.0 s loop: breathing, weight shift, glances around
   walk         1.0 s loop, 1.25 m/s ground speed (feet planted: move the root
                at 1.25 x hips/0.95 m/s x timeScale and nothing slides)
-  jog          0.7 s loop, 2.3 m/s          run       0.6 s loop, 3.8 m/s
-  carry_walk   1.0 s loop, 1.15 m/s, parcel held at the chest
+  jog          0.67 s loop, 2.3 m/s         run       0.6 s loop, 3.8 m/s
   drag_bin     1.2 s loop, 0.9 m/s, right hand towing a wheelie bin behind
   wave         1.2 s loop, right hand waving by the head
   shake_fist   1.0 s loop, right fist shaking, left hand on the hip
   point        1.0 s loop, right arm pointing ahead (at the street)
   yell         1.0 s loop, hands cupped at the mouth
-  phone        2.0 s loop, phone held up in the LEFT hand (reading / filming)
-  phone_talk   3.0 s loop, phone at the left ear, right hand gesturing
-  film_fist    1.0 s loop (Karen): phone up filming you + right fist shaking
+  phone_talk   2.0 s loop, phone at the left ear, right hand gesturing
   cheer        0.8 s loop, arms up in a V, little hops
-  dodge_jump   0.9 s one-shot, startled jump straight up, ends at rest
-  water        2.0 s loop, two-handed hose nozzle aimed at a bed in front
-  water_lawn   4.0 s loop, one-handed hose sweeping the lawn side to side
+  dodge_jump   0.8 s one-shot, startled jump straight up, ends at rest
+  water_lawn   3.0 s loop, one-handed hose sweeping the lawn side to side
   sit          3.0 s loop, seated: sit-bone point 0.42 m up, 0.08 m behind
                the root; feet flat 0.40 m in front; hands on the knees
   catch        1.0 s one-shot, reach up for a thrown parcel, pull it in;
-               its last frame IS `carry` (parcel centre ~ (0, 1.10, 0.31)
-               three.js, adult) so it chains straight into `carry`
-  carry        2.0 s loop, standing, parcel held at the chest
+               hold its LAST frame for the carry pose (parcel centre ~
+               (0, 1.10, 0.31) three.js, adult)
+_b1_npc_anim.author() can also make carry, carry_walk, phone, water and
+film_fist; they are left out here to keep the GLB near budget (film_fist
+ships inside char_karen.glb). The shoulders are not in this library (18
+channels per clip): it binds to the NPC bodies, whose shoulders do not
+deform; the couriers keep their own rider libraries.
 """
 import os
 import sys

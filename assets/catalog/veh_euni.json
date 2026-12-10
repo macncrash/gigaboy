@@ -9,7 +9,7 @@
   "tris": {
     "lod0": 1200
   },
-  "maxKb": 20,
+  "maxKb": 24,
   "nodes": [
     "wheel_front"
   ],

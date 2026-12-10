@@ -16,7 +16,7 @@ from _b1_body import Person, Shape, INK, WHITE, T, mesh, kv  # noqa: E402
 
 KIND = 'skinned'
 
-CARDI = ('M_Cloth', 'cloth.khaki')
+CARDI = ('M_Cloth', 'trim.forest')
 PANTS = ('M_Trim', 'trim.navy')
 SKIN = ('M_Skin', 'skin.b')
 SHIRT = ('M_Base', 'trim.cream')

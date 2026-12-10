@@ -119,8 +119,10 @@ class Gait:
 
 # ---------------------------------------------------------------- body helpers
 def relax_arm(p, sd, fwd=0.0, out=8.0, bend=10.0, twist=0.0, wrist=-4.0):
+    """FK arm hanging from the shoulder: out > 0 lifts it away from the
+    body (abduction), fwd > 0 swings it BACK, bend = elbow flex."""
     sx = 1 if sd == 'L' else -1
-    p.W[f'upper_arm_{sd}'] = E(fwd, sx * out, sx * twist)
+    p.W[f'upper_arm_{sd}'] = E(fwd, -sx * out, sx * twist)
     p.W[f'forearm_{sd}'] = E(-bend, 0, 0)
     p.W[f'hand_{sd}'] = E(wrist, 0, 0)
 
@@ -219,10 +221,12 @@ def locomotion(sk, name, *, T, v, duty, y_strike, bob, h0, lean, arm_swing, elbo
             p.loc = V((sway * s, 0.0, z - sk.head('hips').z))
             p.fk()
             for sd, sgn in (('L', 1.0), ('R', -1.0)):
-                a = sgn * c       # +1 = this arm swung back (its leg forward)
+                # contralateral swing: each arm swings back while its own leg
+                # is forward (a = +1), slightly lagging the legs. At phase 0
+                # the left foot is forward (ph_l ~ +1).
                 ph_l = math.cos(2 * math.pi * (ph - 0.04))
                 a = sgn * ph_l
-                fwd = -a * arm_swing
+                fwd = a * arm_swing          # relax_arm: fwd > 0 = back
                 relax_arm(p, sd, fwd=fwd, out=9, bend=elbow[0] + elbow[1] * max(0.0, -a), wrist=-6)
             if arms:
                 arms(p, ph)
