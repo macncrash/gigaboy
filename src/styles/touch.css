@@ -1,4 +1,4 @@
-/* On-screen touch controls (mobile) (split from the former src/style.css; rules unchanged). */
+/* On-screen touch controls (mobile): steer bottom-left, throw/brake/boost bottom-right, pause + camera top centre. */
 
 /* ---------- On-screen touch controls (mobile) ---------- */
 .touch-controls {
@@ -7,12 +7,23 @@
   pointer-events: none;
   z-index: 50;
 }
+.touch-controls {
+  /* Sizes follow the screen width so the two thumb clusters never meet:
+     2·edge + 2·steer + throw + side + 3·gap ≤ width − 8 px from 320 px up. */
+  --tc-edge: clamp(10px, 3.5vw, 20px);
+  --tc-gap: 10px;
+  --tc-steer: clamp(54px, 18vw, 74px);
+  --tc-throw: clamp(78px, 25vw, 104px);
+  --tc-side: clamp(48px, 15vw, 68px);
+  --tc-bottom: calc(env(safe-area-inset-bottom, 0px) + clamp(14px, 4vh, 26px));
+}
 .tc-btn {
   position: absolute;
   pointer-events: auto;
   touch-action: none;
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
   min-width: 0;
   padding: 0;
   display: flex;
@@ -25,7 +36,7 @@
   font-weight: 800;
   box-shadow: none;
   backdrop-filter: blur(2px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 26px);
+  bottom: var(--tc-bottom);
 }
 .tc-btn.active {
   background: rgba(57, 255, 20, 0.4);
@@ -34,39 +45,38 @@
 }
 /* Steer buttons, bottom-left. */
 .tc-steer {
-  width: 74px;
-  height: 74px;
-  font-size: 2.4rem;
+  width: var(--tc-steer);
+  height: var(--tc-steer);
+  font-size: calc(var(--tc-steer) * 0.5);
   line-height: 1;
 }
 .tc-steer[data-steer='-1'] {
-  left: calc(env(safe-area-inset-left, 0px) + 18px);
+  left: calc(env(safe-area-inset-left, 0px) + var(--tc-edge));
 }
 .tc-steer[data-steer='1'] {
-  left: calc(env(safe-area-inset-left, 0px) + 104px);
+  left: calc(env(safe-area-inset-left, 0px) + var(--tc-edge) + var(--tc-steer) + var(--tc-gap));
 }
-/* Throw + boost + brake, bottom-right. */
+/* Throw bottom-right; brake beside it, boost above brake. */
 .tc-throw {
-  width: 104px;
-  height: 104px;
+  width: var(--tc-throw);
+  height: var(--tc-throw);
   font-size: 0.95rem;
-  right: calc(env(safe-area-inset-right, 0px) + 20px);
+  right: calc(env(safe-area-inset-right, 0px) + var(--tc-edge));
   background: rgba(57, 255, 20, 0.28);
   border-color: var(--neon-green);
 }
+.tc-boost,
+.tc-brake {
+  width: var(--tc-side);
+  height: var(--tc-side);
+  font-size: clamp(0.6rem, 2.6vw, 0.72rem);
+  right: calc(env(safe-area-inset-right, 0px) + var(--tc-edge) + var(--tc-throw) + var(--tc-gap));
+}
 .tc-boost {
-  width: 68px;
-  height: 68px;
-  font-size: 0.72rem;
-  right: calc(env(safe-area-inset-right, 0px) + 138px);
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 96px);
+  bottom: calc(var(--tc-bottom) + var(--tc-side) + var(--tc-gap));
   color: var(--neon-cyan);
 }
 .tc-brake {
-  width: 68px;
-  height: 68px;
-  font-size: 0.72rem;
-  right: calc(env(safe-area-inset-right, 0px) + 138px);
   color: var(--gold);
 }
 .tc-pause {
@@ -95,4 +105,36 @@
 }
 .tc-pause.active {
   transform: translateX(-50%) scale(0.94);
+}
+/* Landscape phones: no height to stack in — boost sits beside brake, low,
+   so the column above the right thumb stays clear for the landing markers. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .touch-controls {
+    --tc-steer: clamp(54px, 15vh, 66px);
+    --tc-throw: clamp(76px, 22vh, 92px);
+    --tc-side: clamp(48px, 14vh, 60px);
+  }
+  .tc-boost {
+    bottom: var(--tc-bottom);
+    right: calc(env(safe-area-inset-right, 0px) + var(--tc-edge) + var(--tc-throw) + var(--tc-side) + 2 * var(--tc-gap));
+  }
+  /* Pause + camera leave the top centre (the toast lane) for the left edge,
+     side by side below the HUD's left column (and its power-up chips) and
+     above the steer buttons. */
+  .tc-pause,
+  .tc-cam {
+    /* below the left HUD column and its power-up chips */
+    top: calc(env(safe-area-inset-top, 0px) + max(150px, 40vh));
+    transform: none;
+  }
+  .tc-pause {
+    left: calc(env(safe-area-inset-left, 0px) + var(--tc-edge));
+  }
+  .tc-cam {
+    left: calc(env(safe-area-inset-left, 0px) + var(--tc-edge) + 46px + var(--tc-gap));
+  }
+  .tc-cam.active,
+  .tc-pause.active {
+    transform: scale(0.94);
+  }
 }

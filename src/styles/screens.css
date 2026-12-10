@@ -7,12 +7,28 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  /* Centred when it fits; when it does not, it starts at the top and the
+     screen scrolls (auto margins on the first/last child collapse to 0, so
+     nothing is pushed above the top edge where it could not be reached). */
+  justify-content: flex-start;
   gap: 1.25rem;
-  padding: 2rem;
+  padding: max(1.25rem, env(safe-area-inset-top, 0px)) max(1rem, env(safe-area-inset-right, 0px))
+    max(1.5rem, env(safe-area-inset-bottom, 0px)) max(1rem, env(safe-area-inset-left, 0px));
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y; /* menus scroll with a finger; the play surface does not */
+  pointer-events: auto; /* #ui-root is pointer-events: none (the HUD); menus take input */
   background: radial-gradient(circle at 50% 30%, rgba(57, 255, 20, 0.08), transparent 60%),
     var(--bg-dark);
   text-align: center;
+}
+.screen > :first-child {
+  margin-top: auto;
+}
+.screen > :last-child {
+  margin-bottom: auto;
 }
 
 .logo {
@@ -144,7 +160,7 @@ button.secondary {
   background: var(--panel);
   border-radius: 0.8rem;
   overflow: hidden;
-  min-width: 360px;
+  min-width: min(360px, 100%);
   font-size: 1rem;
 }
 .board th,
@@ -184,6 +200,8 @@ button.secondary {
 }
 .name-row input {
   font: inherit;
+  font-size: 16px; /* iOS zooms into inputs under 16 px */
+  min-height: 44px;
   padding: 0.45rem 0.7rem;
   border-radius: 0.5rem;
   border: 1px solid rgba(255, 255, 255, 0.25);
@@ -198,7 +216,7 @@ button.secondary {
   background: var(--panel);
   border-radius: 0.9rem;
   padding: 1.4rem 1.8rem;
-  min-width: 320px;
+  min-width: min(320px, 100%);
 }
 .tally-row {
   display: flex;
@@ -218,4 +236,138 @@ button.secondary {
   font-size: 1.4rem;
   font-weight: 800;
   color: var(--gold);
+}
+
+/* ---------- Summary: a failed shift is not a celebration ---------- */
+.logo.summary-title {
+  font-size: clamp(2rem, 8vw, 2.6rem);
+}
+.logo.summary-title.fail {
+  color: var(--danger);
+  text-shadow: 0 0 10px rgba(255, 77, 77, 0.55);
+  animation: none;
+}
+.summary-muted {
+  opacity: 0.75;
+}
+
+/* ---------- "Clocking in…" while a shift is being built ---------- */
+.screen.starting .starting-text {
+  font-size: 1.3rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--neon-green);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+/* ---------- Pause card (touch-first: every action is a button) ---------- */
+#ui-root .pause-overlay {
+  overflow-y: auto;
+  touch-action: pan-y;
+  padding: max(1rem, env(safe-area-inset-top, 0px)) 1rem max(1rem, env(safe-area-inset-bottom, 0px));
+}
+.pause-card .pause-keys {
+  opacity: 0.7;
+  font-size: 0.85rem;
+  max-width: 26rem;
+}
+.pause-card .pause-row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.pause-card .pause-row button {
+  min-width: 0;
+  width: 10.5rem;
+}
+
+/* ---------- Short and narrow screens (phones) ---------- */
+@media (max-height: 760px), (max-width: 420px) {
+  .screen {
+    gap: 0.9rem;
+  }
+  .logo {
+    font-size: clamp(2.2rem, 11vw, 3.6rem);
+  }
+  button {
+    padding: 0.75rem 1.5rem;
+    min-width: min(220px, 80vw);
+  }
+  .vehicle-card {
+    width: min(200px, 44vw);
+    padding: 0.8rem 0.9rem;
+  }
+  .card-row {
+    gap: 0.6rem;
+  }
+  .stat .bar {
+    width: min(90px, 16vw);
+  }
+  .shift-details {
+    padding: 0.75rem 1rem;
+    font-size: 0.9rem;
+  }
+  .tally {
+    padding: 1rem 1.2rem;
+  }
+  .board th,
+  .board td {
+    padding: 0.4rem 0.55rem;
+  }
+}
+/* Landscape phones: very little height — tighter still, cards side by side. */
+@media (max-height: 440px) {
+  .screen {
+    gap: 0.6rem;
+    padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+  }
+  .logo {
+    font-size: 2.4rem;
+  }
+  .tagline,
+  .rating {
+    font-size: 0.85rem;
+  }
+  h2 {
+    font-size: 1.25rem;
+  }
+  button {
+    padding: 0.6rem 1.3rem;
+    font-size: 0.95rem;
+    min-height: 44px; /* still a full-size touch target */
+  }
+  .card-row.loadout-row {
+    flex-wrap: nowrap;
+    max-width: 100%;
+  }
+  .loadout-row .vehicle-card {
+    width: auto;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 200px;
+  }
+  .vehicle-card {
+    padding: 0.55rem 0.7rem;
+  }
+  .vehicle-card .sub {
+    margin-bottom: 0.3rem;
+  }
+  .stat {
+    font-size: 0.78rem;
+    margin: 0.1rem 0;
+  }
+  .tally {
+    padding: 0.7rem 1rem;
+  }
+  .tally-row {
+    padding: 0.2rem 0;
+    font-size: 0.95rem;
+  }
+  .pause-card h2 {
+    font-size: 1.6rem;
+  }
+  .pause-card {
+    gap: 0.6rem;
+  }
 }

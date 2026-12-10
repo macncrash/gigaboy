@@ -17,6 +17,17 @@ import { LEVELS } from '../data/levels.js';
 import { isTyping } from '../game/Input.js';
 import { features } from '../game/features.js';
 
+// Run fn, swallowing (and logging once) anything it throws: optional features
+// such as audio must never stop the game.
+function safe(fn) {
+  try {
+    return fn();
+  } catch (e) {
+    console.warn?.('[gigaboy]', e?.message || e);
+    return undefined;
+  }
+}
+
 const KONAMI = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
 
 export function mountFlow({ game, audio, uiRoot, appEl }) {
@@ -60,31 +71,71 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1300);
   }
 
-  // --- pause overlay (Cmd/Ctrl+P) ---
+  // --- pause overlay (Cmd/Ctrl+P, the touch ❚❚ button, or the page hidden) ---
+  // Everything on the card is a button, so a touch player never needs a key.
   let pauseEl = null;
   function setPaused(p) {
     if (!game.running) return;
     if (p) {
       game.pause();
-      audio.stopMusic();
+      if (audio.suspend) audio.suspend();
+      else audio.stopMusic();
       if (!pauseEl) {
         pauseEl = document.createElement('div');
         pauseEl.className = 'pause-overlay';
-        pauseEl.innerHTML = `<div class="pause-card">
-          <h2>Paused</h2>
-          <p>⌘/Ctrl + P to resume · Tab music · +/- volume · M mute · C camera</p>
-          <button data-act="resume">Resume</button>
-        </div>`;
-        pauseEl.querySelector('[data-act="resume"]').onclick = () => setPaused(false);
         uiRoot.appendChild(pauseEl);
       }
+      const keys = isTouch
+        ? ''
+        : '<p class="pause-keys">⌘/Ctrl + P resume · Tab music · +/- volume · M mute · C camera</p>';
+      pauseEl.innerHTML = `<div class="pause-card">
+          <h2>Paused</h2>
+          ${keys}
+          <button data-act="resume">Resume</button>
+          <div class="pause-row">
+            <button class="secondary" data-act="mute">${audio.muted ? 'Sound: off' : 'Sound: on'}</button>
+            <button class="secondary" data-act="music">Music ▸</button>
+          </div>
+          <button class="secondary" data-act="quit">Quit to menu</button>
+        </div>`;
+      pauseEl.querySelector('[data-act="resume"]').onclick = () => setPaused(false);
+      pauseEl.querySelector('[data-act="mute"]').onclick = (e) => {
+        e.currentTarget.textContent = audio.toggleMute() ? 'Sound: off' : 'Sound: on';
+      };
+      pauseEl.querySelector('[data-act="music"]').onclick = (e) => {
+        e.currentTarget.textContent = `♪ ${audio.nextTrack()}`;
+      };
+      pauseEl.querySelector('[data-act="quit"]').onclick = quitShift;
       pauseEl.style.display = 'flex';
     } else {
       game.resume();
-      audio.startMusic();
+      audio.resume?.();
+      safe(() => audio.startMusic());
       if (pauseEl) pauseEl.style.display = 'none';
     }
   }
+
+  // Leave a shift from the pause card: nothing is paid or recorded.
+  function quitShift() {
+    if (pauseEl) pauseEl.style.display = 'none';
+    audio.stopMusic();
+    game.stop();
+    touch.unmount();
+    toMenu();
+  }
+
+  // The page going away (tab switch, app switch, screen lock, another window)
+  // pauses a live shift and silences the audio; Resume brings it back. Not
+  // while the harness is driving the clock (game.hold).
+  const onHide = () => {
+    if (game.running && !game.paused && !game.hold) setPaused(true);
+    else if (!game.running || game.paused) audio.suspend?.();
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) onHide();
+  });
+  window.addEventListener('pagehide', onHide);
+  window.addEventListener('blur', onHide);
 
   // Global hotkeys: mute, music switch, volume, pause, camera. Never while the
   // player is typing (e.g. their leaderboard handle).
@@ -213,18 +264,30 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         onConfirm: (vehicleId) => {
           profile.selectedVehicle = vehicleId;
           saveProfile(profile);
-          startShift(vehicleId);
+          startShiftSoon(vehicleId);
         },
       })
     );
+  }
+
+  // From the Loadout button: show a "starting" state and let it paint before
+  // the shift is built (a slow phone spends ~1 s building and compiling).
+  function startShiftSoon(vehicleId) {
+    safe(() => audio.init()); // inside the tap (autoplay-safe)
+    const card = document.createElement('div');
+    card.className = 'screen starting';
+    card.innerHTML = `<div class="starting-text">Clocking in…</div>`;
+    show(card);
+    requestAnimationFrame(() => requestAnimationFrame(() => startShift(vehicleId)));
   }
 
   function startShift(vehicleId) {
     show(null); // clear menu; canvas + HUD take over
     hud.mount();
     if (isTouch) touch.mount();
-    audio.init(); // this call chain originates from a click (autoplay-safe)
-    audio.startMusic();
+    // Audio is optional: a browser that refuses it still gets a shift.
+    safe(() => audio.init()); // this call chain originates from a click (autoplay-safe)
+    safe(() => audio.startMusic());
     if (currentLevel().invertSteer) setTimeout(() => toast('⟲ CONTROLS MIRRORED!'), 400);
     game.start(vehicleId, currentLevel(), profile.upgrades, {
       onHud: (s) => hud.update(s),
@@ -234,13 +297,17 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         // Tips can go negative on paper, but never claw back the saved balance.
         profile.tips += Math.max(0, Math.round(result.net));
         profile.starRating = result.stars;
-        const rank = submitScore({
-          name: profile.name,
-          score: result.score,
-          level: playedLevel,
-          delivered: result.delivered,
-          date: Date.now(),
-        });
+        // A run that scored nothing does not go on the board.
+        const rank =
+          result.score > 0
+            ? submitScore({
+                name: profile.name,
+                score: result.score,
+                level: playedLevel,
+                delivered: result.delivered,
+                date: Date.now(),
+              })
+            : null;
         // Advance the campaign only on a successful shift.
         const isLast = levelIndex >= LEVELS.length - 1;
         if (result.success && !isLast) levelIndex++;

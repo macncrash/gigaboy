@@ -20,7 +20,7 @@ export function Loadout({ profile, shift, onConfirm, onBack }) {
 
   el.innerHTML = `
     <h2>Shift Loadout</h2>
-    <div class="card-row">${cards}</div>
+    <div class="card-row loadout-row">${cards}</div>
     <div class="shift-details">
       <strong>${shift.neighborhood}</strong><br/>
       Objective: Deliver ${shift.target} ${shift.item} intact.

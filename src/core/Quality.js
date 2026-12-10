@@ -6,7 +6,9 @@
 //   q.pixelRatio()                  // min(devicePixelRatio, pixelRatioCap)
 //   q.onChange(fn) -> off()         // fn(q, prevTier) after every tier change
 //   q.sample(frameMs)               // the Renderer feeds wall frame times; a slow
-//                                   // run of frames steps the tier DOWN (never up)
+//                                   // run of frames steps the tier DOWN (never up
+//                                   // by itself; a step-down that does not help
+//                                   // is reverted once — see below)
 //   q.set(tier)                     // manual change (fires onChange)
 //
 // Forcing: `?quality=high|medium|low` in the URL fixes the tier and turns the
@@ -16,8 +18,9 @@
 //
 // Settings per tier:
 //   pixelRatioCap  render resolution cap (fill rate; the biggest lever)
-//   shadows        sun shadow map on/off (startup only: three cannot drop the
-//                  shadow branch of already-compiled programs at runtime)
+//   shadows        sun shadow map on/off (startup only: toggling it recompiles
+//                  every lit program; Atmosphere keeps the startup setting and
+//                  throttles the map's refresh after a runtime step-down)
 //   shadowMapSize  sun shadow map resolution (Atmosphere follows via onChange)
 //   antialias      MSAA (startup only: fixed when the WebGL context is created)
 //   drawDistance   chase camera far plane, metres (the sky dome is drawn at the
@@ -32,15 +35,24 @@ export const TIERS = {
 };
 export const TIER_ORDER = ['low', 'medium', 'high'];
 
-// Automatic step-down: if the mean frame time over a WINDOW of wall time stays
-// above BUDGET_MS, drop one tier. Frames right after a change (shader
-// compiles, resize) are ignored for GRACE seconds, and the tier never steps
-// back up by itself, so it cannot oscillate.
+// Automatic step-down: if the MEDIAN frame interval over a WINDOW of wall time
+// stays above BUDGET_MS, drop one tier. (The median ignores the odd long task
+// on the main thread, which a lower tier would not fix anyway.) Frames right
+// after a change (resize, upload) are ignored for GRACE seconds, and the tier
+// never steps back up by itself, so it cannot oscillate.
+//
+// A device that simply presents at 30 Hz (iOS Low Power Mode, a 30 Hz
+// display, a browser throttling a background-ish tab) shows the same slow
+// intervals as a weak GPU. Interval timing alone cannot tell them apart, so
+// every step-down is a TRIAL: if the next window is not clearly faster
+// (TRIAL_GAIN), the slowness was not ours, the previous tier comes back and
+// automatic stepping stops for the session (`capped`).
 const BUDGET_MS = 1000 / 45;
 const WINDOW_S = 3;
 const GRACE_S = 2.5;
-const MIN_FRAMES = 60;
+const MIN_FRAMES = 40;
 const HITCH_MS = 250; // a tab switch / breakpoint, not a slow GPU
+const TRIAL_GAIN = 0.85; // a real step-down must cut the median interval by 15 %+
 
 const rank = (t) => TIER_ORDER.indexOf(t);
 
@@ -89,6 +101,8 @@ export class Quality {
       if (rank(d) < rank(start)) start = d;
     }
     this.auto = auto && (forced === 'auto' || (!forced && !automated));
+    this.capped = false; // set when a step-down trial showed a frame-rate cap
+    this._trial = null;
     this.detected = start;
     this._apply(start);
     this._resetMonitor();
@@ -127,9 +141,8 @@ export class Quality {
 
   _resetMonitor() {
     this._grace = GRACE_S;
-    this._sum = 0;
     this._wall = 0;
-    this._n = 0;
+    this._ms = [];
   }
 
   /** Feed one wall-clock frame time (ms). Returns true when the tier dropped. */
@@ -140,16 +153,30 @@ export class Quality {
       this._grace -= s;
       return false;
     }
-    this._sum += ms;
+    this._ms.push(ms);
     this._wall += s;
-    this._n++;
     if (this._wall < WINDOW_S) return false;
-    const mean = this._sum / this._n;
-    const slow = this._n >= MIN_FRAMES ? mean > BUDGET_MS : mean > BUDGET_MS * 1.5;
-    this._sum = 0;
+    const n = this._ms.length;
+    const med = n ? this._ms.sort((a, b) => a - b)[n >> 1] : 0;
     this._wall = 0;
-    this._n = 0;
-    return slow ? this.stepDown() : false;
+    this._ms = [];
+    if (n < MIN_FRAMES && med < BUDGET_MS * 1.5) return false;
+    const trial = this._trial;
+    if (trial) {
+      this._trial = null;
+      if (med > trial.med * TRIAL_GAIN) {
+        // No faster for the lower tier: a frame-rate cap, not our load.
+        this.capped = true;
+        this.auto = false;
+        this.set(trial.from);
+        return false;
+      }
+    }
+    if (!(med > BUDGET_MS)) return false;
+    const from = this.tier;
+    if (!this.stepDown()) return false;
+    this._trial = { from, med };
+    return true;
   }
 
   dispose() {

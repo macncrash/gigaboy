@@ -3,17 +3,20 @@ export function Summary({ result, levelName, campaignComplete, rank, onNext, onU
   const el = document.createElement('div');
   el.className = 'screen';
 
-  // Arcade flourish when the run cracks the top 10.
-  const rankBanner =
-    rank != null && rank >= 0
+  // Arcade flourish when the run cracks the top 10 (a failed run that still
+  // scored is "on the board", not a celebration).
+  const ranked = rank != null && rank >= 0 && result.score > 0;
+  const rankBanner = !ranked
+    ? ''
+    : result.success
       ? `<div class="rating" style="color:var(--neon-cyan)">🏆 New High Score — #${rank + 1} on the leaderboard!</div>`
-      : '';
+      : `<div class="rating summary-muted">Still made the board — #${rank + 1}</div>`;
 
   const title = campaignComplete
     ? 'You Beat the Route!'
     : result.success
       ? 'Shift Complete!'
-      : 'Deactivated!';
+      : 'Deactivated';
 
   // Why the shift ended (a failed shift reports its endReason).
   const failText = {
@@ -37,7 +40,7 @@ export function Summary({ result, levelName, campaignComplete, rank, onNext, onU
       : 'Retry Shift';
 
   el.innerHTML = `
-    <h1 class="logo" style="font-size:2.6rem">${title}</h1>
+    <h1 class="logo summary-title${result.success ? '' : ' fail'}">${title}</h1>
     <div class="tally">
       <div class="tally-row"><span>Base Pay</span><span>$${result.basePay.toFixed(2)}</span></div>
       <div class="tally-row"><span>Tips (${result.perfect} perfect)</span><span>$${result.tips.toFixed(2)}</span></div>
