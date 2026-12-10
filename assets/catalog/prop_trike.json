@@ -7,9 +7,9 @@
     0.85
   ],
   "tris": {
-    "lod0": 760
+    "lod0": 790
   },
-  "maxKb": 17,
+  "maxKb": 18,
   "placeholder_color": "#C8433A",
   "paint": {
     "A": "cloth.red"

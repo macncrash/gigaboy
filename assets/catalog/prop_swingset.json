@@ -7,9 +7,9 @@
     1.66
   ],
   "tris": {
-    "lod0": 650
+    "lod0": 680
   },
-  "maxKb": 14,
+  "maxKb": 15,
   "placeholder_color": "#3F5B4A",
   "paint": {
     "A": "trim.forest"

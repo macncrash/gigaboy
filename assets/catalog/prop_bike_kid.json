@@ -7,9 +7,9 @@
     1.2
   ],
   "tris": {
-    "lod0": 1070
+    "lod0": 1100
   },
-  "maxKb": 25,
+  "maxKb": 26,
   "placeholder_color": "#3E8C8A",
   "variants": [
     "var_training_wheels"
