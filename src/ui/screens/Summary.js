@@ -71,11 +71,11 @@ export function Summary({ result: r, level, levelIndex = 0, vehicle, chronicle =
           ${ranked ? `<p class="gz-ranked${record ? ' record' : ''}">${icon('trophy')}<span>${record ? 'New record' : r.success ? 'Made the board' : 'Still made the board'}: <b>No. ${rank + 1}</b> on this street</span></p>` : ''}
           ${records?.campaign && records.campaign.rank >= 0 ? `<p class="gz-ranked${campRecord ? ' record' : ''}">${icon('map')}<span>Campaign run: <b>${Math.round(records.campaign.total).toLocaleString('en-US')}</b> over ${records.campaign.cleared} ${records.campaign.cleared === 1 ? 'street' : 'streets'}, No. ${records.campaign.rank + 1}</span></p>` : ''}
           ${newBest && !ranked ? `<p class="gz-ranked">${icon('star')}<span>Your best on this street.</span></p>` : ''}
-          <div class="gz-online-slot" data-online></div>
         </div>
         <div class="gz-front-story"><p><span class="gz-dropcap">${esc(fp.story.charAt(0))}</span>${esc(fp.story.slice(1))}</p></div>
       </div>
       <nav class="gz-front-actions" aria-label="What next">
+        <div class="gz-online-slot" data-online></div>
         <button type="button" class="gz-btn primary" data-act="next"><span class="gz-btn-kicker">${esc(nextAside)}</span><span class="gz-btn-label">${esc(nextLabel)}</span>${icon('next', 'gz-btn-ico')}</button>
         <button type="button" class="gz-chip" data-act="upgrades">${icon('wrench')}<span>Upgrades</span></button>
         <button type="button" class="gz-chip" data-act="board">${icon('trophy')}<span>Leaderboard</span></button>

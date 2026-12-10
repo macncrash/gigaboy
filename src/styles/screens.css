@@ -2262,8 +2262,17 @@ button:disabled {
 .gz-online-slot:empty {
   display: none;
 }
-.gz-online-slot {
-  margin-top: 8px;
+.gz-front-actions .gz-online-slot {
+  flex: 1 1 100%;
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.gz-front-actions .gz-online-card {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
 }
 .gz-ranked.record {
   background: var(--red);

@@ -244,15 +244,17 @@ export default ({ dbg, startAndStep }) => ({
       await press(page, BTN.circle);
       await wait(300);
       check(!(await st()).paused, 'Circle resumes');
-      await dbg(page, () => {
+      const end = await dbg(page, () => {
         const d = window.__game.debug;
         d.autopilot(true);
-        d.step(60 * 40);
+        const st = d.step(60 * 40);
         d.end(true, 'target');
+        return st;
       });
       await wait(500);
-      const rows = await page.evaluate(() => JSON.parse(localStorage.getItem('gigaboy.scores')).levels['0'] || []);
-      check(rows.some((r) => r.name === 'BAD' && r.score > 0 && r.vehicle), 'the shift is in the local table as BAD', rows);
+      // (the street is whatever the campaign position was when the page loaded)
+      const rows = await page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('gigaboy.scores')).levels).flat());
+      check(rows.some((r) => r.name === 'BAD' && r.score > 0 && r.vehicle), 'the shift is in the local table as BAD', { rows, end });
       out.push(await ctx.snap('front-page', { dom: true }));
       return out;
     },
