@@ -4,6 +4,15 @@
 // campaign position (persisted in profile.levelIndex) and drives the live
 // attract street behind the menus (game/Attract.js).
 //
+// G: the player profile (name entry on the first Start Shift, permanent
+// courier ID), the Controls page (from the front page and the pause card;
+// controller layout saved in profile.controls and applied to input.pad),
+// local high scores per street and per campaign run (data/leaderboard.js),
+// and the online scoreboard client (online/ScoreClient.js) — which does
+// nothing at all while features.onlineScores is off. Hints everywhere follow
+// the device in hand (input/device.js, input/hints.js). #app carries
+// cam-iso / cam-chase for the camera mode.
+//
 // Screens are plain DOM (.screen) built by ui/screens/*; every actionable
 // element is a real <button>/<input>, and focus order is DOM order. A
 // controller layer can drive focus with `flow.focusMove(±1)`, `flow.back()`
@@ -19,8 +28,13 @@ import { Summary } from './screens/Summary.js';
 import { Shop } from './screens/Shop.js';
 import { Leaderboard } from './screens/Leaderboard.js';
 import { Settings } from './screens/Settings.js';
-import { submitScore } from '../data/leaderboard.js';
+import { Controls } from './screens/Controls.js';
+import { NameEntry } from './screens/NameEntry.js';
+import { recordCampaign, recordLevelScore, startsNewRun } from '../data/leaderboard.js';
 import { loadProfile, saveProfile } from '../data/profile.js';
+import { device } from '../input/device.js';
+import { hint } from '../input/hints.js';
+import { ScoreClient } from '../online/ScoreClient.js';
 import { UPGRADES, upgradeCost, upgradeBonuses } from '../data/upgrades.js';
 import { LEVELS } from '../data/levels.js';
 import { getVehicle } from '../data/vehicles.js';
@@ -50,6 +64,13 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   const hud = new Hud(uiRoot);
   let profile = loadProfile();
   records(profile);
+  saveProfile(profile);
+  // The device in hand drives every hint; the controller gets the saved layout.
+  device.attach(game.input);
+  const applyControls = () => game.input.pad?.configure?.(profile.controls);
+  applyControls();
+  // The online scoreboard: inert unless features.onlineScores is on and a server is configured.
+  const online = new ScoreClient();
   bindUi(game.bus, {
     hud,
     project: (v) => game.worldToScreen(v),
@@ -59,6 +80,12 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   // The chase camera is the default; a player's own choice (C, the touch
   // CAM button or Settings) is remembered in `cameraPick`.
   game.cameras.set(profile.cameraPick || CameraDirector.preferredMode(), { instant: true });
+  const camClass = (m) => {
+    appEl.classList.toggle('cam-iso', m === 'iso');
+    appEl.classList.toggle('cam-chase', m !== 'iso');
+  };
+  camClass(game.cameras.mode);
+  game.bus.on(EV.CAMERA_MODE, (e) => camClass(e?.mode || game.cameras.mode));
 
   // On-screen touch controls (mobile). Shown only on touch devices; the game
   // reads their state through Input. Keyboard/mouse still work everywhere.
@@ -69,7 +96,7 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   const touch = new TouchControls(uiRoot);
   game.input.touch = touch;
   touch.onThrow = () => game.input.onThrow?.();
-  touch.onPause = () => setPaused(!game.paused);
+  touch.onPause = () => (pauseSub ? back() : setPaused(!game.paused));
   appEl.classList.toggle('is-touch', isTouch);
 
   // ---- the live street behind the menus -----------------------------------
@@ -191,7 +218,7 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         pauseEl.className = 'pause-overlay';
         uiRoot.appendChild(pauseEl);
       }
-      const keys = isTouch ? '' : '<p class="pause-keys">Esc resume · Tab music · +/− volume · M mute · C camera</p>';
+      const keys = pauseKeys();
       const lvl = currentLevel();
       pauseEl.innerHTML = `<div class="pause-card gz-paper" role="dialog" aria-modal="true" aria-labelledby="gz-pause-title">
           <p class="gz-kicker">${icon('pause')}<span>Stop the presses</span></p>
@@ -203,8 +230,11 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
             <button type="button" class="gz-chip" data-act="music">${icon('music')}<span>Next track</span></button>
             <button type="button" class="gz-chip" data-act="camera">${icon('camera')}<span>${game.cameras.mode === 'chase' ? 'Camera: chase' : 'Camera: iso'}</span></button>
           </div>
-          <button type="button" class="gz-chip quiet" data-act="quit">${icon('back')}<span>Quit to menu</span></button>
-          ${keys}
+          <div class="pause-row">
+            <button type="button" class="gz-chip" data-act="controls">${icon('pad')}<span>Controls</span></button>
+            <button type="button" class="gz-chip quiet" data-act="quit">${icon('back')}<span>Quit to menu</span></button>
+          </div>
+          <p class="pause-keys" data-pause-keys>${keys}</p>
         </div>`;
       const q = (a) => pauseEl.querySelector(`[data-act="${a}"]`);
       q('resume').onclick = () => setPaused(false);
@@ -226,6 +256,7 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         e.currentTarget.innerHTML = `${icon('camera')}<span>${profile.cameraPick === 'chase' ? 'Camera: chase' : 'Camera: iso'}</span>`;
       };
       q('quit').onclick = quitShift;
+      q('controls').onclick = pauseControls;
       pauseEl.style.display = 'flex';
       q('resume').focus({ preventScroll: true });
     } else {
@@ -237,8 +268,37 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   }
   const pauseOpen = () => !!pauseEl && pauseEl.style.display !== 'none';
 
+  // The pause card's key line, for the device in hand (empty on touch: it is all buttons).
+  function pauseKeys() {
+    if (device.isTouch) return '';
+    if (device.isPad) return `<span>${hint('pause')} resume</span><span>${hint('back')} resume</span><span>${hint('music')} music</span><span>${hint('mute')} mute</span>`;
+    return `<span>${hint('pause')} resume</span><span>${hint('music')} music</span><span>+/− volume</span><span>${hint('mute')} mute</span><span>${hint('camera')} camera</span>`;
+  }
+  device.onChange(() => {
+    const k = pauseEl?.querySelector('[data-pause-keys]');
+    if (k) k.innerHTML = pauseKeys();
+  });
+
+  // Controls from the pause card: the card steps aside (the shift stays
+  // paused); Back brings it back with the highlight on Controls.
+  let pauseSub = false;
+  function pauseControls() {
+    if (!pauseEl) return;
+    pauseSub = true;
+    pauseEl.style.display = 'none';
+    show(controlsPage(() => {
+      pauseSub = false;
+      show(null);
+      if (game.running) {
+        pauseEl.style.display = 'flex';
+        pauseEl.querySelector('[data-act="controls"]')?.focus({ preventScroll: true });
+      }
+    }), { live: false });
+  }
+
   // Leave a shift from the pause card: nothing is paid or recorded.
   function quitShift() {
+    pauseSub = false;
     if (pauseEl) pauseEl.style.display = 'none';
     audio.stopMusic();
     game.stop();
@@ -291,9 +351,10 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
       return;
     }
     const k = e.key;
-    const inMenus = !game.running || pauseOpen();
+    const inMenus = !game.running || pauseOpen() || pauseSub;
     if (((e.metaKey || e.ctrlKey) && k.toLowerCase() === 'p') || (k === 'Escape' && game.running)) {
       e.preventDefault();
+      if (pauseSub) return void back();
       if (game.running) setPaused(!game.paused);
       return;
     }
@@ -312,7 +373,7 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
       }
     }
     // Tab moves focus in menus; in play it switches the music.
-    if (k === 'Tab' && game.running && !pauseOpen()) {
+    if (k === 'Tab' && game.running && !pauseOpen() && !pauseSub) {
       e.preventDefault();
       toast(audio.nextTrack(), 'music');
       return;
@@ -337,7 +398,7 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
       toast(m ? 'Muted' : 'Sound on', m ? 'mute' : 'sound');
       return;
     }
-    if (k.toLowerCase() === 'c' && !(e.metaKey || e.ctrlKey || e.altKey) && game.running) {
+    if (k.toLowerCase() === 'c' && !(e.metaKey || e.ctrlKey || e.altKey) && game.running && !pauseSub) {
       profile.cameraPick = game.cameras.toggle();
       saveProfile(profile);
       toast(`${profile.cameraPick === 'chase' ? 'Chase' : 'Isometric'} camera`, 'camera');
@@ -367,7 +428,10 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   let current = null;
   let frozen = false; // the summary shows the shift's last frame (no attract)
   function show(node, { live = true, focus = true } = {}) {
-    if (current) current.remove();
+    if (current) {
+      safe(() => current.unmount?.());
+      current.remove();
+    }
     current = node;
     attract.showroom(null);
     appEl.classList.remove('gz-fail', 'gz-frozen');
@@ -380,7 +444,11 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
       appEl.classList.toggle('gz-menu', true);
       reframe();
       if (focus) {
-        const first = node.querySelector('.primary:not([disabled])') || node.querySelector(FOCUSABLE);
+        const first =
+          (typeof focus === 'string' && node.querySelector(focus)) ||
+          node.focusFirst?.() ||
+          node.querySelector('.primary:not([disabled])') ||
+          node.querySelector(FOCUSABLE);
         first?.focus({ preventScroll: true });
       }
     } else appEl.classList.remove('gz-menu');
@@ -405,10 +473,18 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     requestAnimationFrame(reframe);
   });
 
+  // Back on the front page, the highlight returns to the item you left from.
+  let menuFrom = null;
+  const from = (act, fn) => (...a) => {
+    menuFrom = act;
+    return fn(...a);
+  };
   function toMenu() {
     hud.unmount();
     profile = loadProfile();
     const gz = records(profile);
+    const focusSel = menuFrom ? `[data-act="${menuFrom}"]` : true;
+    menuFrom = null;
     show(
       MainMenu({
         profile,
@@ -418,13 +494,50 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         reached: gz.reached,
         best: gz.best[levelIndex] || null,
         vehicle: getVehicle(profile.selectedVehicle),
-        onStart: toLoadout,
-        onRoute: toRoute,
-        onUpgrades: toShop,
-        onLeaderboard: toLeaderboard,
-        onSettings: toSettings,
+        onStart: from('start', () => (profile.named ? toLoadout() : toName({ first: true, next: toLoadout }))),
+        onRoute: from('route', toRoute),
+        onUpgrades: from('upgrades', toShop),
+        onLeaderboard: from('leaderboard', () => toLeaderboard()),
+        onSettings: from('settings', toSettings),
+        onControls: from('controls', () => toControls()),
+      }),
+      { focus: focusSel }
+    );
+  }
+
+  // ---- G: name entry, controls ------------------------------------------------
+  function toName({ first = false, next = toMenu, back = toMenu } = {}) {
+    show(
+      NameEntry({
+        profile,
+        first,
+        onDone: (name) => {
+          profile.name = name;
+          profile.named = true;
+          saveProfile(profile);
+          next();
+        },
+        onBack: back,
       })
     );
+  }
+
+  function controlsPage(onBack) {
+    return Controls({
+      pad: game.input.pad,
+      controls: profile.controls,
+      scheme: device.scheme,
+      onChange: (c) => {
+        profile.controls = c;
+        saveProfile(profile);
+        applyControls();
+      },
+      onBack,
+    });
+  }
+
+  function toControls(back = toMenu) {
+    show(controlsPage(back));
   }
 
   let previewTimer = 0;
@@ -469,12 +582,14 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         vehicle: getVehicle(extra.vehicleId),
         chronicle: extra.chronicle,
         newBest: extra.newBest,
+        records: extra.records,
+        online: extra.online,
         issue: extra.issue,
         campaignComplete,
         rank,
         onNext: toLoadout,
         onUpgrades: toShop,
-        onLeaderboard: () => toLeaderboard(() => showSummary(result, rank, campaignComplete, { ...extra, live: true })),
+        onLeaderboard: () => toLeaderboard(() => showSummary(result, rank, campaignComplete, { ...extra, live: true }), extra.levelIndex),
         onQuit: toMenu,
       }),
       { live: !!extra.live }
@@ -482,16 +597,18 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     if (!result.success && !extra.live) appEl.classList.add('gz-fail');
   }
 
-  function toLeaderboard(back) {
+  let lastPlayed = null; // the street of the last finished shift: the standings open on it
+  function toLeaderboard(back, board = lastPlayed ?? levelIndex) {
     // Guard against being wired directly as an onclick (which passes the event).
     const onBack = typeof back === 'function' ? back : toMenu;
+    const again = () => toLeaderboard(onBack, board);
     show(
       Leaderboard({
         profile,
-        onSaveName: (name) => {
-          profile.name = name;
-          saveProfile(profile);
-        },
+        levels: LEVELS,
+        board,
+        online: online.enabled ? online : null,
+        onEditName: () => toName({ next: again, back: again }),
         onBack,
       })
     );
@@ -562,6 +679,8 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     safe(() => audio.startMusic());
     if (currentLevel().invertSteer) setTimeout(() => hud.toast('CONTROLS MIRRORED', 'power', { icon: icon('mirror'), key: 'mirror', life: 2600 }), 400);
     const playedIndex = levelIndex;
+    const newRun = startsNewRun(profile, playedIndex);
+    safe(() => online.startRun(playedIndex + 1)); // a ticket for this street (nothing happens while the feature is off)
     game.start(vehicleId, currentLevel(), profile.upgrades, {
       onHud: (s) => hud.update(s),
       onComplete: (result) => {
@@ -570,17 +689,26 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
         // Tips can go negative on paper, but never claw back the saved balance.
         profile.tips += Math.max(0, Math.round(result.net));
         profile.starRating = result.stars;
-        // A run that scored nothing does not go on the board.
-        const rank =
+        // Local high scores: the street's top 10 and the campaign run. A run that scored nothing does not go on the board.
+        const ride = getVehicle(vehicleId);
+        const lvlRec =
           result.score > 0
-            ? submitScore({
-                name: profile.name,
-                score: result.score,
-                level: playedLevel.name,
-                delivered: result.delivered,
-                date: Date.now(),
-              })
+            ? safe(() =>
+                recordLevelScore(playedIndex, {
+                  name: profile.name,
+                  id: profile.id,
+                  score: result.score,
+                  stars: result.stars,
+                  vehicle: ride?.id || vehicleId,
+                  delivered: result.delivered,
+                  success: !!result.success,
+                  date: Date.now(),
+                })
+              )
             : null;
+        lastPlayed = playedIndex;
+        const campRec = safe(() => recordCampaign(profile, playedIndex, result, { vehicle: ride?.id || vehicleId, newRun }));
+        const rank = lvlRec ? lvlRec.rank : null;
         const { newBest } = recordShift(profile, playedIndex, result, { levels: LEVELS.length });
         // Advance the campaign only on a successful shift.
         const isLast = levelIndex >= LEVELS.length - 1;
@@ -595,6 +723,8 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
           vehicleId,
           chronicle: chronicle || newChronicle(),
           newBest,
+          records: { level: lvlRec, campaign: campRec },
+          online: online.enabled ? { client: online, stage: playedIndex + 1, score: result.score, profile, memo: {} } : null,
           issue: records(profile).issue,
         });
       },
@@ -613,6 +743,10 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     toShop,
     toLeaderboard,
     toSettings,
+    toControls,
+    toName,
+    online,
+    device,
     attract,
     // Focus driving for keyboard / controller layers.
     focusMove,

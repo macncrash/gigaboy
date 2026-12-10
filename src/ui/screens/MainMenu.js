@@ -1,13 +1,17 @@
 // Title screen: the Gazette's front page over the live street (game/Attract).
-// Focus order = DOM order: Start Shift, Route map, Upgrades, Leaderboard, Settings.
+// Focus order = DOM order: Start Shift, Route map, Upgrades, Leaderboard, Settings, Controls.
+// The footer shows how to drive the menu with the device in hand (input/hints.js).
 import { esc, indexButton, masthead, money, page, stars, streetName, wire } from '../gazette/paper.js';
 import { icon, moodIcon } from '../gazette/icons.js';
 import { clean } from '../gazette/headlines.js';
+import { device } from '../../input/device.js';
+import { menuHint } from '../../input/hints.js';
+import { PAD_NAME } from '../../input/buttons.js';
 
 const MOOD = { golden_morning: 'Golden morning', noon: 'High noon', sunset: 'Sunset', overcast_rain: 'Rain', night: 'Night', bizarro_dusk: 'Bizarro dusk' };
 const clock = (t) => `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 
-export function MainMenu({ profile, level, levelIndex, levelCount = 6, reached = 0, best = null, vehicle, onStart, onRoute, onUpgrades, onLeaderboard, onSettings }) {
+export function MainMenu({ profile, level, levelIndex, levelCount = 6, reached = 0, best = null, vehicle, onStart, onRoute, onUpgrades, onLeaderboard, onSettings, onControls }) {
   const street = streetName(level.name);
   const item = clean(level.item);
   const sides = level.deliverSide == null ? 'both sides of the street' : 'one side of the street';
@@ -26,13 +30,29 @@ export function MainMenu({ profile, level, levelIndex, levelCount = 6, reached =
       ${indexButton({ act: 'upgrades', kicker: 'B1 · Classifieds', label: 'Upgrades', aside: `${money(profile.tips)} banked`, glyph: 'wrench' })}
       ${indexButton({ act: 'leaderboard', kicker: 'C1 · Sports', label: 'Leaderboard', aside: 'Standings', glyph: 'trophy' })}
       ${indexButton({ act: 'settings', kicker: 'D4 · Notices', label: 'Settings', aside: 'Sound, camera, quality', glyph: 'gear' })}
+      ${indexButton({ act: 'controls', kicker: 'D5 · Notices', label: 'Controls', aside: `<span data-ctl-aside>${controlsAside()}</span>`, glyph: 'pad' })}
     </nav>
     <footer class="gz-foot">
       <span class="gz-foot-rating">${stars(profile.starRating)}<small>Courier rating ${(+profile.starRating || 0).toFixed(1)}</small></span>
-      <span class="gz-keys">Arrows move · Enter selects · Esc goes back</span>
+      <span class="gz-keys" data-keys>${menuHint()}</span>
     </footer>`;
   const caption = `<b>On the beat.</b> ${esc(vehicle?.driver || 'Our courier')} rides ${esc(street)}. <span class="gz-live">Live</span>`;
   const el = page({ id: 'main', head, body, caption });
-  wire(el, { start: onStart, route: onRoute, upgrades: onUpgrades, leaderboard: onLeaderboard, settings: onSettings });
+  wire(el, { start: onStart, route: onRoute, upgrades: onUpgrades, leaderboard: onLeaderboard, settings: onSettings, controls: onControls });
+  const off = device.onChange(() => {
+    if (!el.isConnected) return;
+    el.querySelector('[data-keys]').innerHTML = menuHint();
+    el.querySelector('[data-ctl-aside]').textContent = controlsAside();
+  });
+  const onPad = () => el.isConnected && (el.querySelector('[data-ctl-aside]').textContent = controlsAside());
+  window.addEventListener('gb:pad', onPad);
+  el.unmount = () => {
+    off();
+    window.removeEventListener('gb:pad', onPad);
+  };
   return el;
+}
+
+function controlsAside() {
+  return device.pad?.connected ? PAD_NAME[device.kind] : 'Controller, keys, touch';
 }

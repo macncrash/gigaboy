@@ -5,6 +5,7 @@
 //            quality: 'auto'|'high'|'medium'|'low', tier, reduceMotion, touch }
 import { chip, esc, page, sectionHead, wire } from '../gazette/paper.js';
 import { icon } from '../gazette/icons.js';
+import { hint } from '../../input/hints.js';
 
 const seg = (key, value, options) =>
   `<div class="gz-seg" role="group">${options
@@ -27,7 +28,7 @@ function rows(s) {
       <div class="gz-seg"><button type="button" class="gz-seg-btn" data-act="track">Next track</button></div>
     </div>
     <div class="gz-set">
-      <div class="gz-set-label">${icon('camera')}<span><b>Camera</b><small>${s.touch ? 'CAM button' : 'C key'} switches in play</small></span></div>
+      <div class="gz-set-label">${icon('camera')}<span><b>Camera</b><small>${hint('camera')} switches in play</small></span></div>
       ${seg('camera', s.camera, [['chase', 'Chase'], ['iso', 'Isometric'], ['auto', 'Auto']])}
     </div>
     <div class="gz-set">
