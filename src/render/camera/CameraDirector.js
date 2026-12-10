@@ -18,6 +18,7 @@ import { features } from '../../game/features.js';
 import { ChaseCam } from './ChaseCam.js';
 import { IsoCam } from './IsoCam.js';
 import { isOccluder, occluderVariant } from './Occlusion.js';
+import { paletteColor } from '../MaterialLibrary.js';
 
 export const CAMERA_MODES = ['iso', 'chase'];
 
@@ -154,7 +155,33 @@ export class CameraDirector {
       this.rigs[this.mode].update(realDt, rider, fx);
     }
     this.rigs.chase.lift = this._trafficLift(rider);
+    this._marker(rider);
     this._occlude(rider);
+  }
+
+  // Z2: in the iso view the rider is ~25 px tall: a bright ring on the road
+  // under the bike says where it is, day or night (one small draw call, iso only).
+  _marker(rider) {
+    const on = !!rider?.object && !rider.down && (this._blend ? this._blend.to === 'iso' : this.mode === 'iso');
+    if (!on) {
+      if (this._ring) this._ring.visible = false;
+      return;
+    }
+    const scene = rider.object.parent?.parent ?? rider.object.parent;
+    if (!scene) return;
+    if (!this._ring) {
+      const g = new THREE.RingGeometry(0.82, 0.98, 40, 1);
+      g.rotateX(-Math.PI / 2);
+      const m = new THREE.MeshBasicMaterial({ color: paletteColor('paint.player_cyan'), transparent: true, opacity: 0.9, depthWrite: false, fog: false, toneMapped: false });
+      this._ring = new THREE.Mesh(g, m);
+      this._ring.name = 'iso-rider-ring';
+      this._ring.renderOrder = 5;
+      this._ring.castShadow = this._ring.receiveShadow = false;
+    }
+    if (this._ring.parent !== scene) scene.add(this._ring);
+    const p = rider.position;
+    this._ring.position.set(p.x, p.y + 0.12, p.z);
+    this._ring.visible = true;
   }
 
   // How far the chase camera must rise so no vehicle hides the rider (m).
@@ -258,14 +285,18 @@ export class CameraDirector {
     if (!rider?.object) return;
     const p = rider.position;
     const iso = !this._blend && this.mode === 'iso';
-    occ.keep(p.x, p.y + 1.0, p.z, iso ? 1.5 : 1.2, { ymin: 0.6, reach: 14 });
+    // (iso: a longer reach, so wires and eaves high over the rider are cut too)
+    occ.keep(p.x, p.y + 1.0, p.z, iso ? 1.6 : 1.2, { ymin: 0.6, reach: iso ? 30 : 14, rim: iso ? 0.35 : 0 });
     for (let i = 0; i < this._porchCount; i++) {
       const q = this._porches[i];
       const ahead = p.z - q.z;
       // Fade the hole in as the porch comes within KEEP_AHEAD.
       const k = 1 - THREE.MathUtils.smoothstep(ahead, KEEP_AHEAD * 0.7, KEEP_AHEAD);
       const s = Math.sign(q.x) || 1;
-      occ.keep(q.x + s * 0.5, q.y + 0.8, q.z, iso ? 2.4 : 1.8, { ymin: 1.3, reach: iso ? 26 : 20, strength: k });
+      // iso: a wider, soft-edged cut that only lifts what is above the porch
+      // roof (the roof and eaves go, the walls and porch stay) — not a
+      // hard-rimmed disc punched in a roof
+      occ.keep(q.x + s * 0.5, q.y + 0.8, q.z, iso ? 3.2 : 1.8, { ymin: iso ? q.y + 2.3 : 1.3, reach: iso ? 26 : 20, strength: k, rim: iso ? 0.5 : 0 });
     }
   }
 
@@ -312,6 +343,12 @@ export class CameraDirector {
     this._blend = null;
     this._watch = null;
     this.occlusion?.clear();
+    if (this._ring) {
+      this._ring.removeFromParent();
+      this._ring.geometry.dispose();
+      this._ring.material.dispose();
+      this._ring = null;
+    }
     this.bus = null;
   }
 }

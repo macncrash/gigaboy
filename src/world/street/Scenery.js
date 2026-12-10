@@ -575,6 +575,14 @@ export class Scenery {
     const { row, SL, R, p } = ctx;
     const M = this._m[0];
     M.multiplyMatrices(SL, L.Bs);
+    // Z2: the mirror world (L6): now and then a house leans, back off the
+    // street and sideways like a drunk, its foot on the ground (a shear: the
+    // lot, porch target and anchors do not move)
+    if (ctx.plan?.bizarro && hash(p.seed >>> 0, 0xb12) < 0.3 && p.span !== 2) {
+      const h = hash(p.seed >>> 0, 0xb13);
+      _fr.makeShear(0, 0, (h < 0.5 ? -1 : 1) * (0.05 + (h % 0.5) * 0.08), -(0.02 + (h % 0.25) * 0.12), 0, 0);
+      M.multiply(_fr);
+    }
     const lit = this.emit > 0.5 && !hh.night.dark && R.random() < 0.65;
     this.model(row, p.model, M, { paint: this._paint(p), mirror: L.mir < 0, lit, vars: p._vars });
     // shop signs and lamps that glow at night light the pavement too
@@ -599,7 +607,9 @@ export class Scenery {
     const deliverable = !!u.order;
     let mailbox = null;
     let raiseFlag;
-    if (p.deliverable && mb) {
+    // (Z2: a shop or a garage has its letter slot in the door, no suburban
+    // post mailbox on a commercial sidewalk)
+    if (p.deliverable && mb && !/^(shop_|bldg_garage)/.test(p.model)) {
       // The mailbox post stands in the park strip whatever the setback; the
       // household's own kind (post, brick pillar, letterbox), its trim colour.
       let name = `prop_mailbox_${hh?.mailbox ?? 'a'}`;
@@ -669,7 +679,9 @@ export class Scenery {
     const name = kind && this.models.has(kind) ? kind : treeFor(null, R.random(), 'yard');
     if (!this.models.has(name)) return;
     const t = R.random();
-    const tint = t < 0.12 ? TREE_TINTS.autumn : t < 0.4 ? TREE_TINTS.light : t < 0.6 ? TREE_TINTS.dark : null;
+    let tint = t < 0.12 ? TREE_TINTS.autumn : t < 0.4 ? TREE_TINTS.light : t < 0.6 ? TREE_TINTS.dark : null;
+    // Z2: in the mirror world some trees grow candy-coloured
+    if (ctx.plan?.bizarro && t > 0.55) tint = t < 0.72 ? TREE_TINTS.lilac : t < 0.86 ? TREE_TINTS.pink : TREE_TINTS.teal;
     const lean = name === 'tree_stump' ? 0 : R.random() * 6.28;
     this.model(row, name, local(this._m[2], SL, x, 0, z, lean, scale), { dist: Math.min(dist, name === 'tree_stump' ? 50 : dist), tint });
   }
@@ -982,4 +994,7 @@ const TREE_TINTS = {
   autumn: { M_Base: mix('white', 'foliage.autumn_a', 0.25) },
   light: { M_Base: mix('white', 'foliage.lime', 0.25) },
   dark: { M_Base: mix('white', 'trim.grey', 0.125) },
+  lilac: { M_Base: mix('white', 'siding.lavender', 0.75) },
+  pink: { M_Base: mix('white', 'flower.pink', 0.6) },
+  teal: { M_Base: mix('white', 'siding.teal', 0.6) },
 };

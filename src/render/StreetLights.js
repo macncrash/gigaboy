@@ -87,8 +87,12 @@ const WET_ALBEDO = /* glsl */ `
 	#endif
 	#ifdef GB_DAMP
 	if ( gbLX.x > 0.0 ) {
+		// Z2: under a storm sky a lime lawn goes a deep, dull green
+		float gLimeD = clamp( ( diffuseColor.g - max( diffuseColor.r, diffuseColor.b ) ) * 4.0, 0.0, 1.0 );
 		float gl = dot( diffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) );
-		diffuseColor.rgb = max( mix( vec3( gl ), diffuseColor.rgb, 1.0 + 0.3 * gbLX.x ), 0.0 ) * mix( 1.0, 0.7, gbLX.x );
+		// wet paving deepens (a little more saturated); grass goes a dull, dark green
+		diffuseColor.rgb = max( mix( vec3( gl ), diffuseColor.rgb, 1.0 + 0.3 * gbLX.x * ( 1.0 - gLimeD ) - 0.45 * gbLX.x * gLimeD ), 0.0 ) * mix( 1.0, 0.7, gbLX.x );
+		diffuseColor.rgb *= mix( vec3( 1.0 ), vec3( 0.78, 0.7, 0.62 ), gLimeD * gbLX.x );
 	}
 	#endif
 #endif
@@ -169,7 +173,11 @@ const POOLS = /* glsl */ `
 			gRef += lc.rgb * s * ( lc.w > 0.5 || lp.w <= 0.0 ? 1.0 : 0.2 ) / ( 1.0 + d * 0.05 );
 			#endif
 		}
-		reflectedLight.directDiffuse += gSum * material.diffuseColor;
+		// Z2: lamp light on grass reads as a warm, muted pool, not neon lime
+		vec3 gDc = material.diffuseColor;
+		float gLime = clamp( ( gDc.g - max( gDc.r, gDc.b ) ) * 4.0, 0.0, 1.0 );
+		gDc = mix( gDc, vec3( dot( gDc, vec3( 0.299, 0.587, 0.114 ) ) ) * vec3( 1.0, 0.94, 0.82 ), gLime * 0.6 );
+		reflectedLight.directDiffuse += gSum * gDc;
 		#ifdef GB_WET
 		float fres = 0.06 + 0.94 * pow( 1.0 - clamp( dot( gV, vec3( 0.0, 1.0, 0.0 ) ), 0.0, 1.0 ), 5.0 );
 		reflectedLight.indirectSpecular += gRef * gbWetK * 0.09;

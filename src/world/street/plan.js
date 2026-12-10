@@ -70,7 +70,7 @@ const ROOFS = {
   ranch: 'asphalt:6 weathered:4 charcoal:3 brown:2 black:1 cedar:1',
   cottage: 'cedar:3 asphalt:3 weathered:2 slate:2 moss:1 terracotta:1',
   modern: 'charcoal:3 black:3 weathered:2 galvanised:2',
-  flat: 'charcoal:3 black:3 weathered:2 asphalt:2',
+  flat: 'charcoal:3 black:2 weathered:2 asphalt:2 galvanised:2 slate:1', // (Z2: some light membrane / tin roofs, as seen from the iso view)
 };
 const expand = (spec, fmt) =>
   spec
@@ -278,6 +278,7 @@ export class Plan {
     this.info = info;
     this.deliverSide = deliverSide;
     this.trains = !!level.trains;
+    this.bizarro = level.preset === 'bizarro_dusk'; // Z2: the mirror world's street has its oddities (Scenery)
     this.customersOnly = !!customersOnly && deliverSide == null;
     const v = topSpeed(level);
     this.firstOrderZ = -FIRST_ORDER_T * v;
