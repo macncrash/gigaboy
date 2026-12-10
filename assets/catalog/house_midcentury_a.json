@@ -1,0 +1,42 @@
+{
+  "name": "house_midcentury_a",
+  "kind": "static",
+  "lots": 1,
+  "size": [
+    13.61,
+    5.3,
+    12.2
+  ],
+  "tris": {
+    "lod0": 7000,
+    "lod1": 1400
+  },
+  "maxKb": 130,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porchlight": null,
+    "karen": null,
+    "driveway": null
+  },
+  "paint": {
+    "A": "siding.mint",
+    "B": "trim.white",
+    "C": "roof.charcoal"
+  },
+  "placeholder_color": "#9DB38A",
+  "variants": [
+    "var_sunshade",
+    "var_planter",
+    "var_solar",
+    "var_cooler",
+    "var_satdish"
+  ]
+}
