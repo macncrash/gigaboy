@@ -315,12 +315,11 @@
     "B2": {
       "owns": [
         "src/world/ambient/**",
-        "src/world/street/Ambient.js",
-        "src/world/street/ambient/**",
-        "src/gameplay/hazards/dog.js",
         "src/gameplay/hazards/karen.js",
         "src/gameplay/hazards/dog*.js",
-        "src/gameplay/hazards/karen*.js",
+        "src/gameplay/hazards/kid*.js",
+        "src/gameplay/hazards/jogger*.js",
+        "src/gameplay/hazards/ball*.js",
         "src/game/features.js",
         "src/core/events.js",
         "scripts/harness/scenarios/b2.mjs"
