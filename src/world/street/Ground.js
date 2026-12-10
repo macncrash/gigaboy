@@ -356,36 +356,170 @@ export class Ground {
     q.rect(sx(6.7), sx(7.1), z, z + lane * (ROAD_HALF - 0.3), 0.006, uv, white);
   }
 
-  // Manholes, patches and drains, deterministic per plan.
+  // S1b: a road with history, deterministic per plan: asphalt patches and
+  // utility cuts, sealed and open cracks, faded and re-painted markings, an
+  // old lane line ghosting through; worn and dirt park strips; replaced,
+  // stained and cracked sidewalk flags; worn lawn at the corners. Manholes and
+  // storm drains are models now (Scenery places them per row). All flat decals
+  // a few mm up: nothing changes collision or ride height.
   _roadDecals(q, zA, zB, crosses, plan) {
     const r = new Rng((plan?.seed ?? 7) ^ 0x9e3779b9);
     const uv = (x, z) => [x / 3, z / 3];
     const near = (z, pad) => crosses.some((c) => Math.abs(c.z - z) < ROAD_HALF + pad);
-    const metal = paletteColor('metal.steel');
-    const rim = new THREE.Color().lerpColors(paletteColor('asphalt.base'), paletteColor('concrete.foundation'), 0.35);
-    const lid = new THREE.Color().lerpColors(paletteColor('metal.steel'), paletteColor('asphalt.base'), 0.35);
-    // Patches: a shade off the asphalt, never a black hole.
-    const patch = new THREE.Color().lerpColors(paletteColor('asphalt.base'), paletteColor('asphalt.patch'), 0.45);
-    for (let z = zA - 20; z > zB; z -= 26 + r.random() * 40) {
-      if (near(z, 3)) continue;
-      const x = (r.random() - 0.5) * 3.6;
-      // manhole: a round rim and cover
-      this._round(q, x, z, 0.46, 0.005, rim, 14);
-      this._round(q, x, z, 0.38, 0.006, lid, 14);
-    }
-    for (let z = zA - 10; z > zB; z -= 22 + r.random() * 36) {
+    const base = paletteColor('asphalt.base');
+    const mixc = (a, b, t) => new THREE.Color().lerpColors(typeof a === 'string' ? paletteColor(a) : a, typeof b === 'string' ? paletteColor(b) : b, t);
+    // Patches: a shade off the asphalt, never a black hole; some newer (darker), some old (paler).
+    const patchNew = mixc(base, 'asphalt.patch', 0.55);
+    const patchOld = mixc(base, 'concrete.foundation', 0.16);
+    const seam = mixc(base, 'ink', 0.45);
+    const crack = mixc(base, 'ink', 0.38);
+    const sealed = mixc(base, 'ink', 0.6);
+    for (let z = zA - 10; z > zB; z -= 18 + r.random() * 30) {
       if (near(z, 2)) continue;
-      const w = 0.7 + r.random() * 1.6;
-      const d = 0.8 + r.random() * 2.2;
+      const w = 0.7 + r.random() * 1.8;
+      const d = 0.8 + r.random() * 2.4;
       const x = (r.random() - 0.5) * (STREET_W - w - 1);
-      q.rect(x - w / 2, x + w / 2, z, z - d, 0.003, uv, patch);
+      const col = r.random() < 0.5 ? patchNew : patchOld;
+      // an irregular patch: two overlapping rectangles, a seam round the bigger one
+      q.rect(x - w / 2 - 0.03, x + w / 2 + 0.03, z + 0.03, z - d - 0.03, 0.0025, uv, seam);
+      q.rect(x - w / 2, x + w / 2, z, z - d, 0.003, uv, col);
+      if (r.random() < 0.6) {
+        const w2 = w * (0.4 + r.random() * 0.4);
+        const x2 = x + (r.random() < 0.5 ? -1 : 1) * (w / 2);
+        q.rect(x2 - w2 / 2, x2 + w2 / 2, z - d * 0.2, z - d * (0.5 + r.random() * 0.5), 0.0032, uv, col);
+      }
     }
-    // storm drains at the kerb
-    for (let z = zA - 15; z > zB; z -= 30 + r.random() * 25) {
-      if (near(z, 2)) continue;
-      for (const side of [-1, 1]) if (r.random() < 0.6) q.rect(side * (ROAD_HALF - 0.05), side * (ROAD_HALF - 0.5), z, z - 0.9, 0.005, uv, metal);
+    // Utility cuts: a long trench patch across one lane, from the gutter to the crown.
+    for (let z = zA - 40 - r.random() * 40; z > zB; z -= 70 + r.random() * 90) {
+      if (near(z, 4)) continue;
+      const s = r.random() < 0.5 ? -1 : 1;
+      const w = 0.5 + r.random() * 0.4;
+      const x0 = s * (ROAD_HALF - 0.1);
+      const x1 = s * (0.2 + r.random() * 0.8);
+      q.rect(x0, x1, z + w / 2 + 0.04, z - w / 2 - 0.04, 0.0026, uv, seam);
+      q.rect(x0, x1, z + w / 2, z - w / 2, 0.0034, uv, r.random() < 0.6 ? patchNew : patchOld);
+      // and the square cut where it reached the main in the middle
+      if (r.random() < 0.5) q.rect(x1 - 0.6, x1 + 0.6, z + 0.6, z - 0.6, 0.0036, uv, patchNew);
     }
-    void zB;
+    // Cracks: jagged lines, open (grey) or tar-sealed (black), mostly near the gutters.
+    for (let z = zA - 5; z > zB; z -= 6 + r.random() * 14) {
+      if (near(z, 1)) continue;
+      const edge = r.random() < 0.65;
+      let x = edge ? (r.random() < 0.5 ? -1 : 1) * (ROAD_HALF - 0.4 - r.random() * 1.0) : (r.random() - 0.5) * 6;
+      let zz = z;
+      const col = r.random() < 0.5 ? sealed : crack;
+      const wide = col === sealed ? 0.07 : 0.035;
+      const n = 4 + r.int(6);
+      const dir = r.random() < 0.7 ? 0 : r.random() < 0.5 ? 1 : -1; // along or across
+      for (let k = 0; k < n; k++) {
+        const nx = x + (dir ? dir * (0.3 + r.random() * 0.4) : (r.random() - 0.5) * 0.5);
+        const nz = zz - (dir ? (r.random() - 0.5) * 0.4 : 0.3 + r.random() * 0.6);
+        if (Math.abs(nx) > ROAD_HALF - 0.05) break;
+        this._seg(q, x, zz, nx, nz, wide, 0.0042, col);
+        x = nx;
+        zz = nz;
+      }
+    }
+    // Markings: some centre dashes worn pale, some stretches freshly re-painted
+    // a little off the old line; an old edge line ghosting through.
+    const yellow = paletteColor('asphalt.line_yellow');
+    const faded = mixc(base, yellow, 0.4);
+    const fresh = mixc(yellow, 'white', 0.25);
+    const white = paletteColor('asphalt.line_white');
+    const ghost = mixc(base, white, 0.22);
+    for (let z = zA - 30; z > zB; z -= 60 + r.random() * 80) {
+      if (near(z, 8)) continue;
+      const len = 18 + r.random() * 30;
+      const kind = r.random();
+      if (kind < 0.4) {
+        // a re-painted stretch: brighter dashes, slightly off the old centre
+        const off = (r.random() - 0.5) * 0.2;
+        for (let d = 0; d < len; d += 12) if (!near(z - d, 6)) q.rect(off - 0.08, off + 0.08, z - d, z - d - 4.4, 0.0045, uv, fresh);
+      } else if (kind < 0.75) {
+        // the old edge line, a lane narrower than today's
+        const s = r.random() < 0.5 ? -1 : 1;
+        const xg = s * (ROAD_HALF - 1.0 - r.random() * 0.4);
+        q.rect(xg - 0.06, xg + 0.06, z, z - len, 0.0028, uv, ghost);
+      } else {
+        // a worn crossing-style stop bar that was never removed
+        q.rect(-ROAD_HALF + 0.6, -0.3, z, z - 0.35, 0.0028, uv, faded);
+      }
+    }
+    // Park strips: worn bare and dirt where people step off the kerb; sidewalk
+    // flags replaced (paler), stained (darker), cracked.
+    const dirt = mixc('grass.dry', 'foliage.mulch', 0.55);
+    const bare = paletteColor('grass.dry');
+    const newFlag = mixc('concrete.sidewalk', 'white', 0.3);
+    const oldFlag = mixc('concrete.sidewalk', 'concrete.foundation', 0.5);
+    const flagCrack = mixc('concrete.sidewalk', 'ink', 0.45);
+    const Y = KERB_H + 0.004;
+    for (const side of [-1, 1]) {
+      const sx = (x) => side * x;
+      for (let z = zA - r.random() * 10; z > zB; z -= 9 + r.random() * 22) {
+        if (near(z, 3)) continue;
+        // a worn patch of the strip
+        const L = 0.8 + r.random() * 2.6;
+        const col = r.random() < 0.45 ? dirt : bare;
+        this._blob(q, sx(ROAD_HALF + KERB_W + 0.4), Y, z, 0.35, L / 2, col, r);
+      }
+      for (let z = zA - r.random() * 8; z > zB; z -= 6 + r.random() * 16) {
+        if (near(z, 3)) continue;
+        // one sidewalk flag (1.5 m on the 1.5 m joints)
+        const z0 = Math.ceil(z / 1.5) * 1.5;
+        const t = r.random();
+        if (t < 0.35) q.rect(sx(SIDEWALK_IN + 0.02), sx(LOT_LINE - 0.02), z0 - 0.04, z0 - 1.46, Y, uv, newFlag);
+        else if (t < 0.6) q.rect(sx(SIDEWALK_IN + 0.02), sx(LOT_LINE - 0.02), z0 - 0.04, z0 - 1.46, Y, uv, oldFlag);
+        // cracks across it
+        const n = 1 + r.int(3);
+        let x = SIDEWALK_IN + 0.05;
+        let zz = z0 - 0.2 - r.random() * 1.1;
+        for (let k = 0; k < n + 2; k++) {
+          const nx = Math.min(LOT_LINE - 0.05, x + 0.25 + r.random() * 0.3);
+          const nz = zz + (r.random() - 0.5) * 0.4;
+          this._seg(q, sx(x), zz, sx(nx), nz, 0.03, Y + 0.001, flagCrack);
+          x = nx;
+          zz = nz;
+          if (x >= LOT_LINE - 0.06) break;
+        }
+      }
+    }
+    // Worn lawn at the corners of cross streets (people cut the corner).
+    for (const c of crosses) {
+      if (!c.sides) continue;
+      for (const side of c.sides) for (const e of [-1, 1]) {
+        if (r.random() < 0.3) continue;
+        this._blob(q, side * (LOT_LINE + 0.9 + r.random() * 0.8), Y, c.z + e * (ROAD_HALF + 2.6 + r.random()), 0.7 + r.random() * 0.5, 1.2 + r.random(), r.random() < 0.5 ? dirt : bare, r);
+      }
+    }
+  }
+
+  /** A thin quad from (x0, z0) to (x1, z1), `w` wide, at y. */
+  _seg(q, x0, z0, x1, z1, w, y, color) {
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const l = Math.hypot(dx, dz) || 1;
+    const nx = (-dz / l) * (w / 2);
+    const nz = (dx / l) * (w / 2);
+    const P = [[x0 - nx, y, z0 - nz], [x1 - nx, y, z1 - nz], [x1 + nx, y, z1 + nz], [x0 + nx, y, z0 + nz]];
+    // keep the winding facing up
+    const up = (P[1][0] - P[0][0]) * (P[3][2] - P[0][2]) - (P[1][2] - P[0][2]) * (P[3][0] - P[0][0]) < 0;
+    const Q = up ? P : [P[0], P[3], P[2], P[1]];
+    q.quad(...Q, [0, 1, 0], Q.map((p) => [p[0] / 3, p[2] / 3]), color);
+  }
+
+  /** An irregular flat blob (rx across, rz along) at y. */
+  _blob(q, x, y, z, rx, rz, color, r) {
+    const n = 10;
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const k = 0.7 + r.random() * 0.35;
+      pts.push([x + Math.cos(a) * rx * k, y, z - Math.sin(a) * rz * k]);
+    }
+    for (let i = 0; i < n; i += 2) {
+      const P = [[x, y, z], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]];
+      q.quad(P[0], P[1], P[2], P[3], [0, 1, 0], P.map((p) => [p[0] / 3, p[2] / 3]), color);
+    }
   }
 
   /** A flat n-gon (fan of degenerate quads). */
