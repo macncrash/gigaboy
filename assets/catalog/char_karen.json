@@ -31,6 +31,7 @@
   ],
   "paint": {
     "A": "cloth.pink",
+    "B": "cloth.white",
     "skin": "skin.a"
   },
   "placeholder_color": "#FF8A2B"
