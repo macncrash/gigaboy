@@ -1,5 +1,43 @@
 # GIGaBOY — Roadmap & Design Notes
 
+## 0. Where it stands (after the 3D overhaul, December 2026)
+
+The game went from boxes under an isometric camera to a chase-camera 3D game
+with ~180 Blender-scripted models, planned streets that differ per level,
+ambient people, weather and time of day, crash effects, newspaper menus,
+controller support and local high scores. What an adversarial review still
+found weak, in rough priority order — these are the next things to do:
+
+- **Level 5 is tight.** A human-ish autopilot finishes with 2–6 s to spare.
+  Targets and time limits are hand-tuned; change them only with play-testing.
+- **A clean run is not yet possible**: a perfect pilot still misses 1–8 orders
+  a level (orders too close together around side changes). Space customers
+  to what one rider can reach, or stop counting those.
+- **Isometric camera** is the weaker view: mostly bare roofs with identical
+  rooftop units, and a dithered patch where the see-through cut crosses a
+  tree. Needs roof variety and an eave-height cut.
+- **Level 2 shops** all carry the same awning and sign; needs variant awning
+  colours and sign text, and more shopfront types (bakery, pharmacy, vacant).
+- **Level 6** reads as "bizarro" mostly from its sky; the regular order beat
+  on its left side remains.
+- **Animation**: customers pick up parcels stiffly, doors do not open, the
+  dog's run is blocky.
+- **Audio has not been mixed by ear** — everything is synthesized and was
+  only checked by level meters.
+- **Keyboard keys cannot be remapped** (controller buttons can).
+- **Online scoreboard**: the client (`src/online/`) is complete and tested
+  against a mock server but switched off; it needs a server URL, CORS that
+  allows `file://` (`null` origin), and server-side acceptance of runs.
+- **Slow devices**: load-to-menu is ~3 s on a 6×-throttled CPU (the menu's
+  backdrop street builds every model up front); ambient people do not yet use
+  the street's published benches and bus stops.
+- Not tested on real phones, iOS Safari, or with a real controller — only in
+  headless Chromium with simulated devices.
+
+The sections below are the older design notes; items marked ✅ are done.
+
+---
+
 This is the living plan for where the game goes next, and how to keep the code
 generic enough that the underlying pieces become a reusable **"lane-runner
 engine"** someone else could fork to make a different game.
@@ -67,14 +105,16 @@ Status legend: ✅ done · 🔜 next · 📋 planned
 - ✅ **Train tracks + level crossing** — `trains` level flag (levels 4-5). Lights
   flash, booms drop, a train sweeps across; the tracks are lethal while the gates
   are down, so you must BRAKE and wait. Fatal if you barrel through.
-- 📋 **Intersections** — cross-traffic from side streets; cars enter from ±X
+- 🔜 **Intersections** — cross streets exist in the street plan; cross-traffic
+  entering from ±X is still to do
 - 📋 **Hills** — vertical road undulation: ascending slows you, descending
   speeds you up and lengthens throws (camera pitch + a height curve on the road)
 - 📋 **Construction zones** — cones/barriers that narrow the rideable lane
 - ✅ **Serve bot** — rival sidewalk delivery robot (Serve/Starship-style) that
   trundles across the road; crossing rate scales with ride speed so it's a real
   obstacle on every level
-- 📋 **Sprinklers, dog off a leash, skateboarders, e-scooter clutter**
+- ✅ **Dog off a leash** (bolts from a yard, chases from behind — boost or steer away), **ball in the road**, sprinklers
+- 📋 Skateboarders, e-scooter clutter
 
 Implementation note: hills + the eventual side-scroller both want the road to be
 a **height/Y curve sampled by Z**, not a flat plane — plan that data structure
@@ -96,8 +136,9 @@ they should be a per-level config flag, not a rewrite.
 - 📋 **Side-scroller levels** — rotate the whole rig 90°: scroll along X, throw
   up/down, gravity-style lane changes. This is the most work; gate it behind the
   engine refactor so the renderer/camera/scroll are already config-driven.
-- 📋 **Night / weather levels** — rain (slippery steering, reduced grip), fog
-  (shorter draw distance), snow.
+- ✅ **Night / weather levels** — level 4 rain (wet road, lightning), level 5 night
+  (lit windows, streetlight pools).
+- 📋 Slippery steering in rain, fog, snow.
 
 Sequencing: do **inverted steering** first (cheapest, high novelty), then
 reverse scroll, then commit to side-scroller only after the engine split.
