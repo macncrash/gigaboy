@@ -302,6 +302,9 @@ export class Throws {
     if (hit.result === 'window') {
       this.session.delivery('window', at, lot);
       this.rider.react?.('window', it.side);
+      // Through the glass: the parcel carries on into the house and is gone.
+      const win = lot.window;
+      if (win) return { kind: 'mailbox', mailbox: new THREE.Vector3(win.x + Math.sign(win.x) * 0.6, Math.max(at.y, 1.2), at.z) };
       return { kind: 'bounce', facadeX: facade(lot) };
     }
     this.markDelivered(lot);

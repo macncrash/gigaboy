@@ -20,6 +20,8 @@ import { visualAt } from './AimGuide.js';
 // they fly ~1.55x their settled size (and shrink back as they land).
 const FLIGHT_SCALE = 2.0;
 const REST_SCALE = 1.3;
+const SLIDE_MAX = 0.3; // m a parcel may slide on the deck (stays well inside the catch radius)
+const SLIDE_FRICTION = 9; // 1/s
 const MAX_REST = 10;
 const REST_BEHIND = 28; // m behind the rider before a settled item is dropped
 const TRAIL = 64;
@@ -132,6 +134,16 @@ export class Flight {
         m.rotation.y += it.wobble * dt;
         if (t < it.hit.t - 0.02) this._puff(m.position);
         if (it.t >= it.hit.t) this._land(it);
+      } else if (it.state === 'slide') {
+        const v = it.vel;
+        const step = Math.min(v.length() * dt, SLIDE_MAX - it.slid);
+        if (step > 1e-4) {
+          m.position.addScaledVector(v, step / v.length());
+          it.slid += step;
+          m.rotation.y += it.side * step * 1.4;
+        }
+        v.multiplyScalar(Math.exp(-SLIDE_FRICTION * dt));
+        if (v.lengthSq() < 0.04 || it.slid >= SLIDE_MAX - 1e-3) it.state = 'rest';
       } else if (it.state === 'bounce') {
         this._bounce(it, dt);
       } else if (it.state === 'mailbox') {
@@ -175,7 +187,13 @@ export class Flight {
     const how = it.onLand?.(it) || { kind: 'bounce' };
     if (how.facadeX) it.facadeX = how.facadeX;
     if (how.kind === 'deck') {
-      it.state = 'rest';
+      // Land with weight: keep a little of the travel and scrub it off across
+      // the deck (a short, bounded slide) before the parcel squashes to rest.
+      it.state = 'slide';
+      it.traj.vel(it.hit.t, it.vel);
+      it.vel.y = 0;
+      it.vel.multiplyScalar(0.35);
+      it.slid = 0;
     } else if (how.kind === 'mailbox' && how.mailbox) {
       it.state = 'mailbox';
       it.mailbox = how.mailbox.clone();
