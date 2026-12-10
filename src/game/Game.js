@@ -259,6 +259,9 @@ export class Game {
   _present(dt) {
     this.cameras.update(this.time.realDt, this.rider, this.fx);
     this.atmosphere.update(dt, this.rider.position, this.camera);
+    const flash = this.atmosphere.rain?.flash ?? 0;
+    if (flash > 0.05 && !this._flashing) this.bus.emit(EV.LIGHTNING, { power: flash });
+    this._flashing = flash > 0.02;
     this.fx.update(dt);
   }
 

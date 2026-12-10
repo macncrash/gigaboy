@@ -92,3 +92,25 @@ Before/after pairs at the same spots on all six levels in both cameras, a
 phone shot, a night shot; close-ups of ten different lots with the household
 named. Read your own images against the owner's sentence and say which
 frames could still be a training simulator.
+
+## Since this brief was written (merged; read the code)
+
+- **B3 changed your files** (marked `// B3`): `Batcher.js` wraps batch
+  materials with `streetLit(...)` (light pools, lit windows per house via a
+  `'M_Glass|bldg'` batch, per-material `tint` maps); `Ground.js` wraps its
+  materials with `streetLightMaterial(..., {wet, damp})`; `Scenery.js`
+  places lamps through `_streetlight(...)` and `_porchLamp(...)`, which
+  register lights with `render/StreetLights.js` (some lamps are out or
+  flicker, some porches dark). **Keep those hooks**: every lamp you place —
+  including `prop_streetlight_b`, the bus stop, shop signs with `glow_*`
+  nodes, the call box — goes through them or calls `streetLights.add`.
+  Wet-road reflections and night pools must still work on anything you add
+  to the ground.
+- B3's request to you: let `Batcher` adopt the occluder variant itself
+  (`CameraDirector._adoptOccluders` currently re-wraps batch materials that
+  lack `GB_OCCLUDER`; `streetLit` preserves the defines as a workaround).
+- Shops and civic buildings (`shop_*`, `bldg_*`) are registered as buildings.
+  `bldg_garage_a` has `door_roll` and `anchor_driveway`; `prop_garage_a` has
+  `door_roll` — open some, part-open others.
+- Night matters: households should show in the dark too (which windows are
+  lit, a TV flicker, porch light on for the customer, a garage light).

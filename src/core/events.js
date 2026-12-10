@@ -74,6 +74,8 @@ export const EV = {
   RIDER_FLINCH: 'rider:flinch',
   /** { kind: 'window', at, lotId } — Breakables: a pane shattered (the hole stays for the shift). */
   BREAK: 'break',
+  /** { power: 0..1 } — a lightning flash began (render/Rain); thunder follows in the audio. */
+  LIGHTNING: 'weather:lightning',
 };
 
 // Richer optional payload fields wave-1 emitters may add to the events above
