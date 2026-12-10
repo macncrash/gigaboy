@@ -1,0 +1,14 @@
+{
+  "name": "prop_manhole",
+  "kind": "static",
+  "size": [
+    1.12,
+    0.04,
+    1.03
+  ],
+  "tris": {
+    "lod0": 400
+  },
+  "maxKb": 8,
+  "placeholder_color": "#3C4048"
+}

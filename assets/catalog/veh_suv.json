@@ -1,0 +1,29 @@
+{
+  "name": "veh_suv",
+  "kind": "static",
+  "size": [
+    2.11,
+    1.91,
+    4.9
+  ],
+  "tris": {
+    "lod0": 3000
+  },
+  "maxKb": 50,
+  "nodes": [
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR"
+  ],
+  "anchors": {
+    "headlight_L": null,
+    "headlight_R": null,
+    "taillight_L": null,
+    "taillight_R": null
+  },
+  "paint": {
+    "A": "roof.slate"
+  },
+  "placeholder_color": "#4E5A73"
+}

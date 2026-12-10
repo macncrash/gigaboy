@@ -1,0 +1,17 @@
+{
+  "name": "prop_bench",
+  "kind": "static",
+  "size": [
+    1.8,
+    0.88,
+    0.6
+  ],
+  "tris": {
+    "lod0": 480
+  },
+  "maxKb": 10,
+  "anchors": {
+    "seat": null
+  },
+  "placeholder_color": "#B8875A"
+}

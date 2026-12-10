@@ -1,0 +1,23 @@
+{
+  "name": "veh_car_cover",
+  "kind": "static",
+  "size": [
+    1.92,
+    1.43,
+    4.3
+  ],
+  "tris": {
+    "lod0": 3000
+  },
+  "maxKb": 50,
+  "nodes": [
+    "wheel_FL",
+    "wheel_FR",
+    "wheel_RL",
+    "wheel_RR"
+  ],
+  "paint": {
+    "A": "metal.aluminium"
+  },
+  "placeholder_color": "#B9BEC6"
+}

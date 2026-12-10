@@ -1,0 +1,14 @@
+{
+  "name": "prop_storm_drain",
+  "kind": "static",
+  "size": [
+    1.61,
+    0.18,
+    0.98
+  ],
+  "tris": {
+    "lod0": 400
+  },
+  "maxKb": 8,
+  "placeholder_color": "#3C4048"
+}

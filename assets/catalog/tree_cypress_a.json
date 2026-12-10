@@ -1,0 +1,19 @@
+{
+  "name": "tree_cypress_a",
+  "kind": "static",
+  "size": [
+    2.25,
+    11.1,
+    2.03
+  ],
+  "tris": {
+    "lod0": 1000,
+    "lod1": 250
+  },
+  "maxKb": 20,
+  "nodes": [
+    "lod0",
+    "lod1"
+  ],
+  "placeholder_color": "#2F5E3B"
+}

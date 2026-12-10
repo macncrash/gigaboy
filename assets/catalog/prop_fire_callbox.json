@@ -1,0 +1,17 @@
+{
+  "name": "prop_fire_callbox",
+  "kind": "static",
+  "size": [
+    0.36,
+    1.9,
+    0.3
+  ],
+  "tris": {
+    "lod0": 450
+  },
+  "maxKb": 10,
+  "anchors": {
+    "glow_lamp": null
+  },
+  "placeholder_color": "#E24A3B"
+}

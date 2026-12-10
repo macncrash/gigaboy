@@ -1,0 +1,14 @@
+{
+  "name": "prop_cone",
+  "kind": "static",
+  "size": [
+    0.35,
+    0.7,
+    0.35
+  ],
+  "tris": {
+    "lod0": 200
+  },
+  "maxKb": 6,
+  "placeholder_color": "#F07A2A"
+}

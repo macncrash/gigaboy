@@ -1,0 +1,14 @@
+{
+  "name": "prop_trash_can_public",
+  "kind": "static",
+  "size": [
+    0.62,
+    1,
+    0.65
+  ],
+  "tris": {
+    "lod0": 450
+  },
+  "maxKb": 8,
+  "placeholder_color": "#3F5B4A"
+}

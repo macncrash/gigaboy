@@ -1,0 +1,17 @@
+{
+  "name": "prop_newsbox",
+  "kind": "static",
+  "size": [
+    0.5,
+    1.03,
+    0.49
+  ],
+  "tris": {
+    "lod0": 400
+  },
+  "maxKb": 11,
+  "paint": {
+    "A": "hazard.red"
+  },
+  "placeholder_color": "#E24A3B"
+}

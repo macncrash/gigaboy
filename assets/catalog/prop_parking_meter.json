@@ -1,0 +1,14 @@
+{
+  "name": "prop_parking_meter",
+  "kind": "static",
+  "size": [
+    0.23,
+    1.39,
+    0.19
+  ],
+  "tris": {
+    "lod0": 300
+  },
+  "maxKb": 8,
+  "placeholder_color": "#D8DCE2"
+}

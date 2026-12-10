@@ -1,0 +1,19 @@
+{
+  "name": "tree_stump",
+  "kind": "static",
+  "size": [
+    1.42,
+    0.97,
+    1.55
+  ],
+  "tris": {
+    "lod0": 500,
+    "lod1": 150
+  },
+  "maxKb": 12,
+  "nodes": [
+    "lod0",
+    "lod1"
+  ],
+  "placeholder_color": "#6B4A35"
+}

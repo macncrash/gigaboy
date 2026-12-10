@@ -1,0 +1,17 @@
+{
+  "name": "prop_barrier",
+  "kind": "static",
+  "size": [
+    1.6,
+    1.27,
+    1.11
+  ],
+  "tris": {
+    "lod0": 420
+  },
+  "maxKb": 12,
+  "anchors": {
+    "glow_lamp": null
+  },
+  "placeholder_color": "#F07A2A"
+}

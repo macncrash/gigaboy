@@ -1,0 +1,19 @@
+{
+  "name": "prop_bus_stop",
+  "kind": "static",
+  "size": [
+    3.54,
+    2.77,
+    1.85
+  ],
+  "tris": {
+    "lod0": 500
+  },
+  "maxKb": 16,
+  "anchors": {
+    "seat": null,
+    "wait": null,
+    "flag": null
+  },
+  "placeholder_color": "#34465E"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "prop_hedge_tall_2m",
+  "kind": "static",
+  "size": [
+    2.22,
+    2.14,
+    1.03
+  ],
+  "tris": {
+    "lod0": 500,
+    "lod1": 150
+  },
+  "maxKb": 12,
+  "nodes": [
+    "lod0",
+    "lod1"
+  ],
+  "placeholder_color": "#3E6E34"
+}

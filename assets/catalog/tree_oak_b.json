@@ -1,0 +1,19 @@
+{
+  "name": "tree_oak_b",
+  "kind": "static",
+  "size": [
+    8.45,
+    11.32,
+    6.85
+  ],
+  "tris": {
+    "lod0": 1600,
+    "lod1": 400
+  },
+  "maxKb": 32,
+  "nodes": [
+    "lod0",
+    "lod1"
+  ],
+  "placeholder_color": "#3E6E34"
+}

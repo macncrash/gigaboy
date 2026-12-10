@@ -1,0 +1,14 @@
+{
+  "name": "prop_street_sign",
+  "kind": "static",
+  "size": [
+    0.82,
+    3.28,
+    0.82
+  ],
+  "tris": {
+    "lod0": 500
+  },
+  "maxKb": 10,
+  "placeholder_color": "#3F5B4A"
+}
