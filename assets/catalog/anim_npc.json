@@ -1,7 +1,7 @@
 {
   "name": "anim_npc",
   "kind": "animlib",
-  "maxKb": 96,
+  "maxKb": 120,
   "clips": [
     "rest",
     "idle",

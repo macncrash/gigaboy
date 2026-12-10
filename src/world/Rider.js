@@ -123,7 +123,7 @@ export class Rider {
       this.bike = bike;
       this.wheels = [nodes.wheel_rear, nodes.wheel_front].filter(Boolean);
       // rad per metre = 1 / wheel radius (the rear axle's height).
-      this.wheelSpin = 1 / Math.max(0.15, nodes.wheel_rear?.position.y || 0.34);
+      this.wheelSpin = 1 / Math.max(0.15, (nodes.wheel_rear ?? nodes.wheel_front)?.position.y || 0.34);
       this.steerPivot = nodes.steer_pivot || null;
       this.steerRest = this.steerPivot ? this.steerPivot.rotation.y : 0;
       this.crank = ride.pedals ? nodes.crank || null : null;
