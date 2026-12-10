@@ -22,13 +22,13 @@
 import * as THREE from 'three';
 import { Batcher } from './Batcher.js';
 import { deckBox, extract, measure, mirrorGeometry, proceduralKit } from './kit.js';
-import { LANDING_Y, LANDING_Z, RAIL_HALF, STYLES } from './plan.js';
+import { DISTRICTS, LANDING_Y, LANDING_Z, RAIL_HALF, STYLES } from './plan.js';
 import { Rng } from '../../core/Rng.js';
 import { detectTier } from '../../core/Quality.js';
 import { KERB_H, LOD_NEAR, LOT_LINE, SEGMENT } from '../layout.js';
 import { paletteColor } from '../../render/MaterialLibrary.js';
 import { streetLights } from '../../render/StreetLights.js'; // B3: light pools
-import { household, chooseVariants } from './dress/households.js';
+import { household, chooseVariants, districtClass } from './dress/households.js';
 import { dressBuilding } from './dress/yard.js';
 import { Poles, dressStrip, dressCorner, busStop, spansAround, wireMatrix, sagIndex } from './dress/public.js';
 import { blockTrees, streetTree, treeFor } from './dress/trees.js';
@@ -49,7 +49,7 @@ export function litGlass() {
 const HALF = SEGMENT / 2; // 7.5
 const STRIP = 1.4; // slot-local z of the park strip centre (world |x| = STRIP_X)
 const BACK = -16; // back fence line
-const LOD_BACK = 45; // back-yard trees / far row switch to lod1 nearer than the street
+const LOD_BACK = 45;
 const RAIL_FENCE = 4.6; // the corridor's fences, either side of the tracks
 const FLAG_T = 0.35; // s for a mailbox flag to swing up
 const FAR = ['far_house_a', 'far_house_b', 'far_apt_a', 'far_tree_clump'];
@@ -77,6 +77,20 @@ const _s = new THREE.Vector3();
 const _fm = new THREE.Matrix4();
 const _fr = new THREE.Matrix4();
 const _pm = new THREE.Matrix4();
+// S1b: what the neighbourhood can use (people sit, wait, play, come out of).
+// model name -> [kind, anchors to publish ({ name: [anchor in the model, else fallback local point] })]
+const PLACE = {
+  prop_bench: ['bench', { seat: [[-0.45, 0.45, 0.05], [0.45, 0.45, 0.05]] }],
+  prop_bus_stop: ['bus_stop', { seat: [[0, 0.45, -0.35]], wait: [[0.6, 0, 0.9]] }],
+  prop_sprinkler: ['sprinkler', {}],
+  prop_doghouse: ['doghouse', { door: [[0, 0, 0.8]] }],
+  prop_porch_swing: ['porch_swing', { seat: [[-0.4, 0.5, 0.1], [0.4, 0.5, 0.1]] }],
+  prop_lawn_chair: ['lawn_chair', { seat: [[0, 0.4, 0.05]] }],
+  prop_picnic_table: ['bench', { seat: [[0, 0.45, 0.62], [0, 0.45, -0.62]] }],
+  prop_garage_a: ['garage_door', { door: [[0, 0, 3.6]] }],
+};
+const _pv = new THREE.Vector3();
+const _pq = new THREE.Vector3();
 const _wm = new THREE.Matrix4();
 const _lp = new THREE.Vector3(); // B3
 const LAMP_OFF = { M_Emit: new THREE.Color(0.05, 0.05, 0.06) }; // B3: a dead streetlight's bulb
@@ -116,6 +130,7 @@ export class Scenery {
     this.batcher = new Batcher(root, litGlass());
     this.models = new Map(); // name -> { span, anchors, box, lod1, nodes, nodeMats, vars, size, glow }
     this.ready = false;
+    this._liveRows = new Set(); // S1b: rows whose places are published
     this.pz = 0;
     this.emit = 0;
     this.twoSided = false;
@@ -137,6 +152,19 @@ export class Scenery {
   }
 
   /** One-slot buildings (the far row borrows them at lod1). */
+  /** A house of `district` for far rows / side streets: the plan's district weights over the single-lot houses. */
+  districtHouse(district, t) {
+    const heroes = this.heroes();
+    const w = DISTRICTS?.[district];
+    if (!w) return pick(heroes, t);
+    let total = 0;
+    for (const [n, v] of Object.entries(w)) if (heroes.includes(n)) total += v;
+    if (!total) return pick(heroes, t);
+    let x = t * total;
+    for (const [n, v] of Object.entries(w)) if (heroes.includes(n) && (x -= v) < 0) return n;
+    return pick(heroes, t);
+  }
+
   heroes() {
     this._heroes ??= this.buildings().filter((n) => this.lotsOf(n) === 1 && /^house_/.test(n));
     return this._heroes;
@@ -208,6 +236,12 @@ export class Scenery {
     b.build();
   }
 
+  /** S1b diagnostics: per district, what the dressing placed and what it had to throw away (and why). */
+  dressStat(d = '?') {
+    const all = (this.dressStats ??= {});
+    return (all[d] ??= { lots: 0, placed: 0, fill: 0, rej: {}, tells: { ok: 0, fail: 0 }, failed: {}, kinds: {}, shown: [0, 0, 0, 0, 0] });
+  }
+
   begin(emit, { twoSided = false } = {}) {
     streetLights.clear(); // B3
     this.emit = emit;
@@ -221,6 +255,16 @@ export class Scenery {
     } catch {
       tier = 'high';
     }
+    this._setTier(tier);
+    // follow the game's tier when it steps down (or back up) mid-ride
+    const q = globalThis.__game?.quality;
+    if (q?.onChange && this._q !== q) {
+      this._q = q;
+      q.onChange(() => this._setTier(q.tier));
+    }
+  }
+
+  _setTier(tier) {
     this.tier = CLUTTER[tier] != null ? tier : 'high';
     this.clutter = CLUTTER[this.tier];
     this.smallDist = SMALL[this.tier];
@@ -270,6 +314,7 @@ export class Scenery {
       return out;
     };
     const z = M.elements[14];
+    if (PLACE[name] && row.places) this._place(row, PLACE[name], M, rec, pose);
     if (lod != null || !rec.lod1) {
       const items = make(rec.lod1 ? lod : 0);
       if (small) for (const it of items) this._trackSmall(row, it, z, near);
@@ -279,6 +324,29 @@ export class Scenery {
     row.lods.push(entry);
     this._applyLod(entry, this.pz - z < entry.dist);
     return entry.near;
+  }
+
+  /**
+   * Publish a placed thing for the neighbourhood (S1b places): world position,
+   * yaw (the model's +z, its front, as atan2(x, z) in world), side, the plan
+   * parcel it stands on (match a lot by lot.parcel), and world anchors.
+   */
+  _place(row, [kind, anchors], M, rec, pose) {
+    const e = M.elements;
+    const place = { kind, position: new THREE.Vector3(e[12], e[13], e[14]), yaw: Math.atan2(e[8], e[10]), side: Math.sign(e[12]) || 1, parcel: this._curParcel ?? null, open: pose?.door_roll ? +(1 - pose.door_roll.sy).toFixed(2) : undefined };
+    for (const [a, fallback] of Object.entries(anchors)) {
+      const own = rec.anchors?.[a];
+      const pts = own ? [[own.x, own.y, own.z]] : fallback;
+      place[a] = pts.map((p) => _pv.set(p[0], p[1], p[2]).applyMatrix4(M).clone());
+    }
+    row.places.push(place);
+  }
+
+  /** Everything published by the rows that are live now (see _place; doors from _lot). */
+  get places() {
+    const out = [];
+    for (const r of this._liveRows) out.push(...r.places);
+    return out;
   }
 
   /** M * N * pose * N^-1: a split node moved about its pivot N (model frame). */
@@ -385,6 +453,8 @@ export class Scenery {
   }
 
   release(row) {
+    this._liveRows.delete(row);
+    if (row.places) row.places.length = 0;
     for (const it of row.items) this.batcher.remove(it);
     row.items.length = 0;
     row.lods.length = 0;
@@ -392,6 +462,7 @@ export class Scenery {
   }
 
   reset() {
+    this._liveRows.clear();
     this.batcher.reset();
     this._flags.length = 0;
     this._show = null;
@@ -428,6 +499,8 @@ export class Scenery {
    */
   realize(plan, i, row, session) {
     if (this.poles.plan !== plan) this.poles.begin(plan);
+    row.places ??= [];
+    this._liveRows.add(row);
     const out = [];
     const pr = plan.row(i);
     for (const side of [-1, 1]) {
@@ -446,6 +519,7 @@ export class Scenery {
         const PF = slotMatrix(new THREE.Matrix4(), side, p.kind === 'building' ? p.originZ : (p.z0 + p.z1) / 2);
         const pctx = { ...ctx, p, SL: PF, R: new Rng(p.seed ^ 0x2545f491) };
         row.cullZ = Math.min(row.cullZ, p.z1);
+        this._curParcel = p;
         if (p.kind === 'building') {
           const L = this.layout(p);
           if (!L.m) continue;
@@ -458,6 +532,7 @@ export class Scenery {
         else if (p.kind === 'empty') this._empty(pctx);
         else if (p.kind === 'alley') this._alley(pctx);
         else this._garden(pctx);
+        this._curParcel = null;
       }
       this.poles.realize(ctx);
       if (!cross) {
@@ -545,6 +620,11 @@ export class Scenery {
       }
     }
     const porchW = world(target);
+    // S1b place: the entrance (someone comes out to the customer's porch)
+    if (row.places) {
+      const e = SL.elements;
+      row.places.push({ kind: 'door', position: world(house), yaw: Math.atan2(e[8], e[10]), side, parcel: p, unit: u, deliverable });
+    }
     return {
       side,
       z: porchW.z,
@@ -558,6 +638,8 @@ export class Scenery {
       model: p.model,
       span: p.span,
       raiseFlag,
+      parcel: p, // S1b: the plan parcel and unit this lot is (no need to match by position)
+      unit: u,
     };
   }
 
@@ -565,8 +647,9 @@ export class Scenery {
    * A tree. kind: model name (default: a yard species); scale; dist (lod1
    * beyond); grate (a city tree pit). Each tree gets a slight tint of its own.
    */
-  _tree(ctx, x, z, { dist = LOD_NEAR, scale = 1, kind = null } = {}) {
+  _tree(ctx, x, z, { dist = LOD_NEAR, scale = 1, kind = null, grate = false } = {}) {
     const { row, SL, R } = ctx;
+    if (grate) this.put(row, 'p:grate', local(this._m[2], SL, x, 0, z, 0), { small: true });
     const name = kind && this.models.has(kind) ? kind : treeFor(null, R.random(), 'yard');
     if (!this.models.has(name)) return;
     const t = R.random();
@@ -584,22 +667,47 @@ export class Scenery {
     // the deepest back fence of the parcels around this row
     let deepest = BACK;
     for (const p of plan.parcelsIn(side, pr.z + HALF, pr.z - HALF)) if (p.kind === 'building') deepest = Math.min(deepest, -(p.setback + p.depth) - 2.5);
-    const t = R.random();
-    if (!edge && !railNear && t < 0.85) {
-      let name;
-      const u = R.random();
-      const heroes = this.heroes();
-      if (u < 0.32) name = 'far_house_a';
-      else if (u < 0.64) name = 'far_house_b';
-      else if (u < 0.76) name = 'far_apt_a';
-      else name = pick(heroes, R.random());
-      if (!this.models.has(name)) name = 'far_house_a';
+    let flag = false;
+    for (const p of plan.parcelsIn(side, pr.z + HALF, pr.z - HALF)) if (p.kind === 'alley' && p.flag) flag = true;
+    // The next street's houses, backs to us: one every row (the district's
+    // kind: apartments only behind city blocks), STYLES paint.
+    const cls = districtClass(pr.district);
+    const cityish = cls === 'city' || cls === 'urban';
+    const farName = (u) => {
+      if (cityish) return u < 0.4 ? 'far_apt_a' : u < 0.7 ? 'far_house_b' : this.districtHouse(pr.district, (u - 0.7) / 0.3);
+      return u < 0.35 ? 'far_house_a' : u < 0.7 ? 'far_house_b' : this.districtHouse(pr.district, (u - 0.7) / 0.3);
+    };
+    const farPaint = (name) => {
       const st = STYLES[name] ?? STYLES.far_house_a;
       const [A, B] = pick(st.schemes, R.random());
-      const paint = { A: pc(A), B: pc(B), C: pc(`roof.${pick(st.roofs, R.random())}`) };
-      const z = Math.min(-23, deepest - 6) - R.random() * (name === 'far_apt_a' ? 4 : 10);
-      const x = (R.random() - 0.5) * (name === 'far_apt_a' ? 1 : 4);
-      this.model(row, name, local(M, SL, x, 0, z, (R.random() - 0.5) * 0.12), { paint, mirror: R.random() < 0.5 && name.startsWith('house_'), lod: 1 });
+      return { A: pc(A), B: pc(B), C: pc(`roof.${pick(st.roofs, R.random())}`) };
+    };
+    const farHouse = (name, x, z, lodAlways) => {
+      if (!this.models.has(name)) name = 'far_house_a';
+      this.model(row, name, local(M, SL, x, 0, z, Math.PI + (R.random() - 0.5) * 0.12), { paint: farPaint(name), mirror: R.random() < 0.5 && name.startsWith('house_'), lod: lodAlways ? 1 : null, dist: LOD_BACK });
+      return this.models.get(name)?.size?.[2] ?? 9;
+    };
+    if (!edge && !railNear && !flag) {
+      const name = farName(R.random());
+      const z = Math.min(-24, deepest - 8) - R.random() * (name === 'far_apt_a' ? 3 : 6);
+      const x = (R.random() - 0.5) * (name === 'far_apt_a' ? 1 : 3);
+      const d = farHouse(name, x, z, true);
+      // their back yards toward ours: a fence line, a shed or garage, a tree
+      const theirBack = z + d / 2 + 0.5;
+      const zf = (deepest + theirBack) / 2;
+      if (theirBack - deepest < -3) {
+        const kind = R.random();
+        for (let fx = -HALF + 1; fx < HALF; fx += 2.0) {
+          if (kind < 0.55) this.put(row, 'p:fence_privacy', local(M, SL, fx, 0, zf, 0), { small: true, near: LOD_BACK + 20 });
+          else if (kind < 0.85) this.model(row, 'prop_fence_chainlink_2m', local(M, SL, fx + 0.02, 0, zf, 0), { small: true, near: LOD_BACK + 20 });
+        }
+        const sx = (R.random() < 0.5 ? -1 : 1) * (4.5 + R.random() * 2);
+        if (R.random() < 0.45 && this.models.has('prop_shed_a')) this.model(row, 'prop_shed_a', local(M, SL, sx, 0, (zf + theirBack) / 2, Math.PI + (R.random() - 0.5) * 0.2), { small: true, near: LOD_BACK + 20, paint: { A: pc(pick(['siding.barn', 'siding.sage', 'siding.chalk', 'siding.olive', 'siding.greige'], R.random())), C: pc('roof.charcoal') } });
+        else if (R.random() < 0.5 && this.models.has('prop_garage_a')) this.model(row, 'prop_garage_a', local(M, SL, sx, 0, (zf + theirBack) / 2 - 1, (R.random() - 0.5) * 0.1), { small: true, near: LOD_BACK + 20, paint: { A: pc(pick(['siding.chalk', 'siding.greige', 'siding.barn', 'siding.bone'], R.random())), C: pc('roof.charcoal') } });
+        if (R.random() < 0.6) this._tree(ctx, -sx * (0.6 + R.random() * 0.4), zf - 1.5 - R.random() * 2, { dist: LOD_BACK, scale: 0.9 + R.random() * 0.4, kind: treeFor(null, R.random(), 'back') });
+      }
+      // and the street after that, where the fog starts to take it
+      if (R.random() < 0.75) farHouse(farName(R.random()), (R.random() - 0.5) * 4, z - 24 - R.random() * 6, true);
     }
     // Tree clumps between and behind.
     if (this.models.has('far_tree_clump')) {
@@ -671,13 +779,39 @@ export class Scenery {
     const lane = Math.min(3.2, w - 0.6);
     this.put(row, 'p:apron', local(M, SL, 0, -KERB_H, 2.0, 0, lane, 1, 1));
     this.put(row, 'p:slab', local(M, SL, 0, 0, STRIP, 0, lane, 1, 0.8));
-    this.put(row, 'p:gravel', local(M, SL, 0, 0, -9, 0, lane, 1, 18));
+    const depth = p.lotDepth ?? 22;
+    this.put(row, 'p:gravel', local(M, SL, 0, 0, p.flag ? -(depth - 6) / 2 : -9, 0, lane, 1, p.flag ? depth - 6 : 18));
     for (const sgn of [-1, 1]) for (let z = -2; z > -18; z -= 4) this.put(row, 'p:fence_rail', local(M, SL, sgn * (w / 2 - 0.1), 0, z, Math.PI / 2), { small: true });
+    if (p.flag) {
+      // a flag lot: the drive leads to a house standing behind the neighbours
+      // (its own mailbox at the kerb, a car at the top of the drive)
+      this._flagHouse(ctx, depth);
+      this.model(row, 'prop_mailbox_a', local(M, SL, lane / 2 + 0.35, 0, STRIP, 0), { small: true, paint: { B: pc('trim.white') } });
+      return;
+    }
     if (this.models.has('prop_garage_a')) this.model(row, 'prop_garage_a', local(M, SL, 0, 0, -22, (R.random() - 0.5) * 0.06), { small: true, paint: { A: pc(pick(['siding.chalk', 'siding.barn', 'siding.greige', 'siding.olive', 'siding.cream'], R.random())), C: pc('roof.charcoal') }, pose: R.random() < 0.4 ? { door_roll: { sy: 0.3 } } : undefined });
     else this.put(row, `p:garage_${'abc'[R.int(3)]}`, local(M, SL, 0, 0, -21.5, (R.random() - 0.5) * 0.06), { small: true });
     if (R.random() < 0.55 && this.models.has('prop_dumpster') && w > 4.2) this.model(row, 'prop_dumpster', local(M, SL, (R.random() < 0.5 ? -1 : 1) * (lane / 2 - 0.75), 0, -7 - R.random() * 4, Math.PI / 2), { small: true, paint: { A: pc(pick(['trim.forest', 'door.navy', 'trim.grey'], R.random())) } });
     if (R.random() < 0.6) this.model(row, 'prop_bin_trash', local(M, SL, (R.random() < 0.5 ? -1 : 1) * (lane / 2 - 0.4), 0, -1.2, R.random()), { small: true });
     this.put(row, `p:oil_${R.int(3)}`, local(M, SL, (R.random() - 0.5) * 0.8, 0.03, -5 - R.random() * 6, R.random() * 6), { small: true });
+  }
+
+  // The house at the end of a flag-lot drive, `depth` behind the lot line:
+  // a real house of the district (lod1 at a distance), STYLES paint.
+  _flagHouse(ctx, depth) {
+    const { row, SL, R, p } = ctx;
+    const M = this._m[1];
+    let name = this.districtHouse(p.district, hash(p.seed, 0xf1a9));
+    if (!name || /rowhouse|shotgun|duplex/.test(name)) name = 'far_house_a';
+    const st = STYLES[name] ?? STYLES.far_house_a;
+    const [A, B] = pick(st.schemes, R.random());
+    const paint = { A: pc(A), B: pc(B), C: pc(`roof.${pick(st.roofs, R.random())}`) };
+    const rec = this.models.get(name);
+    const front = rec?.box ? rec.box.maxZ : 4;
+    const z = -depth + 4 + front * 0.2;
+    this.model(row, name, local(M, SL, (R.random() - 0.5) * 2, 0, z - front, (R.random() - 0.5) * 0.1), { paint, mirror: R.random() < 0.5, dist: 45 });
+    const car = pick(['veh_sedan', 'veh_wagon', 'veh_suv', 'veh_pickup_old', 'veh_compact'], R.random());
+    if (this.models.has(car)) this.model(row, car, local(M, SL, 0, 0, z + 3.2, R.random() < 0.5 ? 0 : Math.PI), { small: true, paint: { A: pc(pick(['metal.aluminium', 'trim.navy', 'siding.oxblood', 'trim.grey', 'cloth.white'], R.random())) } });
   }
 
   // What is left beside a cross street or the rail corridor: a side garden.
@@ -767,7 +901,6 @@ export class Scenery {
     this._streetlight(row, local(M, SL, 5.4, 0, STRIP, 0), side === this.poles.side ? 'prop_streetlight_b' : 'prop_streetlight'); // B3
     this.model(row, 'prop_hydrant', local(M, SL, -5.5, 0, STRIP, 0.4), { small: true });
     // Trees and lamps along the side street, houses facing it.
-    const heroes = this.heroes();
     const bt = blockTrees(plan.seed, (pr.block ?? 0) + 101, side);
     for (const sgn of [-1, 1]) {
       for (let z = -5 - R.random() * 3; z > -150; z -= 8 + R.random() * 9) {
@@ -775,7 +908,7 @@ export class Scenery {
         this._tree(ctx, sgn * 4.6, z, { dist: LOD_BACK, scale: 0.8 + R.random() * 0.35, kind: streetTree(bt, R.random(), R.random()) });
       }
       for (let z = -27 - R.random() * 4, k = 0; z > -170; z -= 15 + R.random() * 5, k++) {
-        let name = k < 2 && R.random() < 0.7 ? pick(heroes, R.random()) : R.random() < 0.5 ? 'far_house_a' : 'far_house_b';
+        let name = k < 2 && R.random() < 0.7 ? this.districtHouse(pr.district, R.random()) : R.random() < 0.5 ? 'far_house_a' : 'far_house_b';
         if (!this.models.has(name)) name = 'far_house_a';
         const st = STYLES[name] ?? STYLES.far_house_a;
         const [A, B] = pick(st.schemes, R.random());

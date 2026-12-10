@@ -5,7 +5,7 @@
 // each) with runtime canvas textures; disposed on reset.
 // The road surface is y = 0; everything outside the kerb sits KERB_H higher.
 import * as THREE from 'three';
-import { GROUND_HALF, KERB_H, KERB_W, LOT_LINE, ROAD_HALF, SIDEWALK_IN, STREET_W } from '../layout.js';
+import { GROUND_HALF, KERB_H, KERB_W, LOT_LINE, ROAD_HALF, SEGMENT, SIDEWALK_IN, STREET_W } from '../layout.js';
 import { disposeObject3D } from '../../engine/dispose.js';
 import { paletteColor } from '../../render/MaterialLibrary.js';
 import { Rng } from '../../core/Rng.js';
@@ -209,6 +209,18 @@ class Quads {
 }
 
 /** [z0, z1] intervals of [zA, zB] (zA > zB) not covered by the cuts ([c0, c1] with c0 > c1). */
+// The parts of [zA, zB] (zA > zB) inside the intervals `cuts` ([near, far]).
+function within(zA, zB, cuts) {
+  const out = [];
+  for (const [c0, c1] of cuts) {
+    const a = Math.min(zA, c0);
+    const b = Math.max(zB, c1);
+    if (a - b > 0.01) out.push([a, b]);
+  }
+  return out;
+}
+const PAVED_DEPTH = 10; // m of paving behind the lot line on a main street
+
 function spans(zA, zB, cuts) {
   const out = [];
   let top = zA;
@@ -235,6 +247,19 @@ export class Ground {
     this.zNear = zA;
     this.zFar = zB;
     const crosses = plan ? plan.crossings(zA, zB) : [];
+    // S1b: main-street stretches (the plan's row metadata, already planned for the crossings above)
+    const paved = [];
+    if (plan?._meta && plan.indexAt) {
+      for (let i = plan.indexAt(zA), last = plan.indexAt(zB) + 1; i <= last; i++) {
+        const r = plan._meta(i);
+        if (r.district !== 'mainstreet') continue;
+        const top = r.z + SEGMENT / 2;
+        const prev = paved[paved.length - 1];
+        if (prev && Math.abs(prev[1] - top) < 0.01) prev[1] = r.z - SEGMENT / 2;
+        else paved.push([top, r.z - SEGMENT / 2]);
+      }
+    }
+    this._paved = paved;
     const rails = plan?.rails ? plan.rails(zA, zB) : [];
     const cutFor = (side, half) => crosses.filter((c) => c.sides.includes(side)).map((c) => [c.z + half, c.z - half]);
     // B3: every ground material takes the street's light pools; road + decals go wet in rain, the rest damp.
@@ -266,9 +291,17 @@ export class Ground {
       for (const [a, b] of spans(zA, zB, cutFor(side, SW))) {
         walk.rect(sx(SIDEWALK_IN), sx(SW), a, b, KERB_H, (x, z) => [Math.abs(x) - SIDEWALK_IN, -z / 1.5]);
       }
-      for (const [a, b] of spans(zA, zB, cutFor(side, SW))) {
-        strip.rect(sx(ROAD_HALF + KERB_W), sx(SIDEWALK_IN), a, b, KERB_H, (x, z) => [(Math.abs(x) - ROAD_HALF - KERB_W) / 0.8, -z / 3.2]);
-        lawn.rect(sx(SW), sx(GROUND_HALF), a, b, KERB_H, (x, z) => [x / 6, -z / 6]);
+      for (const [a0, b0] of spans(zA, zB, cutFor(side, SW))) {
+        for (const [a, b] of spans(a0, b0, paved)) {
+          strip.rect(sx(ROAD_HALF + KERB_W), sx(SIDEWALK_IN), a, b, KERB_H, (x, z) => [(Math.abs(x) - ROAD_HALF - KERB_W) / 0.8, -z / 3.2]);
+          lawn.rect(sx(SW), sx(GROUND_HALF), a, b, KERB_H, (x, z) => [x / 6, -z / 6]);
+        }
+        // S1b: a main street is paved from the kerb to the building line (no strip, no front lawns)
+        for (const [a, b] of within(a0, b0, paved)) {
+          walk.rect(sx(ROAD_HALF + KERB_W), sx(SIDEWALK_IN), a, b, KERB_H, (x, z) => [Math.abs(x) - SIDEWALK_IN, -z / 1.5]);
+          walk.rect(sx(SW), sx(SW + PAVED_DEPTH), a, b, KERB_H, (x, z) => [Math.abs(x) - SIDEWALK_IN, -z / 1.5]);
+          lawn.rect(sx(SW + PAVED_DEPTH), sx(GROUND_HALF), a, b, KERB_H, (x, z) => [x / 6, -z / 6]);
+        }
       }
       for (const c of crosses) {
         if (!c.sides.includes(side)) continue;
@@ -457,9 +490,10 @@ export class Ground {
       const sx = (x) => side * x;
       for (let z = zA - r.random() * 10; z > zB; z -= 9 + r.random() * 22) {
         if (near(z, 3)) continue;
-        // a worn patch of the strip
+        // a worn patch of the strip (none where the strip is paved)
         const L = 0.8 + r.random() * 2.6;
         const col = r.random() < 0.45 ? dirt : bare;
+        if ((this._paved ?? []).some(([a, b]) => z <= a + 2 && z >= b - 2)) continue;
         this._blob(q, sx(ROAD_HALF + KERB_W + 0.4), Y, z, 0.35, L / 2, col, r);
       }
       for (let z = zA - r.random() * 8; z > zB; z -= 6 + r.random() * 16) {
