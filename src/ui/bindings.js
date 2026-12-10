@@ -17,6 +17,7 @@ const HAZARD_NAME = {
   prius: 'PRIUS', sedan: 'SWERVING CAR', slowcar: 'SLOW CAR', amazon: 'PARCEL VAN', minivan: 'MINIVAN',
   cybertruck: 'CYBERTRUCK', train: 'TRAIN', roomba: 'ROOMBA', servebot: 'SERVE BOT', drone: 'DRONE', karen: 'KAREN',
   package: 'PACKAGE', ring: 'RING CAM', pothole: 'POTHOLE', bump: 'SPEED BUMP',
+  dog: 'LOOSE DOG', ball: 'BALL IN THE ROAD',
 };
 const MISS_TEXT = { short: 'TOO SHORT', long: 'TOO LONG', wide: 'WIDE' };
 const RIDER_HEAD = 1.9; // m: word pops sit just above the rider's head
