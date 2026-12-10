@@ -20,6 +20,26 @@ async function startAndStep(page, opts, frames, input = {}) {
 const HAZARDS = ['roomba', 'servebot', 'pothole', 'bump', 'prius', 'sedan', 'amazon', 'minivan', 'cybertruck', 'drone', 'karen', 'ring'];
 
 export const SCENARIOS = {
+  // flipbook:<level> — the autopilot plays the level; one frame every 5 s of
+  // game time (what a player would see over a whole shift), for reviewers.
+  ...Object.fromEntries([1, 2, 3, 4, 5, 6].map((level) => [`flipbook:${level}`, {
+    async run(page, ctx) {
+      await startAndStep(page, { level, seed: level, camera: ctx.camera }, 0);
+      await dbg(page, () => window.__game.debug.autopilot(true));
+      const frames = [];
+      for (let i = 0; i < 14; i++) {
+        const ended = await dbg(page, () => {
+          const d = window.__game.debug;
+          d.step(300);
+          return !!d.state?.().ended;
+        });
+        frames.push(await ctx.snap(`t${String((i + 1) * 5).padStart(2, '0')}`));
+        if (ended) break;
+      }
+      return frames;
+    },
+  }])),
+
   'l1-start': {
     async run(page, ctx) {
       await startAndStep(page, { level: 1, seed: 1, camera: ctx.camera }, 90);
