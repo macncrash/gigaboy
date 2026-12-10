@@ -16,11 +16,15 @@ import { streetLit } from '../../render/StreetLights.js'; // B3: lamp pools, wet
 
 const WHITE = new THREE.Color(1, 1, 1);
 const PAINT_WHITE = { A: 'white', B: 'white', C: 'white', skin: 'white' };
-// S1b: materials that differ only by a few hundredths of roughness share a
-// batch (one draw call and one shadow call fewer each): wood and brick draw
-// with the base material (all three are vertex-coloured, unpainted), cloth
-// with siding (both take paint A). Per-material tints still apply.
-const SHARE = { M_Wood: 'M_Base', M_Brick: 'M_Base', M_Cloth: 'M_Siding' };
+// S1b: the plain diffuse materials (roughness 0.8-0.9, no metal, no env)
+// share one batch: one draw call and one shadow call each instead of seven.
+// The shiny ones (car paint, metal, the glass of cars and props: env-mapped,
+// low roughness) share another, drawn with the car paint (metal a little less
+// metallic, glass a little less glossy than alone). Buildings' glass keeps its
+// own batch (B3: it lights up at night).
+// The paint slot is chosen per part (its own material's slot), so siding
+// still takes paint A, trim B and roof C; per-material tints still apply.
+const SHARE = { M_Wood: 'M_Base', M_Brick: 'M_Base', M_Cloth: 'M_Base', M_Siding: 'M_Base', M_Trim: 'M_Base', M_Roof: 'M_Base', M_Metal: 'M_CarPaint', M_Glass: 'M_CarPaint' };
 
 export class Batcher {
   /** @param litMaterial  emissive glass for lit windows (shared, owned by the caller) */
@@ -44,8 +48,8 @@ export class Batcher {
     const litList = [];
     for (const [mat, geometry] of Object.entries(parts)) {
       if (!geometry) continue;
-      const bmat = SHARE[mat] ?? mat; // S1b: shared batches
-      const batch = flat ? `${bmat}|flat` : glass && mat === 'M_Glass' ? 'M_Glass|bldg' : bmat; // B3: |bldg
+      const bmat = glass && mat === 'M_Glass' && !flat ? mat : SHARE[mat] ?? mat; // S1b: shared batches (not a building's glass)
+      const batch = flat ? `${bmat}|flat` : glass && mat === 'M_Glass' ? 'M_Glass|bldg' : bmat; // B3: |bldg (by its own material, not the shared one)
       list.push({ batch, mat, bmat, geometry });
       litList.push({ batch: mat === 'M_Glass' ? 'LIT' : batch, mat, bmat, geometry });
     }
@@ -115,7 +119,7 @@ export class Batcher {
       const id = b.bm.addInstance(b.gids.get(`${key}|${d.mat}`));
       b.live++;
       b.bm.setMatrixAt(id, matrix);
-      const slot = b.bm.userData.paint;
+      const slot = materials.slotOf(d.mat); // S1b: per part (shared batches)
       b.bm.setColorAt(id, (slot && paint?.[slot]) || (tint && !tint.isColor ? tint[d.mat] : tint) || WHITE); // B3: per-material tint
       item.entries.push(b, id);
     }
