@@ -17,8 +17,11 @@ import { frontPage } from '../gazette/headlines.js';
 
 export function Summary({ result: r, level, levelIndex = 0, vehicle, chronicle = {}, campaignComplete, rank, newBest, records = null, online = null, issue = 1, onNext, onUpgrades, onLeaderboard, onQuit }) {
   const fp = frontPage({ result: r, level, vehicle, chronicle, campaignComplete });
-  const record = !!records?.level?.record;
-  const campRecord = !!records?.campaign?.record && (records.campaign.cleared | 0) > 1;
+  // A record is news only for a shift that was finished and delivered something:
+  // a failed or empty shift can top an empty board, but the paper does not cheer it.
+  const earned = !!r.success && (r.delivered | 0) > 0;
+  const record = earned && !!records?.level?.record;
+  const campRecord = earned && !!records?.campaign?.record && (records.campaign.cleared | 0) > 1;
   if (record || campRecord) {
     fp.kicker = record ? `New record · ${fp.kicker}` : `Campaign record · ${fp.kicker}`;
     fp.headline = `NEW RECORD! ${fp.headline}`;
