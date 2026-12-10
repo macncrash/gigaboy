@@ -3,8 +3,10 @@
 // shoulder. As you approach, the lamps start alternating and the bell rings
 // (train:warn) while a real train — a loco and six cars — comes into view
 // down the line. At the hand-tuned distance the booms drop (train:gates) and
-// the tracks are LETHAL for the tuned 3.8 s while the train thunders across
-// (train:pass), so you must BRAKE and wait for it to pass.
+// the train thunders across (train:pass): the tracks are LETHAL while the
+// train's body is across the road, so you must BRAKE and wait for it to pass.
+// Where the crossings are comes from the street plan (its rail corridors:
+// world/street/plan.js), so the line always runs through its own corridor.
 import * as THREE from 'three';
 import { EV } from '../core/events.js';
 import { disposeObject3D } from '../engine/dispose.js';
@@ -25,6 +27,7 @@ export const TRAIN_HIT = {
 const SPAWN_AHEAD = 34 * Z_SCALE; // a crossing's rails lie this far beyond its trigger line (unchanged)
 const WARN_DZ = 13 * Z_SCALE; // gates drop (and the tracks turn lethal) when the rider is this close (unchanged)
 const BAND_HALF = 1.4; // lethal half-depth around the tracks (unchanged; the train is 2.9 m wide)
+const ROAD_HALF_X = 4.0; // the train is lethal while any of it is over x in [-ROAD_HALF_X, ROAD_HALF_X]
 const CULL_BEHIND = 14 * Z_SCALE; // crossings are dropped this far behind
 const DOWN_TIME = 3.8; // s the gates stay down (unchanged)
 const DROP_TIME = 0.6; // s for the booms to fall (unchanged)
@@ -50,7 +53,8 @@ const _v = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 
 export class Trains {
-  constructor({ root, assets, bus, rider }, session) {
+  constructor({ root, assets, bus, rider, street }, session) {
+    this.street = street ?? null;
     this.root = root;
     this.assets = assets;
     this.bus = bus;
@@ -66,16 +70,27 @@ export class Trains {
   begin(enabled) {
     this.reset();
     this.enabled = !!enabled;
-    this.nextZ = -SEGMENT * 5.0; // first railroad crossing's trigger line
+    this.nextZ = -SEGMENT * 5.0; // first railroad crossing's trigger line (fallback without a street plan)
+    this._railFrom = Infinity; // street plan: rails nearer than this are already known
     this.glow.attach(this.root);
     this.decals.attach(this.root);
     this._plan(this.rider.position.z);
   }
 
-  // Trigger lines and rail positions are a pure function of distance, so the
-  // whole line is known ahead of time (Hazards keeps clear of it).
+  // Rail positions are known well ahead (Hazards keeps clear of them): the
+  // street plan's rail corridors, or (no plan) a pure function of distance.
   _plan(pz) {
     if (!this.enabled) return;
+    const plan = this.street?.plan;
+    if (plan?.rails) {
+      const from = Math.min(this._railFrom, pz + CULL_BEHIND);
+      for (const r of plan.rails(from, pz - PLAN_LOOK)) {
+        if (r.z >= this._railFrom) continue;
+        this.crossings.push({ railZ: r.z, state: 'idle', t: 0, wasInBand: false, group: null });
+        this._railFrom = r.z;
+      }
+      return;
+    }
     while (pz - PLAN_LOOK < this.nextZ) {
       const dist = -this.nextZ / Z_SCALE;
       this.crossings.push({ railZ: this.nextZ - SPAWN_AHEAD, state: 'idle', t: 0, wasInBand: false, group: null });
@@ -148,14 +163,6 @@ export class Trains {
         for (const g of c.gates) g.boom.rotation.z = g.raised + (g.lowered - g.raised) * ease + (drop >= 1 ? Math.sin(c.t * 18) * 0.012 * Math.max(0, 1 - (c.t - DROP_TIME) * 2) : 0);
         this._lamps(c, dt, true);
         c.nose = ROAD_EDGE - TRAIN_V * (c.t - ARRIVE) + c.err * Math.max(0, 1 - c.t / 0.5);
-        // Lethal on the track band while the gates are down. Fire once per
-        // band-ENTRY: a shield can absorb one crossing and pop, but a rider who
-        // leaves and re-enters the band is hit again.
-        const inBand = Math.abs(dz) < BAND_HALF;
-        if (inBand && !c.wasInBand) {
-          this.session.hazardHit(TRAIN_HIT, new THREE.Vector3(this.rider.position.x, 0, c.railZ));
-        }
-        c.wasInBand = inBand;
         if (c.t > DOWN_TIME) {
           c.state = 'clear';
           this.bus.emit(EV.TRAIN_GATES, { railZ: c.railZ, down: false });
@@ -168,6 +175,13 @@ export class Trains {
         this._lamps(c, dt, up < 0.5);
         c.nose -= TRAIN_V * dt;
       }
+      // Lethal on the track band while the train's body is across the road.
+      // Fire once per entry: a shield can absorb one crossing and pop, but a
+      // rider who leaves and re-enters the band is hit again.
+      const onRoad = !!c.train?.visible && c.nose < ROAD_HALF_X && c.nose + TRAIN_LEN > -ROAD_HALF_X;
+      const lethal = onRoad && Math.abs(dz) < BAND_HALF;
+      if (lethal && !c.wasInBand) this.session.hazardHit(TRAIN_HIT, new THREE.Vector3(this.rider.position.x, 0, c.railZ));
+      c.wasInBand = lethal;
       if (c.train && c.train.visible) {
         if (!c.passed && c.nose <= ROAD_EDGE) {
           c.passed = true;
@@ -329,6 +343,7 @@ export class Trains {
   teleport(z) {
     this.reset();
     this.nextZ = z - SEGMENT * 5.0;
+    this._railFrom = z - 1;
     this._plan(z);
   }
 

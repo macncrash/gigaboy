@@ -14,6 +14,7 @@ import { lotRand } from '../../placeholders/house.js';
 import { disposeObject3D } from '../../engine/dispose.js';
 import { CULL_BEHIND, FIRST_ROW_Z, HOUSE_SETBACK, MISSED_BEHIND, SEGMENT } from '../layout.js';
 import { Plan, seedFor } from './plan.js';
+import { features } from '../../game/features.js';
 
 // The porch pad: the glowing delivery target. Geometry and material are
 // shared (Throws recolours a delivered pad through uniqueMaterial).
@@ -58,13 +59,15 @@ export class Lots {
     this.nextZ = FIRST_ROW_Z;
     const models = this.scenery.buildings();
     this.placeholders = models.length === 0;
-    this.scenery.begin(emit);
+    this.scenery.begin(emit, { twoSided: this.deliverSide == null });
     this.scenery.pz = 0;
     this.plan = new Plan({
       seed: seedFor(level),
       models,
-      lotsOf: (n) => this.scenery.lotsOf(n),
+      info: (n) => this.scenery.models.get(n),
       deliverSide: this.deliverSide,
+      level,
+      customersOnly: !!features.customersOnly,
     });
   }
 
@@ -81,7 +84,6 @@ export class Lots {
       group.quaternion.setFromRotationMatrix(d.frame);
       group.updateMatrixWorld(true);
       this.root.add(group);
-      const s = this.plan.row(i).sides[d.side];
       const lot = {
         id: ++this._id,
         group,
@@ -96,10 +98,12 @@ export class Lots {
         used: false,
         missed: false,
         light: null,
-        model: s.model ?? null,
-        span: s.span ?? 1,
+        model: d.model ?? null,
+        span: d.span ?? 1,
         slotZ: d.z,
       };
+      // Mailbox bullseye: raise the (batched) flag; returns the slot's world position.
+      if (d.raiseFlag) lot.raiseFlag = d.raiseFlag;
       row.lots.push(lot);
       row.groups.push(group);
       this.lots.push(lot);

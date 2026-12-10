@@ -1,17 +1,22 @@
 // Scenery: puts the street plan into the world. Buildings, yards, park
-// strips, back yards, the far row and cross streets are all instances in the
-// Batcher's few BatchedMeshes; only the gameplay targets (porch pads) are
-// real meshes (Lots owns those).
+// strips, back yards, the far row, cross streets and the rail corridor are all
+// instances in the Batcher's few BatchedMeshes; nothing here is a draw call of
+// its own.
 //
-// Frames. A slot frame sits on the lot line at the slot centre, +Z toward the
-// road, +X along the street (world +Z on the +X side, world -Z on the -X
-// side). Building frames are slot frames moved by jitter / setback / yaw.
+// Frames. A slot frame sits on the lot line at a world z, +Z toward the road,
+// +X along the street (world +Z on the +X side, world -Z on the -X side), so
+// world z = frame z + side * local x. Each parcel of the plan is placed in the
+// slot frame at its building's origin (or at its middle for gaps); building
+// frames are that moved back by the setback and turned by a small yaw. The
+// park strip, far row and cross streets are dressed per 15 m row in the slot
+// frame at the row's z.
 // Slot-local z: road edge +2.0, kerb top +1.8..2.0, park strip +1.0..+1.8
-// (STRIP_X = +1.4), sidewalk 0..+1, lot line 0, back fence -16, far row -22..-40.
+// (STRIP_X = +1.4), sidewalk 0..+1, lot line 0, back fence -16 (or behind a
+// deep-set house), far row -23..-40.
 import * as THREE from 'three';
 import { Batcher } from './Batcher.js';
 import { deckBox, extract, measure, mirrorGeometry, proceduralKit } from './kit.js';
-import { STYLES } from './plan.js';
+import { LANDING_Y, LANDING_Z, RAIL_HALF, STYLES } from './plan.js';
 import { Rng } from '../../core/Rng.js';
 import { KERB_H, LOD_NEAR, LOT_LINE, SEGMENT } from '../layout.js';
 import { paletteColor } from '../../render/MaterialLibrary.js';
@@ -32,6 +37,8 @@ const HALF = SEGMENT / 2; // 7.5
 const STRIP = 1.4; // slot-local z of the park strip centre (world |x| = STRIP_X)
 const BACK = -16; // back fence line
 const LOD_BACK = 45; // back-yard trees / far row switch to lod1 nearer than the street
+const RAIL_FENCE = 4.6; // the corridor's fences, either side of the tracks
+const FLAG_T = 0.35; // s for a mailbox flag to swing up
 const PROPS = ['prop_fence_picket_2m', 'prop_fence_post', 'prop_hedge_2m', 'prop_bush_a', 'prop_bush_b', 'prop_bin_trash', 'prop_bin_recycle', 'prop_hydrant', 'prop_streetlight', 'prop_mailbox_a'];
 const TREES = ['tree_oak_a', 'tree_maple_a', 'tree_pine_a'];
 const FAR = ['far_house_a', 'far_house_b', 'far_apt_a', 'far_tree_clump'];
@@ -53,7 +60,8 @@ const _t = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
-const _v = new THREE.Vector3();
+const _fm = new THREE.Matrix4();
+const _fr = new THREE.Matrix4();
 
 /** out = base * T(x, y, z) * Ry(ry) * S(sx, sy, sz) */
 function local(out, base, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx) {
@@ -75,16 +83,19 @@ const bake = (g, m) => {
   return c;
 };
 const mapParts = (parts, fn) => Object.fromEntries(Object.entries(parts).map(([k, g]) => [k, fn(g)]));
+const free = (x, list) => list.every(([a, b]) => x < a || x > b);
 
 export class Scenery {
   constructor(root, assets) {
     this.root = root;
     this.assets = assets;
     this.batcher = new Batcher(root, litGlass());
-    this.models = new Map(); // name -> { span, anchors, box, lod1, nodes }
+    this.models = new Map(); // name -> { span, anchors, box, lod1, nodes, nodeMats }
     this.ready = false;
     this.pz = 0;
     this.emit = 0;
+    this.twoSided = false;
+    this._flags = [];
     this._m = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()];
   }
 
@@ -112,13 +123,16 @@ export class Scenery {
     const A = this.assets;
     const b = this.batcher;
     const defineModel = (name, mirror) => {
-      const rec = { span: A.info(name)?.lots ?? 1, anchors: {}, box: null, lod1: false, nodes: [[], []] };
+      const rec = { span: A.info(name)?.lots ?? 1, anchors: {}, box: null, lod1: false, nodes: [[], []], nodeMats: {} };
       for (const lod of [0, 1]) {
         const ex = extract(A, name, lod);
         if (!ex) continue;
         if (lod === 1) rec.lod1 = true;
         const baked = {};
-        for (const [node, { matrix, parts }] of Object.entries(ex.nodes)) baked[node] = mapParts(parts, (g) => bake(g, matrix));
+        for (const [node, { matrix, parts }] of Object.entries(ex.nodes)) {
+          baked[node] = mapParts(parts, (g) => bake(g, matrix));
+          if (lod === 0) rec.nodeMats[node] = matrix.clone();
+        }
         if (lod === 0) {
           const all = { ...ex.body };
           let n = 0;
@@ -152,8 +166,10 @@ export class Scenery {
     b.build();
   }
 
-  begin(emit) {
+  begin(emit, { twoSided = false } = {}) {
     this.emit = emit;
+    this.twoSided = twoSided;
+    this._flags.length = 0;
   }
 
   // ---------------------------------------------------------------- placing
@@ -234,6 +250,39 @@ export class Scenery {
     }
   }
 
+  // Mailbox flags raised on a bullseye: a quarter turn about the flag's pivot
+  // with an overshoot, on the batched instance.
+  _raiseFlag(f) {
+    if (!f.item.entries.length) return null;
+    if (!f.raised) {
+      f.raised = true;
+      f.t = 0;
+      this._flags.push(f);
+    }
+    const slot = this.models.get('prop_mailbox_a')?.anchors?.slot;
+    return slot ? slot.clone().applyMatrix4(f.M) : new THREE.Vector3(0, 1.1, 0).applyMatrix4(f.M);
+  }
+
+  /** Animate raised flags (dt in seconds). */
+  tick(dt) {
+    if (!this._flags.length) return;
+    const N = this.models.get('prop_mailbox_a')?.nodeMats?.flag;
+    for (let i = this._flags.length - 1; i >= 0; i--) {
+      const f = this._flags[i];
+      f.t += dt;
+      const k = Math.min(1, f.t / FLAG_T);
+      const e = 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2);
+      if (f.item.entries.length && N) {
+        _fr.makeRotationX((-Math.PI / 2) * e);
+        _fm.multiplyMatrices(f.M, N).multiply(_fr);
+        _fr.copy(N).invert();
+        _fm.multiply(_fr);
+        this.batcher.setMatrix(f.item, _fm);
+      }
+      if (k >= 1 || !f.item.entries.length) this._flags.splice(i, 1);
+    }
+  }
+
   release(row) {
     for (const it of row.items) this.batcher.remove(it);
     row.items.length = 0;
@@ -243,6 +292,7 @@ export class Scenery {
 
   reset() {
     this.batcher.reset();
+    this._flags.length = 0;
   }
 
   dispose() {
@@ -251,121 +301,63 @@ export class Scenery {
 
   // ---------------------------------------------------------------- layout
 
-  /**
-   * Where the building covering row `i` on `side` stands (cached on the plan
-   * slot; pure function of the plan). null if the slot holds no building.
-   */
-  layout(plan, i, side) {
-    let first = i;
-    let s = plan.row(i).sides[side];
-    if (s.kind === 'cont') {
-      first = i - 1;
-      s = plan.row(first).sides[side];
-    }
-    if (s.kind !== 'building') return null;
-    if (s._layout) return s._layout;
-    const m = this.models.get(s.model);
-    const mir = s.mirror ? -1 : 1;
-    const nextX = side > 0 ? -SEGMENT : SEGMENT; // row first+1 in first's slot frame
-    const span = s.span ?? 1;
-    const originX = span === 2 && Math.sign(nextX) !== mir ? nextX : 0;
-    const minX = mir > 0 ? m.box.minX : -m.box.maxX;
-    const maxX = mir > 0 ? m.box.maxX : -m.box.minX;
-    let yaw = s.yaw;
-    const depth = m.box.maxZ - m.box.minZ;
-    const lo = (span === 2 ? Math.min(0, nextX) : 0) - HALF + 0.3;
-    const hi = (span === 2 ? Math.max(0, nextX) : 0) + HALF - 0.3;
-    const pad = Math.abs(Math.sin(yaw)) * depth;
-    const jmin = lo - (originX + minX) + pad;
-    const jmax = hi - (originX + maxX) - pad;
-    let jx;
-    if (jmin > jmax) {
-      jx = (jmin + jmax) / 2;
-      yaw = 0;
-    } else {
-      const c = (jmin + jmax) / 2;
-      const r = Math.min(2.6, (jmax - jmin) / 2);
-      jx = c + s.jitter * r;
-    }
-    // Setback: deliverable porches stay within |x| <= 6.95 of the road centre.
-    const sets = span === 2 ? [0, 1] : [0];
-    let setback = s.setback;
-    if (s.deliverable) {
-      let room = 0.95;
-      for (const k of sets) {
-        const a = m.anchors[SET[k].porch];
-        if (!a) continue;
-        _v.set(a.x * mir, a.y, a.z).applyAxisAngle(Y, yaw);
-        room = Math.min(room, 0.95 + _v.z);
-      }
-      setback = Math.max(0, Math.min(setback, room));
-    } else {
-      setback = Math.max(0, Math.min(setback, 15.2 + m.box.minZ - pad));
-    }
-    const Bs = new THREE.Matrix4();
-    local(Bs, new THREE.Matrix4(), originX + jx, 0, -setback, yaw);
-    // which anchor set belongs to which row
-    const setOf = (j) => (span === 1 ? 0 : (j === first) === (originX === 0) ? 0 : 1);
-    const L = { first, s, m, mir, span, nextX, originX, jx, setback, yaw, Bs, setOf, side };
-    s._layout = L;
-    return L;
+  /** How a building parcel's model sits in its parcel frame (cached on the parcel). */
+  layout(p) {
+    if (p._L) return p._L;
+    const m = this.models.get(p.model);
+    const mir = p.mirror ? -1 : 1;
+    const Bs = local(new THREE.Matrix4(), new THREE.Matrix4(), 0, 0, -p.setback, p.yaw);
+    p._L = { p, m, mir, Bs, setback: p.setback };
+    return p._L;
   }
 
-  /** Anchor `name` of the building in row j's slot frame (Vector3, new). */
-  anchorIn(L, j, name) {
+  /** Anchor `name` of the building in its parcel frame (Vector3, new), or null. */
+  anchorIn(L, name) {
     const a = L.m.anchors[name];
     if (!a) return null;
-    const v = new THREE.Vector3(a.x * L.mir, a.y, a.z).applyMatrix4(L.Bs);
-    if (j !== L.first) v.x -= L.nextX;
-    return v;
-  }
-
-  /** World z of the deliverable porch in row j on side (null if none). */
-  porchZ(plan, j, side) {
-    if (j < 0) return null;
-    const L = this.layout(plan, j, side);
-    if (!L || !L.s.deliverable) return null;
-    const p = this.anchorIn(L, j, SET[L.setOf(j)].porch);
-    return p ? plan.row(j).z + side * p.x : null;
+    return new THREE.Vector3(a.x * L.mir, a.y, a.z).applyMatrix4(L.Bs);
   }
 
   // ---------------------------------------------------------------- rows
 
   /**
-   * Realise row i of the plan into `row` ({ items, lods, small }). Returns
-   * lot descriptors for Lots: [{ side, z, deliverable, porch, mailbox, window }].
+   * Realise row i of the plan into `row` ({ items, lods, small, cullZ }).
+   * Returns lot descriptors for Lots: [{ side, z, deliverable, porch, mailbox, window, frame, ... }].
    */
   realize(plan, i, row, session) {
     const out = [];
     const pr = plan.row(i);
     for (const side of [-1, 1]) {
-      const s = pr.sides[side];
       const SL = slotMatrix(new THREE.Matrix4(), side, pr.z);
-      const R = new Rng((s.seed ?? i * 7919) ^ (side > 0 ? 0x5bd1e995 : 0x27d4eb2d));
-      const ctx = { plan, i, side, s, SL, R, row, pr };
-      if (s.kind === 'cross') {
-        this._cross(ctx);
+      const R = new Rng(((plan.seed ?? 1) + i * 7919) ^ (side > 0 ? 0x5bd1e995 : 0x27d4eb2d));
+      const ctx = { plan, i, side, SL, R, row, pr };
+      if (pr.rail) {
+        this._rail(ctx);
         continue;
       }
-      if (s.kind === 'building' || s.kind === 'cont') {
-        const L = this.layout(plan, i, side);
-        // The building itself is placed by its first row (or by the second
-        // when streaming started between the two).
-        const placeHere = i === L.first || L.s._placed !== session;
-        if (placeHere) {
-          L.s._placed = session;
-          this._building(ctx, L);
-          for (const j of L.span === 2 ? [L.first, L.first + 1] : [L.first]) {
-            if (j < i && i !== L.first) continue; // started mid-building: no lot for the row behind
-            out.push(this._lot(ctx, L, j));
-          }
-          if (L.span === 2 && i === L.first) row.cullZ = Math.min(row.cullZ, plan.row(L.first + 1).z);
-        }
-        this._yard(ctx, L);
-      } else if (s.kind === 'park') this._park(ctx);
-      else this._empty(ctx);
-      this._strip(ctx);
-      this._backRow(ctx);
+      const cross = pr.cross === 'both' || pr.cross === side;
+      if (cross) this._cross(ctx);
+      for (const p of pr.parcels[side]) {
+        if (p._placed === session) continue;
+        p._placed = session;
+        const PF = slotMatrix(new THREE.Matrix4(), side, p.kind === 'building' ? p.originZ : (p.z0 + p.z1) / 2);
+        const pctx = { ...ctx, p, SL: PF, R: new Rng(p.seed ^ 0x2545f491) };
+        row.cullZ = Math.min(row.cullZ, p.z1);
+        if (p.kind === 'building') {
+          const L = this.layout(p);
+          if (!L.m) continue;
+          this._building(pctx, L);
+          for (const u of p.units) out.push(this._lot(pctx, L, u));
+          this._yard(pctx, L);
+        } else if (p.kind === 'park') this._park(pctx);
+        else if (p.kind === 'empty') this._empty(pctx);
+        else if (p.kind === 'alley') this._alley(pctx);
+        else this._garden(pctx);
+      }
+      if (!cross) {
+        this._strip(ctx);
+        this._backRow(ctx);
+      }
     }
     return out;
   }
@@ -375,217 +367,234 @@ export class Scenery {
     return { A: pc(A), B: pc(B), C: pc(s.roof) };
   }
 
+  /** A parcel's extent along the street in its own frame: [lo, hi] local x. */
+  _extent(p, frameZ) {
+    const a = (p.z0 - frameZ) * p.side;
+    const b = (p.z1 - frameZ) * p.side;
+    return [Math.min(a, b), Math.max(a, b)];
+  }
+
   _building(ctx, L) {
     const { row, SL, R } = ctx;
     const M = this._m[0];
     M.multiplyMatrices(SL, L.Bs);
     const lit = this.emit > 0.5 && R.random() < 0.65;
-    this.model(row, L.s.model, M, { paint: this._paint(L.s), mirror: L.mir < 0, lit });
+    this.model(row, L.p.model, M, { paint: this._paint(L.p), mirror: L.mir < 0, lit });
   }
 
-  _lot(ctx, L, j) {
-    const { plan, side } = ctx;
-    const set = SET[L.setOf(j)];
-    const z = plan.row(j).z;
-    const SLj = slotMatrix(new THREE.Matrix4(), side, z);
-    const world = (v) => (v ? v.clone().applyMatrix4(SLj) : null);
-    const porch = this.anchorIn(L, j, set.porch);
-    const win = this.anchorIn(L, j, set.window) ?? porch;
-    const mb = this.anchorIn(L, j, set.mailbox);
-    const deliverable = L.s.deliverable && !!porch;
+  // One entrance of a building: its order target (the porch, or the front
+  // landing of a deep-set house), mailbox, window and porch light.
+  _lot(ctx, L, u) {
+    const { side, SL, p, row } = ctx;
+    const set = SET[u.set];
+    const world = (v) => (v ? v.clone().applyMatrix4(SL) : null);
+    const house = this.anchorIn(L, set.porch);
+    const target = p.deep ? new THREE.Vector3(house.x, LANDING_Y, LANDING_Z) : house;
+    const win = this.anchorIn(L, set.window) ?? target;
+    const mb = this.anchorIn(L, set.mailbox);
+    const deliverable = !!u.order;
     let mailbox = null;
-    if (deliverable && mb) {
-      // the mailbox post stands in the park strip whatever the setback
-      mailbox = new THREE.Vector3(mb.x, 0, STRIP).applyMatrix4(SLj);
-      this.put(ctx.row, 'prop_mailbox_a|0|n', local(this._m[1], SLj, mb.x, 0, STRIP), { paint: { B: pc(L.s.scheme[1]) } });
-      this.put(ctx.row, 'prop_mailbox_a|0|n|flag', this._m[1], { paint: { B: pc(L.s.scheme[1]) } });
+    let raiseFlag;
+    if (p.deliverable && mb) {
+      // The mailbox post stands in the park strip whatever the setback.
+      const M = local(new THREE.Matrix4(), SL, mb.x, 0, STRIP);
+      const paint = { B: pc(p.scheme[1]) };
+      this.put(row, 'prop_mailbox_a|0|n', M, { paint });
+      const flag = this.put(row, 'prop_mailbox_a|0|n|flag', M, { paint });
+      if (deliverable) {
+        mailbox = new THREE.Vector3(mb.x, 0, STRIP).applyMatrix4(SL);
+        if (flag) {
+          const f = { item: flag, M, raised: false, t: 0 };
+          raiseFlag = () => this._raiseFlag(f);
+        }
+      }
     }
     if (this.emit > 0.3) {
-      const pl = this.anchorIn(L, j, set.porchlight);
-      if (pl) this.put(ctx.row, 'p:porch_lamp', local(this._m[1], SLj, pl.x, pl.y, pl.z));
+      const pl = this.anchorIn(L, set.porchlight);
+      if (pl) this.put(row, 'p:porch_lamp', local(this._m[1], SL, pl.x, pl.y, pl.z));
     }
-    // The deck around the porch anchor, as world half-extents (+ centre).
+    // The deck around the target, as world half-extents (+ centre).
     let porchHalf = null;
     let porchCenter = null;
-    const deck = L.m.decks?.[set.porch];
-    if (deliverable && deck) {
-      porchHalf = { x: +((deck.maxZ - deck.minZ) / 2).toFixed(2), z: +((deck.maxX - deck.minX) / 2).toFixed(2) };
-      const c = new THREE.Vector3(((deck.minX + deck.maxX) / 2) * L.mir, porch.y, (deck.minZ + deck.maxZ) / 2).applyMatrix4(L.Bs);
-      if (j !== L.first) c.x -= L.nextX;
-      porchCenter = world(c);
+    if (deliverable) {
+      if (p.deep) {
+        porchHalf = { x: 0.5, z: 0.95 };
+        porchCenter = world(new THREE.Vector3(house.x, LANDING_Y, -0.91));
+      } else {
+        const deck = L.m.decks?.[set.porch];
+        if (deck) {
+          porchHalf = { x: +((deck.maxZ - deck.minZ) / 2).toFixed(2), z: +((deck.maxX - deck.minX) / 2).toFixed(2) };
+          porchCenter = world(new THREE.Vector3(((deck.minX + deck.maxX) / 2) * L.mir, house.y, (deck.minZ + deck.maxZ) / 2).applyMatrix4(L.Bs));
+        }
+      }
     }
+    const porchW = world(target);
     return {
       side,
-      z,
+      z: porchW.z,
       deliverable,
       porchHalf,
       porchCenter,
-      porch: deliverable ? world(porch) : null,
+      porch: deliverable ? porchW : null,
       mailbox,
       window: world(win),
-      frame: SLj,
+      frame: slotMatrix(new THREE.Matrix4(), side, porchW.z),
+      model: p.model,
+      span: p.span,
+      raiseFlag,
     };
   }
 
-  // Front garden, driveway, side and back yard of a building slot.
+  // Front garden, front walk (and landing), driveway, side and back yard of a
+  // building parcel. The parcel runs from its near edge (including the side
+  // yard toward the previous building) to the building's far side.
   _yard(ctx, L) {
-    const { i, row, SL, R, s, side, plan } = ctx;
-    const set = SET[L.setOf(i)];
-    const porch = this.anchorIn(L, i, set.porch);
-    const drive = this.anchorIn(L, i, set.driveway);
-    const tx = L.Bs.elements[12] - (i === L.first ? 0 : L.nextX); // building origin x in this slot frame
-    const facade = (xa, xb) => {
-      const a = (xa - tx) * L.mir;
-      const b = (xb - tx) * L.mir;
-      const f = L.m.box.front(a, b);
+    const { row, SL, R, p } = ctx;
+    const M = this._m[1];
+    const [xa, xb] = this._extent(p, p.originZ);
+    const box = L.m.box;
+    const facade = (a0, b0) => {
+      const f = box.front(a0 * L.mir, b0 * L.mir);
       return f === -Infinity ? f : f - L.setback + 0.25;
     };
-    const footMin = tx + (L.mir > 0 ? L.m.box.minX : -L.m.box.maxX);
-    const footMax = tx + (L.mir > 0 ? L.m.box.maxX : -L.m.box.minX);
-    const back = L.m.box.minZ - L.setback - 0.4; // slot z of the back wall
-    const M = this._m[1];
-    const district = ctx.pr.district;
+    const footMin = L.mir > 0 ? box.minX : -box.maxX;
+    const footMax = L.mir > 0 ? box.maxX : -box.minX;
+    const back = box.minZ - L.setback - 0.4; // slot z of the back wall
+    const units = p.units.map((u) => ({ porch: this.anchorIn(L, SET[u.set].porch), drive: this.anchorIn(L, SET[u.set].driveway) }));
     const gaps = [];
-    if (porch) gaps.push([porch.x - 0.85, porch.x + 0.85]);
-    if (drive) gaps.push([drive.x - 1.7, drive.x + 1.7]);
-    const free = (a, b) => gaps.every(([g0, g1]) => b < g0 || a > g1);
+    for (const { porch, drive } of units) {
+      if (porch) gaps.push(p.deep ? [porch.x - 1.45, porch.x + 1.45] : [porch.x - 0.85, porch.x + 0.85]);
+      if (drive) gaps.push([drive.x - 1.7, drive.x + 1.7]);
+    }
+    const open = (a, b) => gaps.every(([g0, g1]) => b < g0 || a > g1);
 
-    // Front walk from the sidewalk to the porch steps.
-    if (porch && porch.z < -0.15) {
-      const len = -porch.z + 0.02;
-      this.put(row, 'p:slab_walk', local(M, SL, porch.x, 0, -len / 2 + 0.01, 0, 1.15, 1, len), { small: true });
+    for (const { porch, drive } of units) {
+      // Front walk from the sidewalk (or the landing) to the porch steps.
+      if (porch && p.deep) {
+        this.put(row, 'p:landing', local(M, SL, porch.x, 0, 0), { small: true });
+        const z0 = -1.38;
+        const len = z0 - porch.z + 0.02;
+        if (len > 0.1) this.put(row, 'p:slab_walk', local(M, SL, porch.x, 0, z0 - len / 2, 0, 1.15, 1, len), { small: true });
+        if (this.emit > 0.3) this.put(row, 'p:porch_lamp', local(M, SL, porch.x + 1.15, 1.45, -1.2));
+      } else if (porch && porch.z < -0.15) {
+        const len = -porch.z + 0.02;
+        this.put(row, 'p:slab_walk', local(M, SL, porch.x, 0, -len / 2 + 0.01, 0, 1.15, 1, len), { small: true });
+      }
+      // Driveway with expansion joints, a kerb cut, maybe a car and the bins.
+      if (drive) this._driveway(ctx, drive.x, L.setback, porch);
     }
-    // Driveway with expansion joints, a kerb cut, maybe a car and the bins.
-    if (drive) {
-      const len = Math.min(L.setback + 9 + R.random() * 3, 15);
-      const w = 2.9;
-      this.put(row, 'p:slab', local(M, SL, drive.x, 0, STRIP, 0, w, 1, 0.8), { small: true });
-      this.put(row, 'p:apron', local(M, SL, drive.x, -KERB_H, 2.0, 0, w, 1, 1), { small: true });
-      for (let z0 = 0; z0 > -len; z0 -= 3) {
-        const z1 = Math.max(-len, z0 - 3);
-        this.put(row, 'p:slab', local(M, SL, drive.x, 0, (z0 + z1) / 2 - 0.02, 0, w, 1, z0 - z1 - 0.06), { small: true });
-        this.put(row, 'p:joint', local(M, SL, drive.x, 0, z0 - 0.02, 0, w, 1, 0.08), { small: true });
-      }
-      if (R.random() < 0.5) {
-        const car = pick(CARS.filter((c) => this.models.has(c)), R.random());
-        if (car) {
-          const carLen = car === 'veh_minivan' ? 4.7 : car === 'veh_cyber' ? 5.1 : 4.2;
-          const cz = -L.setback - 1.2 - carLen / 2 - R.random() * 1.5;
-          if (cz - carLen / 2 > -len) {
-            const ry = R.random() < 0.65 ? 0 : Math.PI;
-            this.model(row, car, local(M, SL, drive.x + (R.random() - 0.5) * 0.3, 0, cz, ry + (R.random() - 0.5) * 0.08), {
-              paint: { A: pc(pick(CAR_PAINT, R.random())) },
-              small: true,
-            });
-          }
-        }
-      }
-      if (R.random() < 0.55) {
-        const away = porch ? Math.sign(drive.x - porch.x) || 1 : 1;
-        const bx = drive.x + away * 1.95;
-        if (Math.abs(bx) < HALF - 0.4) {
-          this.model(row, 'prop_bin_trash', local(M, SL, bx, 0, STRIP - 0.05, (R.random() - 0.5) * 0.3), { small: true });
-          if (R.random() < 0.7) this.model(row, 'prop_bin_recycle', local(M, SL, bx + away * 0.75, 0, STRIP - 0.05, (R.random() - 0.5) * 0.3), { small: true });
-        }
-      }
-    }
-    // Front boundary: picket fence, hedge, a row of shrubs or open lawn.
+    // Front boundary: picket fence, hedge, a row of shrubs or open lawn. A
+    // house set well back always has one, its landing the gate in it.
     const t = R.random();
-    const open = district === 'urban' ? 0.5 : 0.3;
-    const kind = t < open ? 'open' : t < open + 0.38 ? 'picket' : t < open + 0.58 ? 'hedge' : 'shrubs';
+    const openShare = p.district === 'urban' ? 0.5 : 0.3;
+    let kind = t < openShare ? 'open' : t < openShare + 0.38 ? 'picket' : t < openShare + 0.58 ? 'hedge' : 'shrubs';
+    if (p.deep) kind = p.fence ? 'picket' : 'hedge';
     if (kind !== 'open') {
-      for (let c = -HALF + 1.05; c <= HALF - 1.0; c += 2.07) {
-        if (!free(c - 1.04, c + 1.04)) continue;
+      const h0 = 0.82 + R.random() * 0.2;
+      for (let c = xa + 1.05; c <= xb - 1.0; c += 2.07) {
+        if (!open(c - 1.04, c + 1.04)) continue;
         if (facade(c - 1.1, c + 1.1) > -0.45) continue;
         if (kind === 'picket') {
           this.model(row, 'prop_fence_picket_2m', local(M, SL, c, 0, -0.12), { small: true });
           this.model(row, 'prop_fence_post', local(M, SL, c - 1.04, 0, -0.12), { small: true });
           this.model(row, 'prop_fence_post', local(M, SL, c + 1.04, 0, -0.12), { small: true });
         } else if (kind === 'hedge') {
-          this.model(row, 'prop_hedge_2m', local(M, SL, c, 0, -0.4, 0, 1.04, 0.85 + R.random() * 0.25, 1), { small: true });
+          // one clipped hedge per lot, but not a copy-paste row: heights and
+          // depths wander a little, mirrored every other piece
+          this.model(row, 'prop_hedge_2m', local(M, SL, c, 0, -0.4 + (R.random() - 0.5) * 0.08, R.random() < 0.5 ? 0 : Math.PI, 1.04, h0 + (R.random() - 0.5) * 0.12, 0.9 + R.random() * 0.25), { small: true });
         } else if (R.random() < 0.7) {
-          this.put(row, 'p:shrubs', local(M, SL, c, 0, -0.45, 0), { small: true });
+          this.put(row, 'p:shrubs', local(M, SL, c + (R.random() - 0.5) * 0.4, 0, -0.45, R.random() < 0.5 ? 0 : Math.PI, 0.85 + R.random() * 0.3), { small: true });
         }
       }
     }
     // Foundation planting under the windows: beds, shrubs, bushes.
-    for (let x = -HALF + 1.6; x < HALF - 1.4; x += 2.3 + R.random() * 0.8) {
-      if (porch && Math.abs(x - porch.x) < 2.0) continue;
-      if (drive && Math.abs(x - drive.x) < 2.3) continue;
+    for (let x = Math.max(xa, footMin) + 1.0; x < Math.min(xb, footMax) - 0.8; x += 2.3 + R.random() * 1.2) {
+      if (units.some(({ porch }) => porch && Math.abs(x - porch.x) < 2.0)) continue;
+      if (units.some(({ drive }) => drive && Math.abs(x - drive.x) < 2.3)) continue;
       const f = facade(x - 1.15, x + 1.15);
       if (f === -Infinity) continue;
       const z = f + 0.45;
-      if (z > -0.5 || R.random() < 0.15) continue;
+      if (z > -0.5 || R.random() < 0.2) continue;
       const k = R.random();
       if (k < 0.4) this.put(row, `p:bed_${R.int(3)}`, local(M, SL, x, 0, z, 0), { small: true });
-      else if (k < 0.65) this.put(row, 'p:shrubs', local(M, SL, x, 0, z, 0), { small: true });
-      else this.model(row, R.random() < 0.5 ? 'prop_bush_a' : 'prop_bush_b', local(M, SL, x, 0, z, R.random() * 6.28, 0.8 + R.random() * 0.4), { small: true });
+      else if (k < 0.62) this.put(row, 'p:shrubs', local(M, SL, x, 0, z, 0, 0.8 + R.random() * 0.4), { small: true });
+      else this.model(row, R.random() < 0.5 ? 'prop_bush_a' : 'prop_bush_b', local(M, SL, x, 0, z, R.random() * 6.28, 0.7 + R.random() * 0.6), { small: true });
     }
-    // Side fence along one lot edge, from behind the front wall to the back fence.
-    const crossEdge = this._crossEdge(plan, i, side);
-    const edge = crossEdge || (R.random() < 0.5 ? 1 : -1);
-    const ex = edge * (HALF - 0.1);
-    if ((crossEdge || R.random() < 0.55) && (edge > 0 ? footMax < ex - 0.4 : footMin > ex + 0.4) && !(drive && Math.abs(drive.x - ex) < 1.8)) {
-      for (let z = Math.min(-L.setback - 5, -3); z > BACK + 1; z -= 2.0) this.put(row, 'p:fence_privacy', local(M, SL, ex, 0, z - 1, Math.PI / 2), { small: true });
+    // The side yard toward the previous building (the parcel's near edge).
+    const nearX = p.side > 0 ? xb : xa; // local x of the near edge
+    const nearFoot = p.side > 0 ? footMax : footMin;
+    const yardW = Math.abs(nearX - nearFoot);
+    const drives = units.filter((u) => u.drive).map((u) => u.drive.x);
+    const clearOf = (x, pad) => drives.every((d) => Math.abs(d - x) > pad);
+    // A privacy fence along the lot line, from behind the front wall to the back.
+    if (yardW > 0.9 && R.random() < 0.6 && clearOf(nearX, 1.8)) {
+      const ex = nearX - Math.sign(nearX - nearFoot) * 0.1;
+      for (let z = Math.min(-L.setback - 5, -3); z > Math.min(BACK, back - 2) + 1; z -= 2.0) this.put(row, 'p:fence_privacy', local(M, SL, ex, 0, z - 1, Math.PI / 2), { small: true });
     }
-    // A tree in the side yard toward the next row, when the gap to the
-    // neighbour is wide enough for a canopy (keeps deliverable streets leafy
-    // without trees in the park strip in front of the porches).
-    {
-      const nx = side > 0 ? -1 : 1;
-      const own = nx > 0 ? footMax : footMin;
-      const nb = this._footprint(plan, i + 1, side);
-      let far = nx * (HALF + 0.5);
-      if (nb && nb.L !== L) far = nx > 0 ? Math.min(far + 8, nb.min + SEGMENT) : Math.max(far - 8, nb.max - SEGMENT);
-      else if (nb && nb.L === L) far = own;
-      const gap = Math.abs(far - own);
-      if (gap > 4.2 && R.random() < 0.8) {
-        const tx2 = (own + far) / 2;
-        if (Math.abs(tx2) < HALF + 0.6 && !(drive && Math.abs(drive.x - tx2) < 2.2)) {
-          this._tree(ctx, tx2, -1.6 - R.random() * 1.6, { scale: Math.min(1.05, 0.7 + (gap - 4.2) * 0.12) });
+    // A wide side yard gets a tree (and a big one gets two).
+    if (yardW > 4.0) {
+      const n = yardW > 8 ? 2 : 1;
+      for (let k = 0; k < n; k++) {
+        const tx = nearFoot + (nearX - nearFoot) * ((k + 1) / (n + 1)) + (R.random() - 0.5);
+        if (clearOf(tx, 2.2) && R.random() < 0.85) this._tree(ctx, tx, -1.8 - L.setback * 0.5 - R.random() * 2.5, { scale: Math.min(1.1, 0.7 + (yardW - 4) * 0.1) });
+      }
+    } else if (yardW > 2.2 && R.random() < 0.35 && clearOf(nearX, 1.6)) {
+      this.model(row, R.random() < 0.5 ? 'prop_bush_a' : 'prop_bush_b', local(M, SL, (nearX + nearFoot) / 2, 0, -2 - R.random() * 3, R.random() * 6.28, 0.9 + R.random() * 0.5), { small: true });
+    }
+    this._backYard(ctx, Math.min(BACK, back - 2.5), xa, xb, back);
+  }
+
+  _driveway(ctx, x, setback, porch) {
+    const { row, SL, R } = ctx;
+    const M = this._m[1];
+    const len = Math.min(setback + 9 + R.random() * 3, 15 + setback * 0.5);
+    const w = 2.9;
+    this.put(row, 'p:slab', local(M, SL, x, 0, STRIP, 0, w, 1, 0.8), { small: true });
+    this.put(row, 'p:apron', local(M, SL, x, -KERB_H, 2.0, 0, w, 1, 1), { small: true });
+    for (let z0 = 0; z0 > -len; z0 -= 3) {
+      const z1 = Math.max(-len, z0 - 3);
+      this.put(row, 'p:slab', local(M, SL, x, 0, (z0 + z1) / 2 - 0.02, 0, w, 1, z0 - z1 - 0.06), { small: true });
+      this.put(row, 'p:joint', local(M, SL, x, 0, z0 - 0.02, 0, w, 1, 0.08), { small: true });
+    }
+    if (R.random() < 0.5) {
+      const car = pick(CARS.filter((c) => this.models.has(c)), R.random());
+      if (car) {
+        const carLen = car === 'veh_minivan' ? 4.7 : car === 'veh_cyber' ? 5.1 : 4.2;
+        const cz = -setback - 1.2 - carLen / 2 - R.random() * 1.5;
+        if (cz - carLen / 2 > -len) {
+          const ry = R.random() < 0.65 ? 0 : Math.PI;
+          this.model(row, car, local(M, SL, x + (R.random() - 0.5) * 0.3, 0, cz, ry + (R.random() - 0.5) * 0.08), {
+            paint: { A: pc(pick(CAR_PAINT, R.random())) },
+            small: true,
+          });
         }
       }
     }
-    this._backYard(ctx, back);
-    void s;
+    if (R.random() < 0.55) {
+      const away = porch ? Math.sign(x - porch.x) || 1 : 1;
+      const bx = x + away * 1.95;
+      this.model(row, 'prop_bin_trash', local(M, SL, bx, 0, STRIP - 0.05, (R.random() - 0.5) * 0.3), { small: true });
+      if (R.random() < 0.7) this.model(row, 'prop_bin_recycle', local(M, SL, bx + away * 0.75, 0, STRIP - 0.05, (R.random() - 0.5) * 0.3), { small: true });
+    }
   }
 
-  /** Footprint x range of the building in row j (in row j's slot frame), or null. */
-  _footprint(plan, j, side) {
-    const r = plan.row(j);
-    if (!r.sides[side] || r.sides[side].kind === 'cross') return null;
-    const L = this.layout(plan, j, side);
-    if (!L) return null;
-    const tx = L.Bs.elements[12] - (j === L.first ? 0 : L.nextX);
-    return { L, min: tx + (L.mir > 0 ? L.m.box.minX : -L.m.box.maxX), max: tx + (L.mir > 0 ? L.m.box.maxX : -L.m.box.minX) };
-  }
-
-  // Which edge (+1/-1 in slot-local x) of row i borders a cross street on this side, or 0.
-  _crossEdge(plan, i, side) {
-    const nx = side > 0 ? -1 : 1; // sign of local x toward row i+1
-    const c = (r) => r && (r.cross === 'both' || r.cross === side);
-    if (c(plan.row(i + 1))) return nx;
-    if (i > 0 && c(plan.row(i - 1))) return -nx;
-    return 0;
-  }
-
-  _backYard(ctx, back) {
+  // Back fence along [xa, xb] at `back`, a shed, back-yard trees.
+  _backYard(ctx, back, xa, xb, wall = -10) {
     const { row, SL, R } = ctx;
     const M = this._m[1];
-    // Back fence: privacy boards, pickets, or nothing.
     const t = R.random();
-    if (t < 0.7) for (let x = -HALF + 1; x < HALF; x += 2.0) this.put(row, 'p:fence_privacy', local(M, SL, x, 0, BACK, 0), { small: true });
-    else if (t < 0.85) for (let x = -HALF + 1.04; x < HALF; x += 2.07) this.model(row, 'prop_fence_picket_2m', local(M, SL, x, 0, BACK, Math.PI), { small: true });
+    if (t < 0.7) for (let x = xa + 1; x < xb; x += 2.0) this.put(row, 'p:fence_privacy', local(M, SL, x, 0, back, 0), { small: true });
+    else if (t < 0.85) for (let x = xa + 1.04; x < xb; x += 2.07) this.model(row, 'prop_fence_picket_2m', local(M, SL, x, 0, back, Math.PI), { small: true });
     // Shed in the back corner.
-    if (back > -12.6 && R.random() < 0.45) {
-      const x = (R.random() < 0.5 ? -1 : 1) * (3 + R.random() * 2.5);
-      this.put(row, `p:shed_${'abc'[R.int(3)]}`, local(M, SL, x, 0, BACK + 1.7, (R.random() - 0.5) * 0.2 + (R.random() < 0.5 ? 0 : Math.PI)), { small: true });
+    if (wall > back + 4.2 && xb - xa > 7 && R.random() < 0.45) {
+      const x = R.random() < 0.5 ? xa + 2 + R.random() * 1.5 : xb - 2 - R.random() * 1.5;
+      this.put(row, `p:shed_${'abc'[R.int(3)]}`, local(M, SL, x, 0, back + 1.7, (R.random() - 0.5) * 0.2 + (R.random() < 0.5 ? 0 : Math.PI)), { small: true });
     }
     // Back-yard trees (between this street and the next).
-    const n = 1 + (R.random() < 0.6 ? 1 : 0);
+    const n = Math.max(1, Math.round((xb - xa) / 9)) + (R.random() < 0.5 ? 1 : 0);
     for (let k = 0; k < n; k++) {
-      const x = -HALF + 1 + R.random() * (SEGMENT - 2);
-      const z = back > -11 && R.random() < 0.4 ? -12.5 - R.random() * 2 : BACK - 2 - R.random() * 4;
+      const x = xa + 1 + R.random() * Math.max(0.5, xb - xa - 2);
+      const z = wall > back + 5 && R.random() < 0.4 ? back + 3.5 - R.random() * 2 : back - 2 - R.random() * 4;
       this._tree(ctx, x, z, { dist: LOD_BACK, scale: 0.95 + R.random() * 0.45 });
     }
   }
@@ -597,80 +606,83 @@ export class Scenery {
     this.model(row, name, local(this._m[2], SL, x, 0, z, R.random() * 6.28, scale), { dist });
   }
 
-  // The park strip: street trees, a streetlight, a hydrant. Nothing tall
-  // beside or just before a deliverable porch (the chase camera looks over
-  // that strip at the porch).
+  // The park strip of one row on one side: street trees, a streetlight, a
+  // hydrant. Nothing tall beside or just before an order target (the chase
+  // camera looks over that strip at the porch).
   _strip(ctx) {
     const { plan, i, side, row, SL, R, pr } = ctx;
     const M = this._m[1];
+    const toX = (z) => (z - pr.z) * side;
+    const span = (z0, z1) => {
+      const a = toX(z0);
+      const b = toX(z1);
+      return [Math.min(a, b), Math.max(a, b)];
+    };
     const blocked = [];
-    for (const j of [i - 1, i, i + 1]) {
-      const pz = this.porchZ(plan, j, side);
-      if (pz == null) continue;
-      // world z in [pz - 2.5, pz + 10]  ->  slot-local x
-      const a = (pz - 2.5 - pr.z) * side;
-      const b = (pz + 10 - pr.z) * side;
-      blocked.push([Math.min(a, b), Math.max(a, b)]);
-    }
-    const L = ctx.s.kind === 'building' || ctx.s.kind === 'cont' ? this.layout(plan, i, side) : null;
-    const low = [];
-    if (L) {
-      const set = SET[L.setOf(i)];
-      const d = this.anchorIn(L, i, set.driveway);
-      const m = this.anchorIn(L, i, set.mailbox);
-      const p = this.anchorIn(L, i, set.porch);
-      if (d) low.push([d.x - 1.9, d.x + 1.9]);
-      if (m && L.s.deliverable) low.push([m.x - 1.0, m.x + 1.0]);
-      if (p) low.push([p.x - 1.0, p.x + 1.0]);
-    }
-    const ok = (x, list) => list.every(([a, b]) => x < a || x > b);
-    const tall = (x) => ok(x, blocked) && ok(x, low) && Math.abs(x) < HALF - 0.6;
-    // A street tree must not stand anywhere before a deliverable porch that
-    // the chase camera will look past it at (its canopy dips into the view
-    // line from ~17 m out): only long gaps between porches get one.
     const shade = [];
-    for (let j = i - 2; j <= i + 2; j++) {
-      const pz = this.porchZ(plan, j, side);
-      if (pz == null) continue;
-      const a = (pz - 3 - pr.z) * side;
-      const b = (pz + 17 - pr.z) * side;
-      shade.push([Math.min(a, b), Math.max(a, b)]);
+    const low = [];
+    for (const p of plan.parcelsIn(side, pr.z + HALF + 20, pr.z - HALF - 20)) {
+      if (p.kind === 'alley') low.push(span(p.z0 + 0.5, p.z1 - 0.5));
+      for (const u of p.units ?? []) {
+        if (p.deliverable) {
+          blocked.push(span(u.porchZ - 2.5, u.porchZ + 10));
+          shade.push(span(u.porchZ - 3, u.porchZ + 17));
+          if (u.mailboxZ != null) low.push(span(u.mailboxZ - 1, u.mailboxZ + 1));
+        }
+        low.push(span(u.porchZ - 1.2, u.porchZ + 1.2));
+        if (u.driveZ != null) low.push(span(u.driveZ - 1.9, u.driveZ + 1.9));
+      }
     }
-    const treeOk = (x) => tall(x) && ok(x, shade);
+    // Rail corridors and cross streets next door: keep the strip clear there.
+    for (const j of [i - 1, i + 1]) {
+      const r = j >= 0 ? plan.row(j) : null;
+      if (r && (r.rail || r.cross === 'both' || r.cross === side)) low.push(span(r.z - (r.rail ? RAIL_HALF : 6.5), r.z + (r.rail ? RAIL_HALF : 6.5)));
+    }
+    const tall = (x) => free(x, blocked) && free(x, low) && Math.abs(x) < HALF - 0.3;
+    const treeOk = (x) => tall(x) && free(x, shade);
     // Streetlight on every third row, alternating sides.
     if ((i + (side > 0 ? 0 : 1)) % 3 === 0) {
       for (const x of [HALF - 1, -HALF + 1, 0, 3, -3]) {
-        if (!tall(x)) continue;
+        if (!free(x, low) || !free(x, blocked)) continue;
         this.model(row, 'prop_streetlight', local(M, SL, x, 0, STRIP, 0));
         break;
       }
     }
     // Street trees: the block's species, irregular spacing (sparser on the
-    // -X side, which the isometric camera looks across).
+    // -X side, which the isometric camera looks across, and on two-sided
+    // streets, where both kerbs are delivery sides).
     const species = ['tree_oak_a', 'tree_maple_a', 'tree_oak_a', 'tree_maple_a', 'tree_pine_a'][(pr.block * 3 + (side > 0 ? 1 : 0)) % 5];
-    let x = -HALF + 1 + R.random() * 3;
-    while (x < HALF - 0.8) {
-      if (treeOk(x) && R.random() < 0.8) {
+    const chance = this.twoSided ? 0.45 : 0.8;
+    let x = -HALF + 0.5 + R.random() * 3;
+    while (x < HALF - 0.3) {
+      if (treeOk(x) && R.random() < chance) {
         this._tree(ctx, x, STRIP, { kind: R.random() < 0.85 ? species : null, scale: 0.8 + R.random() * 0.3 });
         x += (side < 0 ? 9 : 6) + R.random() * 5;
       } else x += 0.7;
     }
-    // A hydrant now and then.
-    if (R.random() < 0.22) {
-      const hx = -HALF + 1 + R.random() * (SEGMENT - 2);
-      if (ok(hx, low)) this.model(row, 'prop_hydrant', local(M, SL, hx, 0, STRIP, Math.PI * R.random()), { small: true });
+    // A hydrant every four rows or so (never two within ~45 m).
+    if ((i + (side > 0 ? 2 : 0)) % 4 === 0 && R.random() < 0.75) {
+      for (let k = 0; k < 4; k++) {
+        const hx = -HALF + 1 + R.random() * (SEGMENT - 2);
+        if (!free(hx, low)) continue;
+        this.model(row, 'prop_hydrant', local(M, SL, hx, 0, STRIP, Math.PI * R.random()), { small: true });
+        break;
+      }
     }
   }
 
   // The far row: the next street's houses, their trees, beyond our back fences.
   _backRow(ctx) {
-    const { plan, i, side, row, SL, R } = ctx;
+    const { plan, i, side, row, SL, R, pr } = ctx;
     const M = this._m[1];
     const edge = this._crossEdge(plan, i, side);
+    const railNear = [i - 1, i + 1].some((j) => j >= 0 && plan.row(j).rail);
+    // the deepest back fence of the parcels around this row
+    let deepest = BACK;
+    for (const p of plan.parcelsIn(side, pr.z + HALF, pr.z - HALF)) if (p.kind === 'building') deepest = Math.min(deepest, -(p.setback + p.depth) - 2.5);
     const t = R.random();
-    if (!edge && t < 0.85) {
+    if (!edge && !railNear && t < 0.85) {
       let name;
-      let lod = 1;
       const u = R.random();
       const heroes = this.heroes();
       if (u < 0.32) name = 'far_house_a';
@@ -681,49 +693,105 @@ export class Scenery {
       const st = STYLES[name] ?? STYLES.far_house_a;
       const [A, B] = pick(st.schemes, R.random());
       const paint = { A: pc(A), B: pc(B), C: pc(`roof.${pick(st.roofs, R.random())}`) };
-      const z = -23 - R.random() * (name === 'far_apt_a' ? 4 : 10);
+      const z = Math.min(-23, deepest - 6) - R.random() * (name === 'far_apt_a' ? 4 : 10);
       const x = (R.random() - 0.5) * (name === 'far_apt_a' ? 1 : 4);
-      this.model(row, name, local(M, SL, x, 0, z, (R.random() - 0.5) * 0.12), { paint, mirror: R.random() < 0.5 && name.startsWith('house_'), lod });
+      this.model(row, name, local(M, SL, x, 0, z, (R.random() - 0.5) * 0.12), { paint, mirror: R.random() < 0.5 && name.startsWith('house_'), lod: 1 });
     }
     // Tree clumps between and behind.
     if (this.models.has('far_tree_clump')) {
-      this.model(row, 'far_tree_clump', local(M, SL, (R.random() - 0.5) * 10, 0, -44 - R.random() * 14, R.random() * 6.28, 0.9 + R.random() * 0.5));
-      if (R.random() < 0.5 && !edge) this.model(row, 'far_tree_clump', local(M, SL, (R.random() < 0.5 ? -1 : 1) * 7, 0, -27 - R.random() * 6, R.random() * 6.28, 0.7 + R.random() * 0.3));
+      this.model(row, 'far_tree_clump', local(M, SL, (R.random() - 0.5) * (railNear ? 4 : 10), 0, -44 - R.random() * 14, R.random() * 6.28, 0.9 + R.random() * 0.5));
+      if (R.random() < 0.5 && !edge && !railNear) this.model(row, 'far_tree_clump', local(M, SL, (R.random() < 0.5 ? -1 : 1) * 7, 0, Math.min(-27, deepest - 9) - R.random() * 6, R.random() * 6.28, 0.7 + R.random() * 0.3));
     }
     if (edge) this._tree(ctx, -edge * 3, -26 - R.random() * 6, { dist: LOD_BACK, scale: 1.1 });
   }
 
-  // A pocket park: path, benches, trees, a bed and a sandbox.
+  // Which edge (+1/-1 in slot-local x) of row i borders a cross street on this side, or 0.
+  _crossEdge(plan, i, side) {
+    const nx = side > 0 ? -1 : 1; // sign of local x toward row i+1
+    const c = (r) => r && (r.cross === 'both' || r.cross === side);
+    if (c(plan.row(i + 1))) return nx;
+    if (i > 0 && c(plan.row(i - 1))) return -nx;
+    return 0;
+  }
+
+  // A pocket park: path, benches, trees, hedges, a bed and a sandbox.
   _park(ctx) {
-    const { row, SL, R } = ctx;
+    const { row, SL, R, p } = ctx;
     const M = this._m[1];
+    const w = p.z0 - p.z1;
+    const hw = w / 2;
     const cz = -8.5;
     this.put(row, 'p:slab_walk', local(M, SL, 0, 0, cz / 2, 0, 1.4, 1, -cz - 1.5));
     this.put(row, 'p:slab_walk', local(M, SL, 0, 0, cz - 0.5, 0, 4.5, 1, 4.5));
     for (const sgn of [-1, 1]) {
       this.put(row, 'p:bench', local(M, SL, sgn * 3.0, 0, cz - 0.5, -sgn * Math.PI / 2), { small: true });
-      this._tree(ctx, sgn * (4.6 + R.random() * 1.2), -3.5 - R.random() * 2, { scale: 1 + R.random() * 0.3 });
-      this._tree(ctx, sgn * (3 + R.random() * 3), -13 - R.random() * 2, { dist: LOD_BACK, scale: 1.1 + R.random() * 0.3 });
-      for (let x = sgn * 1.9; Math.abs(x) < HALF - 0.6; x += sgn * 2) this.model(row, 'prop_hedge_2m', local(M, SL, x + sgn * 0.0, 0, -0.35, 0, 1, 0.7, 1), { small: true });
+      if (hw > 4.2) this._tree(ctx, sgn * Math.min(hw - 1, 4.2 + R.random() * 1.2), -3.5 - R.random() * 2, { scale: 1 + R.random() * 0.3 });
+      this._tree(ctx, sgn * (2.5 + R.random() * Math.max(0.5, hw - 3.5)), -13 - R.random() * 2, { dist: LOD_BACK, scale: 1.1 + R.random() * 0.3 });
+      for (let x = sgn * 1.9; Math.abs(x) < hw - 0.9; x += sgn * 2) this.model(row, 'prop_hedge_2m', local(M, SL, x, 0, -0.35, 0, 1, 0.65 + R.random() * 0.1, 1), { small: true });
     }
     this.put(row, `p:bed_${R.int(3)}`, local(M, SL, 0, 0, cz - 3.4, 0), { small: true });
-    if (R.random() < 0.6) this.put(row, 'p:sandbox', local(M, SL, (R.random() < 0.5 ? -1 : 1) * 4.5, 0, -11, 0.2), { small: true });
-    this._backYard(ctx, 0);
+    if (R.random() < 0.6 && hw > 5.5) this.put(row, 'p:sandbox', local(M, SL, (R.random() < 0.5 ? -1 : 1) * (hw - 2.4), 0, -11, 0.2), { small: true });
+    this._backYard(ctx, BACK, -hw, hw, 0);
   }
 
   // A vacant lot: dry grass, a broken fence, a sign.
   _empty(ctx) {
-    const { row, SL, R } = ctx;
+    const { row, SL, R, p } = ctx;
     const M = this._m[1];
-    this.put(row, 'p:patch_dry', local(M, SL, 0, 0.005, -7.5, 0, 14.2, 1, 14));
-    for (let c = -HALF + 1.05; c <= HALF - 1; c += 2.07) {
+    const w = p.z0 - p.z1;
+    const hw = w / 2;
+    this.put(row, 'p:patch_dry', local(M, SL, 0, 0.005, -7.5, 0, w - 0.8, 1, 14));
+    for (let c = -hw + 1.05; c <= hw - 1; c += 2.07) {
       this.model(row, 'prop_fence_post', local(M, SL, c - 1.04, 0, -0.12, 0), { small: true });
       if (R.random() < 0.55) this.model(row, 'prop_fence_picket_2m', local(M, SL, c, 0, -0.12, (R.random() - 0.5) * 0.06), { small: true });
     }
-    this.put(row, 'p:yard_sign', local(M, SL, (R.random() - 0.5) * 8, 0, -1.6, (R.random() - 0.5) * 0.3), { small: true });
-    for (let k = 0; k < 3; k++) this.model(row, R.random() < 0.5 ? 'prop_bush_a' : 'prop_bush_b', local(M, SL, (R.random() - 0.5) * 12, 0, -3 - R.random() * 10, R.random() * 6, 0.9 + R.random() * 0.6), { small: true });
-    if (R.random() < 0.7) this._tree(ctx, (R.random() - 0.5) * 8, -11 - R.random() * 3, { dist: LOD_BACK, scale: 1.2 });
-    this._backYard(ctx, 0);
+    this.put(row, 'p:yard_sign', local(M, SL, (R.random() - 0.5) * (w - 6), 0, -1.6, (R.random() - 0.5) * 0.3), { small: true });
+    for (let k = 0; k < 3; k++) this.model(row, R.random() < 0.5 ? 'prop_bush_a' : 'prop_bush_b', local(M, SL, (R.random() - 0.5) * (w - 3), 0, -3 - R.random() * 10, R.random() * 6, 0.9 + R.random() * 0.6), { small: true });
+    if (R.random() < 0.7) this._tree(ctx, (R.random() - 0.5) * (w - 6), -11 - R.random() * 3, { dist: LOD_BACK, scale: 1.2 });
+    this._backYard(ctx, BACK, -hw, hw, 0);
+  }
+
+  // An alley: a gravel lane between two lots to the garages behind.
+  _alley(ctx) {
+    const { row, SL, R, p } = ctx;
+    const M = this._m[1];
+    const w = p.z0 - p.z1;
+    const lane = Math.min(3.2, w - 0.6);
+    this.put(row, 'p:apron', local(M, SL, 0, -KERB_H, 2.0, 0, lane, 1, 1));
+    this.put(row, 'p:slab', local(M, SL, 0, 0, STRIP, 0, lane, 1, 0.8));
+    this.put(row, 'p:gravel', local(M, SL, 0, 0, -9, 0, lane, 1, 18));
+    for (const sgn of [-1, 1]) for (let z = -2; z > -18; z -= 4) this.put(row, 'p:fence_rail', local(M, SL, sgn * (w / 2 - 0.1), 0, z, Math.PI / 2), { small: true });
+    this.put(row, `p:garage_${'abc'[R.int(3)]}`, local(M, SL, 0, 0, -21.5, (R.random() - 0.5) * 0.06), { small: true });
+    if (R.random() < 0.6) this.model(row, 'prop_bin_trash', local(M, SL, (R.random() < 0.5 ? -1 : 1) * (lane / 2 - 0.4), 0, -1.2, R.random()), { small: true });
+  }
+
+  // What is left beside a cross street or the rail corridor: a side garden.
+  _garden(ctx) {
+    const { row, SL, R, p } = ctx;
+    const w = p.z0 - p.z1;
+    if (w < 1.5) return;
+    const hw = w / 2;
+    if (w > 3.5 && R.random() < 0.8) this._tree(ctx, (R.random() - 0.5) * (w - 3), -2.5 - R.random() * 4, { scale: 0.85 + R.random() * 0.3 });
+    for (let x = -hw + 1; x < hw - 0.6; x += 2.2) if (R.random() < 0.5) this.model(row, R.random() < 0.5 ? 'prop_bush_a' : 'prop_bush_b', local(this._m[1], SL, x, 0, -0.9 - R.random(), R.random() * 6, 0.8 + R.random() * 0.4), { small: true });
+    this._backYard(ctx, BACK, -hw, hw, 0);
+  }
+
+  // The rail corridor on one side: ballast is in the ground; here the
+  // post-and-rail fences either side of the line, from the sidewalk back past
+  // the far row, with scrub along them.
+  _rail(ctx) {
+    const { row, SL, R } = ctx;
+    const M = this._m[1];
+    for (const sgn of [-1, 1]) {
+      const x = sgn * RAIL_FENCE;
+      for (let z = -2.4; z > -62; z -= 4) this.put(row, 'p:fence_rail', local(M, SL, x, 0, z, Math.PI / 2));
+      for (let z = -3 - R.random() * 4; z > -40; z -= 5 + R.random() * 7) {
+        this.model(row, R.random() < 0.5 ? 'prop_bush_a' : 'prop_bush_b', local(M, SL, x + sgn * 0.7, 0, z, R.random() * 6, 0.9 + R.random() * 0.6), { small: true });
+      }
+      // a low hedge closes the fence line off at the sidewalk
+      this.model(row, 'prop_hedge_2m', local(M, SL, x + sgn * 0.9, 0, -0.5, 0, 0.9, 0.7, 1), { small: true });
+      this._tree(ctx, x + sgn * 2.2, -10 - R.random() * 18, { dist: LOD_BACK, scale: 1 + R.random() * 0.3 });
+    }
   }
 
   // A cross street on this side: corner furniture and houses lining it, into the fog.

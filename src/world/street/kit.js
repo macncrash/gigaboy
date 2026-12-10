@@ -447,6 +447,63 @@ export function proceduralKit() {
     s.box(0, 0, 0, 1.9, 0.27, 1.9, 'concrete.sidewalk');
     kit.sandbox = { M_Base: s.geometry() };
   }
+  // Front landing: where a house set well back from the street takes its
+  // parcels. A brick stoop at the lot line (one step up from the sidewalk, a
+  // doormat on top) between two gate piers, the garden gate swung open, the
+  // front walk running on from behind it to the door. The order target sits
+  // on the mat (LANDING_Z / LANDING_Y in plan.js). Origin: the lot line at the
+  // middle of the walk, +z toward the street.
+  {
+    const s = new Shape();
+    s.box(0, 0, -0.23, 1.9, 0.15, 0.36, 'masonry.brick', { top: 'concrete.foundation' });
+    s.box(0, 0, -0.91, 1.9, 0.3, 1.0, 'masonry.brick', { top: 'concrete.sidewalk' });
+    s.box(0, 0.3, -0.88, 1.0, 0.025, 0.66, 'wood.deck');
+    s.box(0, 0.3, -0.88, 0.84, 0.03, 0.5, 'door.red');
+    for (const x of [-1.15, 1.15]) {
+      s.box(x, 0, -1.2, 0.42, 1.18, 0.42, 'masonry.brick');
+      s.box(x, 1.18, -1.2, 0.52, 0.09, 0.52, 'concrete.foundation');
+    }
+    s.box(1.15, 0.78, -0.975, 0.24, 0.17, 0.02, 'trim.white'); // house number
+    // The gate, hinged on the left pier and swung into the garden.
+    const a = 1.15;
+    const c = Math.cos(a);
+    const sn = Math.sin(a);
+    const at = (d) => [-0.93 + d * c, -1.24 - d * sn];
+    for (const [y, hh] of [[0.22, 0.07], [0.7, 0.07]]) {
+      const [x, z] = at(0.45);
+      s.box(x, y, z, 0.9, hh, 0.045, 'trim.white', { ry: a });
+    }
+    for (let k = 0; k < 5; k++) {
+      const [x, z] = at(0.08 + k * 0.185);
+      s.box(x, 0.08, z, 0.085, 0.86 + (k % 2) * 0.04, 0.03, 'trim.white', { ry: a });
+    }
+    kit.landing = { M_Base: s.geometry() };
+  }
+  // Post-and-rail fence, 4 m along x (rail corridors, alleys).
+  {
+    const s = new Shape();
+    for (const x of [-2, 0, 2]) s.box(x, 0, 0, 0.13, 1.2, 0.13, 'wood.fence');
+    for (const y of [0.32, 0.68, 1.02]) s.box(0, y, 0.08, 4.0, 0.1, 0.05, 'wood.natural');
+    kit.fence_rail = { M_Base: s.geometry() };
+  }
+  // Gravel (alleys, the rail verge), 1 x 1 scaled.
+  kit.gravel = { flat: true, M_Base: one(new Shape().box(0, 0, 0, 1, 0.025, 1, 'concrete.foundation')) };
+  // A garage at the back of an alley, door toward +z.
+  for (const [k, wall] of [['a', 'siding.cream'], ['b', 'siding.barn'], ['c', 'siding.sage']]) {
+    // Built with the ridge along x, then turned a quarter so the gable end faces the street.
+    const s = new Shape().box(0, 0, 0, 5.8, 2.5, 3.4, wall);
+    s.gableEnds(0, 2.5, 0, 5.8, 3.4, 0.9, wall);
+    s.gable(0, 2.5, 0, 5.8, 3.4, 0.9, 'roof.charcoal', 0.2);
+    const P = s.acc.pos;
+    const N = s.acc.nor;
+    for (let i = 0; i < P.length; i += 3) {
+      [P[i], P[i + 2]] = [P[i + 2], -P[i]];
+      [N[i], N[i + 2]] = [N[i + 2], -N[i]];
+    }
+    s.box(0, 0, 2.91, 2.6, 2.1, 0.04, 'trim.white');
+    for (let y = 0.45; y < 2.1; y += 0.5) s.box(0, y, 2.94, 2.5, 0.03, 0.02, 'concrete.foundation');
+    kit[`garage_${k}`] = { M_Base: s.geometry() };
+  }
   return kit;
 }
 
