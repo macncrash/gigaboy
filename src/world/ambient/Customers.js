@@ -10,7 +10,7 @@
 // They stand in the doorway, behind the target, outside its catch radius —
 // never in the target, never between the kerb and it, never a collider.
 import * as THREE from 'three';
-import { KERB_H } from '../layout.js';
+import { KERB_H, LOT_LINE } from '../layout.js';
 import { Actor } from './actors.js';
 import { ADULTS, lookFor, rngFor } from './looks.js';
 
@@ -18,6 +18,7 @@ const AHEAD = 80; // m: customers come to the door this far ahead
 const BEHIND = 26; // m behind the rider they go back in (and are dropped)
 const WAVE_AT = 32; // m: start waving the courier in
 const DOOR_BACK = 1.4; // m behind the target (outside the 1.3 m catch radius)
+const SIDE_OFF = 2.15; // m beyond it along the deck (catch zone: 1.3 m x Z_SCALE along z)
 const WALK = 1.1;
 
 const yawTo = (dx, dz) => Math.atan2(dx, dz);
@@ -27,12 +28,29 @@ class Customer extends Actor {
   constructor(lot, look, model, r) {
     const side = lot.side ?? Math.sign(lot.porch.x);
     const p = lot.porch;
-    const deep = p.y > 0.2 && p.y < 0.4 && Math.abs(Math.abs(p.x) - 6.85) < 0.25; // a front landing at the lot line
-    const back = deep ? DOOR_BACK + 0.1 : DOOR_BACK;
-    super('customer', { model, look, side, x: p.x + side * back, z: p.z, y: deep ? KERB_H : p.y, prio: 10 });
+    // A deep-set house's target is a small front landing at the lot line: its
+    // customer waits on the front walk behind it, on the ground.
+    const deep = Math.abs(p.x) < LOT_LINE + 1.1 && (lot.porchHalf?.x ?? 1) <= 0.6 && p.y < 0.6;
+    // Where they wait: on the deck beside the target, on its far side (so they
+    // never stand between the approaching courier and the ring) and outside
+    // the catch radius; failing that, in the doorway behind it. Deep houses:
+    // on the front walk behind the landing.
+    const pc = lot.porchCenter;
+    const ph = lot.porchHalf;
+    let x = p.x + side * DOOR_BACK;
+    let z = p.z;
+    let y = deep ? KERB_H : p.y;
+    let door = null;
+    if (deep) x = p.x + side * (DOOR_BACK + 0.1);
+    else if (pc && ph && pc.z - ph.z <= p.z - SIDE_OFF - 0.3) {
+      x = THREE.MathUtils.clamp(p.x + side * 0.3, Math.min(pc.x - ph.x, pc.x + ph.x) + 0.3, Math.max(pc.x - ph.x, pc.x + ph.x) - 0.3);
+      z = p.z - SIDE_OFF;
+      door = new THREE.Vector3(pc.x + side * Math.max(0, ph.x - 0.3), y, z);
+    }
+    super('customer', { model, look, side, x, z, y, prio: 10 });
     this.lot = lot;
     this.r = r;
-    this.door = new THREE.Vector3(this.x, this.y, this.z);
+    this.door = door ?? new THREE.Vector3(this.x, this.y, this.z);
     this.state = 'wait';
     this.idle = r.random() < 0.5 ? 'phone_talk' : 'idle';
     this.clip = this.idle;
@@ -74,7 +92,13 @@ class Customer extends Actor {
           this.x += (dx / d) * v * dt;
           this.z += (dzz / d) * v * dt;
           this.want = yawTo(dx, dzz);
-          this.setClip('walk', WALK / A.ground(this, 'walk'), 0.2);
+          const ts = WALK / A.ground(this, 'walk');
+          if (this.carry && this.body) {
+            if (this.clip !== 'carry') {
+              this.clip = 'carry';
+              this.body.carryWalk(ts);
+            }
+          } else this.setClip('walk', ts, 0.2);
         }
         break;
       }

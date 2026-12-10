@@ -42,12 +42,12 @@ const CELL = SEGMENT; // planning cell (15 m)
 
 // People out, per mood (per 15 m of one side), and what they are doing.
 const MOODS = {
-  golden_morning: { d: 0.75, kinds: { walk: 3, stand: 1.5, chat: 1, jog: 1.6, dogwalk: 1.4, water: 1, kids: 1.2, yarddog: 1, birds: 1.6, sprinkler: 0.8, bench: 0.8 } },
-  noon: { d: 1.0, kinds: { walk: 5, stand: 2, chat: 1.6, jog: 0.8, dogwalk: 1, water: 0.4, kids: 0.8, yarddog: 0.6, birds: 1.2, sprinkler: 0.9, bench: 1.4 } },
-  sunset: { d: 0.8, kinds: { walk: 3.5, stand: 1.5, chat: 1.4, jog: 1, dogwalk: 1.4, water: 0.8, kids: 1, yarddog: 1, birds: 1.2, sprinkler: 0.5, bench: 1 } },
+  golden_morning: { d: 0.95, kinds: { walk: 3, stand: 1.5, chat: 1, jog: 1.6, dogwalk: 1.4, water: 1, kids: 1.2, yarddog: 1, birds: 1.6, sprinkler: 0.8, bench: 0.8 } },
+  noon: { d: 1.25, kinds: { walk: 5, stand: 2, chat: 1.6, jog: 0.8, dogwalk: 1, water: 0.4, kids: 0.8, yarddog: 0.6, birds: 1.2, sprinkler: 0.9, bench: 1.4 } },
+  sunset: { d: 0.95, kinds: { walk: 3.5, stand: 1.5, chat: 1.4, jog: 1, dogwalk: 1.4, water: 0.8, kids: 1, yarddog: 1, birds: 1.2, sprinkler: 0.5, bench: 1 } },
   overcast_rain: { d: 0.12, kinds: { dash: 3, jog: 0.5 } },
   night: { d: 0.28, kinds: { walk: 2, stand: 1.2, dogwalk: 1 } },
-  bizarro_dusk: { d: 0.65, kinds: { walk: 3, stand: 2, chat: 1, jog: 1, dogwalk: 1, kids: 0.8, yarddog: 1, birds: 1, sprinkler: 0.6, bench: 0.6 } },
+  bizarro_dusk: { d: 0.8, kinds: { walk: 3, stand: 2, chat: 1, jog: 1, dogwalk: 1, kids: 0.8, yarddog: 1, birds: 1, sprinkler: 0.6, bench: 0.6 } },
 };
 const DISTRICT = { urban: 1.5, victorian: 1.05, bungalow: 1, postwar: 0.8, garden: 1, eclectic: 1 };
 const EVT = {
@@ -212,8 +212,10 @@ export class Ambient {
     const n = Math.floor(d + r.random());
     for (let i = 0; i < n; i++) {
       const kind = weighted(r, this.mood.kinds);
-      const z = zc + (r.random() - 0.5) * (CELL - 2);
-      this._spawn(kind, side, z, r);
+      const z0 = zc + (r.random() - 0.5) * (CELL - 2);
+      // slide onto the nearest stretch clear of every fair throw
+      const z = this.sidewalk.nearest(side, z0, this.riderZ, kind === 'chat' ? 3.2 : 2, 7);
+      if (z != null) this._spawn(kind, side, z, r);
     }
   }
 
@@ -232,7 +234,7 @@ export class Ambient {
       case 'jog':
       case 'dogwalk': {
         const span = sw.span(side, z, rz);
-        if (!span || span[1] - span[0] < (kind === 'jog' ? 14 : 5)) return;
+        if (!span || span[1] - span[0] < (kind === 'jog' ? 12 : 3.5)) return;
         const model = kind === 'jog' ? 'char_jogger' : ADULTS[r.int(ADULTS.length)];
         const o = make(model);
         if (kind === 'dash') o.look.pace = 1.35 + r.random() * 0.2; // hurrying through the rain
@@ -500,7 +502,7 @@ export class Ambient {
     o.traverse((m) => {
       if (m.isMesh) m.castShadow = false;
     });
-    o.position.set(0, 1.0, 0.33);
+    o.position.set(0, 1.1, 0.31); // where the `catch` pose holds a parcel (B2-notes)
     o.scale.setScalar(1.15 / (b.obj.scale.y || 1));
     b.obj.add(o);
     return o;

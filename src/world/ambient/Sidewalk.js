@@ -6,8 +6,12 @@
 // plan.crossings / plan.rails), every one feature-detected.
 import { SEGMENT } from '../layout.js';
 
-const PORCH_PAD = 3.0; // m along z either side of an open porch target
-const MAILBOX_PAD = 1.4;
+// A throw is released before the porch and flies forward (toward -z): its
+// path crosses the sidewalk on the rider's side of the porch, and the chase
+// camera looks past that side too, so the corridor reaches further toward +z.
+const PORCH_BEFORE = 3.6; // m on the rider's side (+z) of an open porch target
+const PORCH_AFTER = 2.0; // m beyond it (-z)
+const MAILBOX_PAD = 1.1;
 const CROSS_PAD = 7.5; // the corner: sidewalk turns, people would step into the road
 const RAIL_PAD = 8;
 
@@ -36,9 +40,9 @@ export class Sidewalk {
       if (!lot?.deliverable || !lot.porch || lot.used || lot.missed) continue;
       if (lot.porch.z > riderZ + 3) continue; // already passed: no longer a throw
       const s = lot.side ?? Math.sign(lot.porch.x);
-      const half = Math.max(PORCH_PAD, (lot.porchHalf?.z ?? 0) + 1.2);
+      const deck = (lot.porchHalf?.z ?? 0) + 0.6;
       const cz = lot.porchCenter?.z ?? lot.porch.z;
-      B[s]?.push([Math.min(lot.porch.z, cz) - half, Math.max(lot.porch.z, cz) + half]);
+      B[s]?.push([Math.min(lot.porch.z - PORCH_AFTER, cz - deck), Math.max(lot.porch.z + PORCH_BEFORE, cz + deck)]);
       if (lot.mailbox) B[s]?.push([lot.mailbox.z - MAILBOX_PAD, lot.mailbox.z + MAILBOX_PAD]);
     }
     const plan = this.street?.plan;
@@ -58,6 +62,18 @@ export class Sidewalk {
     this._build(riderZ);
     for (const [lo, hi] of this._cache[side]) if (z > lo - pad && z < hi + pad) return false;
     return true;
+  }
+
+  /** The middle of the nearest free stretch at least `need` m long within ±reach of z, or null. */
+  nearest(side, z, riderZ, need = 2, reach = 7) {
+    for (let d = 0; d <= reach; d += 0.75) {
+      for (const s of d ? [1, -1] : [1]) {
+        const zz = z + s * d;
+        const sp = this.span(side, zz, riderZ, need * 2);
+        if (sp && sp[1] - sp[0] >= need) return Math.max(sp[0] + need / 2, Math.min(sp[1] - need / 2, zz));
+      }
+    }
+    return null;
   }
 
   /** The free stretch [lo, hi] around z on `side` (limited to ±maxHalf), or null. */

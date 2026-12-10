@@ -31,6 +31,7 @@ const KID_K = { walk: 0.88, jog: 0.92, run: 0.98 };
 const DOG_GROUND = { trot: 1.9, run: 5.5 };
 const ADULT_HIP = 0.95;
 const SLOT = { A: 1, B: 2, skin: 3 };
+const UPPER = new Set(['spine', 'chest', 'neck', 'head', 'upper_arm_L', 'forearm_L', 'hand_L', 'upper_arm_R', 'forearm_R', 'hand_R']);
 // Hip heights (gb_hip_height) for speed planning before a body exists.
 const HIP = { char_ped_a: 0.858, char_ped_b: 0.84, char_ped_c: 0.88, char_kid_a: 0.626, char_jogger: 0.92, char_karen: 0.895 };
 
@@ -225,6 +226,35 @@ export class Body {
 
   tick(dt) {
     if (this.anim && !this.frozen) this.anim.update(dt);
+  }
+
+  /**
+   * Walk while holding something: the walk's legs and hips under the last
+   * frame of `catch` on the arms, chest and head (split clips, made once per body).
+   */
+  carryWalk(ts = 1) {
+    const A = this.anim;
+    if (!A || !A.has('walk') || !A.has('catch')) return this.play('walk', { timeScale: ts });
+    if (!A.has('walk__lower')) {
+      const split = (clip, keep, name) => {
+        const c = clip.clone();
+        c.name = name;
+        c.tracks = c.tracks.filter((t) => keep(t.name.slice(0, t.name.lastIndexOf('.'))));
+        A.clips.set(name, c);
+      };
+      split(A.clips.get('walk'), (b) => !UPPER.has(b), 'walk__lower');
+      split(A.clips.get('catch'), (b) => UPPER.has(b), 'catch__upper');
+    }
+    const a = A.play('walk__lower', { fade: 0.25, timeScale: ts });
+    const up = A.action('catch__upper');
+    if (up && !up.isRunning()) {
+      up.reset();
+      up.setLoop(THREE.LoopOnce, 1);
+      up.clampWhenFinished = true;
+      up.time = up.getClip().duration;
+      up.play();
+    }
+    return a;
   }
 
   bone(name) {

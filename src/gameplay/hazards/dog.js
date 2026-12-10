@@ -25,7 +25,7 @@ const CHASE_T = 3.2; // s it keeps after you once it is close
 const CLOSE = 7; // m: the chase clock starts this close
 const LOSE = 16; // m behind you: gave up
 const KERB_WAIT = 3.95; // |x| where it waits at the road's edge, barking
-const ENGAGE = 11; // m: it goes for the bike once you are this close
+const ENGAGE = 8; // m: it goes for the bike once you are this close (it ends up chasing from behind)
 
 const yawTo = (dx, dz) => Math.atan2(dx, dz);
 
@@ -150,10 +150,11 @@ export default {
           } else play('run', Math.max(0.5, Math.min(vmax, 6) / gr()), 0.15);
           if (g.position.z - r.z < ENGAGE) state = 'chase';
         } else if (state === 'chase') {
-          // Run at where the bike will be in a moment, easing the velocity
-          // toward that: a weaving rider makes it lose ground.
+          // Run at the back wheel, easing the velocity toward that: it lunges
+          // in behind the bike and gains slowly; a weaving rider makes it lose
+          // ground, a boost leaves it behind.
           const tx = r.x;
-          const tz = r.z - riderSpeed(c) * 0.25;
+          const tz = r.z + 0.5;
           const dx = tx - g.position.x;
           const dz = tz - g.position.z;
           const d = Math.hypot(dx, dz) || 1;

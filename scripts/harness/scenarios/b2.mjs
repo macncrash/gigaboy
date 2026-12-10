@@ -78,6 +78,189 @@ export default ({ dbg, startAndStep }) => {
   };
 
   return {
+    // Customer reactions. Good / bullseye: real deliveries thrown by the
+    // autopilot (we wait for one of each). Miss / window: the bus events the
+    // game emits for them (MISS with nearestLot, DELIVERY result 'window'),
+    // raised at the next waiting customer so the reaction is in frame.
+    'b2:deliver': {
+      async run(page, ctx) {
+        const out = [];
+        for (const [want, level, seed] of [['good', 1, 2], ['bonus', 3, 1]]) {
+          await startAndStep(page, { level, seed, hazards: false, camera: ctx.camera }, 0);
+          await hide(page);
+          const got = await dbg(page, (w) => {
+            const d = window.__game.debug;
+            d.autopilot(true);
+            for (let i = 0; i < 6000 && !d.state().ended; i++) {
+              const n = d.events().length;
+              d.step(1);
+              const ev = d.events().slice(n).find((e) => e.type === 'delivery' && (w === 'bonus' ? e.result === 'bonus' : e.result === 'perfect'));
+              if (ev) return ev;
+            }
+            return null;
+          }, want);
+          console.log(`[b2:deliver] ${want} ${JSON.stringify(got)}`);
+          if (got) out.push(...(await seq(page, ctx, `${want}`, 16, 4)));
+        }
+        // bullseye (the autopilot never lands one): Session.delivery with quality 1,
+        // exactly what Throws calls for a dead-centre landing; miss / window: the
+        // bus events the game emits for them.
+        for (const what of ['bullseye', 'miss', 'window']) {
+          await startAndStep(page, { level: 3, seed: 3, hazards: false, camera: ctx.camera }, 0);
+          await hide(page);
+          const ok = await dbg(page, (w) => {
+            const g = window.__game;
+            const d = g.debug;
+            let c = null;
+            for (let i = 0; i < 1500 && !c; i++) {
+              d.step(1, 1 / 60, { steer: 0 });
+              const rz = g.rider.position.z;
+              c = g.ambient.customers.list.find((c) => c.state === 'wait' && c.body && c.z < rz - 14 && c.z > rz - 24) || null;
+            }
+            if (!c) return null;
+            const lot = c.lot;
+            const T = d.THREE;
+            if (w === 'window') {
+              lot.used = true;
+              g.bus.emit('delivery', { result: 'window', at: (lot.window || lot.porch).clone(), lotId: lot.id });
+            } else if (w === 'bullseye') {
+              lot.used = true;
+              g.throws.markDelivered(lot);
+              g.session.delivery('perfect', lot.porch.clone(), lot, { quality: 1 });
+            } else {
+              const at = new T.Vector3(lot.porch.x + Math.sign(lot.porch.x) * 0.2, 0.14, lot.porch.z + 2.6);
+              g.bus.emit('miss', { at, reason: 'wide', nearestLot: lot.id });
+            }
+            return { lot: lot.id, z: +(lot.porch.z - g.rider.position.z).toFixed(1) };
+          }, what);
+          console.log(`[b2:deliver] ${what} ${JSON.stringify(ok)}`);
+          if (ok) out.push(...(await seq(page, ctx, what, 12, 4, { steer: 0, brake: true })));
+        }
+        return out;
+      },
+    },
+
+    // The chasing dog: once riding steady (it gets you), once boosting away.
+    'b2:dog': {
+      async run(page, ctx) {
+        const out = [];
+        for (const how of ['caught', 'escaped']) {
+          await startAndStep(page, { level: 3, seed: 5, hazards: false, camera: ctx.camera }, 60, { steer: 0 });
+          await hide(page);
+          await dbg(page, () => window.__game.debug.spawn('dog', { dz: 30, x: 5.6 }));
+          const input = how === 'caught' ? { steer: 0.12 } : { steer: 0, boost: true };
+          out.push(...(await seq(page, ctx, `dog-${how}`, 24, 6, input)));
+          const evs = await dbg(page, () => window.__game.debug.events().filter((e) => /bark|hazard:hit|telegraph/.test(e.type)).map((e) => `${e.type}:${e.kind}${e.outcome ? ':' + e.outcome : ''}`));
+          console.log(`[b2:dog] ${how} ${JSON.stringify(evs)}`);
+        }
+        return out;
+      },
+    },
+
+    'b2:ball': {
+      async run(page, ctx) {
+        await startAndStep(page, { level: 2, seed: 2, hazards: false, camera: ctx.camera }, 60, { steer: 0 });
+        await hide(page);
+        await dbg(page, () => window.__game.debug.spawn('ball', { dz: 36, x: 7.2 }));
+        const out = await seq(page, ctx, 'ball', 24, 6, { steer: -0.15 });
+        const evs = await dbg(page, () => window.__game.debug.events().filter((e) => /kids|hazard:hit|telegraph/.test(e.type)).map((e) => `${e.type}:${e.kind}${e.outcome ? ':' + e.outcome : ''}`));
+        console.log(`[b2:ball] ${JSON.stringify(evs)}`);
+        return out;
+      },
+    },
+
+    // Karen as the level plans her (dormant on the phone, marching out, planted).
+    'b2:karen': {
+      async run(page, ctx) {
+        await startAndStep(page, { level: 4, seed: 4, hazards: ['karen'], camera: ctx.camera }, 0);
+        await hide(page);
+        await dbg(page, () => {
+          const d = window.__game.debug;
+          for (let i = 0; i < 2000; i++) {
+            d.step(1, 1 / 60, { steer: 0 });
+            const k = window.__game.hazards.live.find((h) => h.kind === 'karen');
+            if (k && k.mesh.position.z > window.__game.rider.position.z - 60) break;
+          }
+        });
+        return seq(page, ctx, 'karen', 20, 8, { steer: 0 });
+      },
+    },
+
+    'b2:phone': {
+      viewport: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true },
+      async run(page, ctx) {
+        await startAndStep(page, { level: 2, seed: 2, camera: ctx.camera }, 0);
+        await dbg(page, () => {
+          const d = window.__game.debug;
+          d.autopilot(true);
+          d.step(700);
+        });
+        await hide(page);
+        return [await ctx.snap('noon')];
+      },
+    },
+
+    'b2:street': {
+      async run(page, ctx) {
+        const out = [];
+        for (const [level, name, frames] of [[1, 'morning', 520], [2, 'noon', 640], [3, 'sunset', 560], [4, 'rain', 600], [5, 'night', 560], [6, 'bizarro', 560]]) {
+          await startAndStep(page, { level, seed: level, camera: ctx.camera }, 0);
+          await dbg(page, (n) => {
+            const d = window.__game.debug;
+            d.autopilot(true);
+            d.step(n);
+          }, frames);
+          await hide(page);
+          console.log(`[b2] ${ctx.camera} L${level} ${JSON.stringify(await ambientStats(page))}`);
+          out.push(await ctx.snap(name));
+          await dbg(page, () => window.__game.debug.step(150));
+          out.push(await ctx.snap(`${name}-b`));
+        }
+        return out;
+      },
+    },
+
+    // People on screen per level: sampled every 2 s of an autopilot run.
+    'b2:counts': {
+      async run(page, ctx) {
+        for (let level = 1; level <= 6; level++) {
+          await startAndStep(page, { level, seed: 1, camera: ctx.camera }, 0);
+          const r = await dbg(page, () => {
+            const g = window.__game;
+            const d = g.debug;
+            d.autopilot(true);
+            const cam = g.camera;
+            const T = d.THREE;
+            const fr = new T.Frustum();
+            const m = new T.Matrix4();
+            const v = new T.Vector3();
+            const seen = [];
+            let calls = 0;
+            for (let i = 0; i < 30 && !d.state().ended; i++) {
+              d.step(120);
+              const st = d.render();
+              calls = Math.max(calls, st.calls);
+              cam.updateMatrixWorld();
+              m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+              fr.setFromProjectionMatrix(m);
+              let n = 0;
+              for (const b of g.ambient.pool.live) {
+                if (!b.obj.parent || !b.obj.visible) continue;
+                b.obj.getWorldPosition(v);
+                v.y += 0.9;
+                if (fr.containsPoint(v) && v.distanceTo(cam.position) < 90) n++;
+              }
+              seen.push(n);
+            }
+            seen.sort((a, b) => a - b);
+            return { median: seen[seen.length >> 1], max: seen[seen.length - 1], min: seen[0], samples: seen.length, peakCalls: calls };
+          });
+          console.log(`[b2:counts] ${ctx.camera} L${level} ${JSON.stringify(r)}`);
+        }
+        return [];
+      },
+    },
+
     // Numbers instead of eyes: for each locomotion clip, move the body at the
     // ground speed Body.ground() gives and measure how fast a planted foot
     // (ankle within 2 cm of its lowest) drifts over the ground. ~0 = no slide.
