@@ -16,6 +16,11 @@ import { streetLit } from '../../render/StreetLights.js'; // B3: lamp pools, wet
 
 const WHITE = new THREE.Color(1, 1, 1);
 const PAINT_WHITE = { A: 'white', B: 'white', C: 'white', skin: 'white' };
+// S1b: materials that differ only by a few hundredths of roughness share a
+// batch (one draw call and one shadow call fewer each): wood and brick draw
+// with the base material (all three are vertex-coloured, unpainted), cloth
+// with siding (both take paint A). Per-material tints still apply.
+const SHARE = { M_Wood: 'M_Base', M_Brick: 'M_Base', M_Cloth: 'M_Siding' };
 
 export class Batcher {
   /** @param litMaterial  emissive glass for lit windows (shared, owned by the caller) */
@@ -39,9 +44,10 @@ export class Batcher {
     const litList = [];
     for (const [mat, geometry] of Object.entries(parts)) {
       if (!geometry) continue;
-      const batch = flat ? `${mat}|flat` : glass && mat === 'M_Glass' ? 'M_Glass|bldg' : mat; // B3: |bldg
-      list.push({ batch, mat, geometry });
-      litList.push({ batch: mat === 'M_Glass' ? 'LIT' : batch, mat, geometry });
+      const bmat = SHARE[mat] ?? mat; // S1b: shared batches
+      const batch = flat ? `${bmat}|flat` : glass && mat === 'M_Glass' ? 'M_Glass|bldg' : bmat; // B3: |bldg
+      list.push({ batch, mat, bmat, geometry });
+      litList.push({ batch: mat === 'M_Glass' ? 'LIT' : batch, mat, bmat, geometry });
     }
     if (list.length) this.defs.set(key, list);
     if (lit && litList.some((d) => d.batch === 'LIT')) this.defs.set(`${key}#lit`, litList);
@@ -58,7 +64,7 @@ export class Batcher {
     this.built = true;
     const sizes = new Map();
     for (const list of this.defs.values()) {
-      for (const { batch, mat, geometry } of list) {
+      for (const { batch, bmat: mat, geometry } of list) {
         const s = sizes.get(batch) ?? sizes.set(batch, { mat, v: 0, i: 0, n: 0 }).get(batch);
         s.v += geometry.attributes.position.count;
         s.i += geometry.index.count;
@@ -85,7 +91,7 @@ export class Batcher {
     for (const [key, list] of this.defs) {
       for (const d of list) {
         const b = this.batches.get(d.batch);
-        b.gids.set(key, b.bm.addGeometry(d.geometry));
+        b.gids.set(`${key}|${d.mat}`, b.bm.addGeometry(d.geometry)); // S1b: several materials may share a batch
       }
     }
   }
@@ -106,7 +112,7 @@ export class Batcher {
         b.cap = Math.ceil(b.cap * 1.6);
         b.bm.setInstanceCount(b.cap);
       }
-      const id = b.bm.addInstance(b.gids.get(key));
+      const id = b.bm.addInstance(b.gids.get(`${key}|${d.mat}`));
       b.live++;
       b.bm.setMatrixAt(id, matrix);
       const slot = b.bm.userData.paint;

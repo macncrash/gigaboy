@@ -13,8 +13,10 @@ const _n = new THREE.Vector3();
 const _m3 = new THREE.Matrix3();
 
 // Nodes split out of a model into their own geometry, so they stay
-// addressable when the rest is batched (breakable window, mailbox flag).
-const SPLIT = /^(window_pane(_2)?|flag)$/;
+// addressable when the rest is batched (breakable window, mailbox flag), can
+// be shown per instance (S1b: `var_*` variant parts) or posed (roll-up
+// garage doors, a garden gate).
+const SPLIT = /^(window_pane(_2)?|flag|var_\w+|door_roll|door_gate)$/;
 
 function hiddenUnder(o, root) {
   for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return true;
@@ -157,6 +159,11 @@ export function measure(parts) {
         y1 = Math.max(y1, p[j + 1]);
         z0 = Math.min(z0, p[j + 2]);
         z1 = Math.max(z1, p[j + 2]);
+      }
+      // S1b: the upper walls' extent along x (end walls for painted signs)
+      if (y0 > 3.2 && y1 - y0 > 0.8 && x1 - x0 < 0.05) {
+        box.hiMinX = Math.min(box.hiMinX ?? Infinity, x0);
+        box.hiMaxX = Math.max(box.hiMaxX ?? -Infinity, x1);
       }
       if (y0 > 3 || y1 < 0.05) continue;
       box.minX = Math.min(box.minX, x0);
@@ -504,8 +511,153 @@ export function proceduralKit() {
     for (let y = 0.45; y < 2.1; y += 0.5) s.box(0, y, 2.94, 2.5, 0.03, 0.02, 'concrete.foundation');
     kit[`garage_${k}`] = { M_Base: s.geometry() };
   }
+  Object.assign(kit, dressKit());
   return kit;
 }
+
+// ---------------------------------------------------------------------------
+// S1b: pieces for the dressed street — wires, worn ground, driveway surfaces,
+// lawn upkeep, rooftop clutter, painted gable signs.
+
+/** A flat irregular blob (n-gon fan, jittered radius) of radius ~1 at y, for stains and bare patches. */
+function flatBlob(s, x, y, z, r, key, seed, n = 9) {
+  const col = pc(key);
+  const pts = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const rr = r * (0.62 + h(seed * 13 + i) * 0.5);
+    pts.push([x + Math.cos(a) * rr, y, z + Math.sin(a) * rr]);
+  }
+  for (let i = 0; i < n; i++) s._tri([x, y, z], pts[(i + 1) % n], pts[i], [0, 1, 0], col);
+}
+
+/**
+ * A wire from (0,0,0) to (0,0,1) sagging `sag` metres at mid-span, as a thin
+ * three-sided tube. Placed with a matrix whose z column is the span vector
+ * (from -> to) and whose x / y columns are unit horizontal-perpendicular / up,
+ * so the cross-section and the sag stay in metres whatever the length.
+ */
+function wire(sag, r = 0.028, key = 'ink', segs = 14) {
+  const s = new Shape();
+  const col = pc(key);
+  const ring = [];
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2 + Math.PI / 2;
+    ring.push([Math.cos(a) * r, Math.sin(a) * r]);
+  }
+  for (let i = 0; i < segs; i++) {
+    const t0 = i / segs;
+    const t1 = (i + 1) / segs;
+    const y0 = -4 * sag * t0 * (1 - t0);
+    const y1 = -4 * sag * t1 * (1 - t1);
+    for (let k = 0; k < 3; k++) {
+      const [ax, ay] = ring[k];
+      const [bx, by] = ring[(k + 1) % 3];
+      const nx = (ax + bx) / 2;
+      const ny = (ay + by) / 2;
+      const l = Math.hypot(nx, ny);
+      s._quad([ax, y0 + ay, t0], [bx, y0 + by, t0], [bx, y1 + by, t1], [ax, y1 + ay, t1], [nx / l, ny / l, 0], col);
+    }
+  }
+  return s.geometry();
+}
+
+export const WIRE_SAGS = [0.12, 0.3, 0.55, 0.85, 1.2];
+
+function dressKit() {
+  const kit = {};
+  // Wires (power lines, comms cable, service drops): one piece per sag.
+  WIRE_SAGS.forEach((sag, k) => {
+    kit[`wire_${k}`] = { M_Base: wire(sag) };
+    kit[`cable_${k}`] = { M_Base: wire(sag, 0.04, 'rubber') };
+  });
+  // Oil stains (driveways, under parked cars), three shapes.
+  for (let k = 0; k < 3; k++) {
+    const s = new Shape();
+    flatBlob(s, 0, 0, 0, 0.55, 'asphalt.gutter', k + 1);
+    if (k) flatBlob(s, 0.35 * (k - 1.5), 0.001, 0.6, 0.28, 'asphalt.patch', k + 7, 7);
+    kit[`oil_${k}`] = { flat: true, M_Base: s.geometry() };
+  }
+  // Bare / worn ground: dry grass and dirt blobs (lawns, park strips, corners).
+  for (let k = 0; k < 3; k++) {
+    const s = new Shape();
+    flatBlob(s, 0, 0, 0, 1, 'grass.dry', k + 20, 11);
+    flatBlob(s, 0.15, 0.002, -0.1, 0.55, k === 2 ? 'foliage.mulch' : 'grass.shade', k + 31, 8);
+    kit[`bare_${k}`] = { flat: true, M_Base: s.geometry() };
+  }
+  {
+    const s = new Shape();
+    flatBlob(s, 0, 0, 0, 1, 'foliage.mulch', 41, 10);
+    flatBlob(s, -0.3, 0.002, 0.2, 0.5, 'concrete.foundation', 43, 7);
+    kit.dirt = { flat: true, M_Base: s.geometry() };
+  }
+  // Mower stripes over a kept lawn: 1 x 1, six bands across x (scaled to the yard).
+  {
+    const s = new Shape();
+    for (let i = 0; i < 6; i += 2) s.flat(-0.5 + (i + 0.5) / 6, 0, 0, 1 / 6, 1, 'grass.strip');
+    kit.stripes = { flat: true, M_Base: s.geometry() };
+  }
+  // Long grass and weeds: tufts over ~2 x 2 m.
+  {
+    const s = new Shape();
+    for (let i = 0; i < 14; i++) {
+      const x = (h(i + 300) - 0.5) * 2;
+      const z = (h(i + 400) - 0.5) * 2;
+      s.blob(x, 0, z, 0.14 + h(i + 500) * 0.12, 0.22 + h(i + 600) * 0.25, i % 3 ? 'grass.dry' : 'foliage.lime');
+    }
+    kit.tufts = { M_Base: s.geometry() };
+  }
+  // Driveway surfaces (1 x 1, scaled): asphalt, brick pavers, the grass strip of a two-track drive.
+  kit.slab_asphalt = { flat: true, M_Base: one(new Shape().box(0, 0, 0, 1, 0.034, 1, 'asphalt.patch')) };
+  {
+    const s = new Shape().box(0, 0, 0, 1, 0.034, 1, 'masonry.brick');
+    for (let i = 0; i < 4; i++) s.box(0, 0.034, -0.5 + (i + 0.5) / 4, 1, 0.002, 0.02, 'concrete.foundation');
+    kit.pavers = { flat: true, M_Base: s.geometry() };
+  }
+  kit.grass_track = { flat: true, M_Base: one(new Shape().box(0, 0, 0, 1, 0.036, 1, 'grass.strip')) };
+  // Rooftop clutter for flat roofs: an HVAC unit with a fan, a vent stack.
+  {
+    const s = new Shape();
+    s.box(0, 0, 0, 1.6, 1.0, 1.1, 'metal.aluminium');
+    s.prism(0.3, 1.0, 0, 0.36, 0.06, 8, 'metal.steel');
+    s.box(-0.5, 1.0, 0.2, 0.3, 0.12, 0.3, 'concrete.foundation');
+    s.prism(-1.4, 0, -0.4, 0.12, 1.4, 6, 'metal.steel');
+    s.box(-1.4, 1.4, -0.4, 0.34, 0.08, 0.34, 'metal.steel');
+    kit.hvac = { M_Base: s.geometry() };
+  }
+  // Painted gable signs for blank end walls: a weathered panel with bands of
+  // lettering-colour (no text). Faces +z (the wall's outward normal).
+  [['siding.oxblood', 'siding.bone', 'siding.wheat'], ['trim.blackgreen', 'siding.chalk', 'siding.mustard'], ['siding.denim', 'siding.chalk', 'siding.coral']].forEach(([bg, fg, ac], k) => {
+    const s = new Shape();
+    s.box(0, 0, 0, 4.2, 3.0, 0.04, bg);
+    s.box(0, 2.15, 0.03, 3.6, 0.45, 0.02, fg);
+    s.box(-0.3, 1.35, 0.03, 3.0, 0.5, 0.02, ac);
+    s.box(0.2, 0.55, 0.03, 3.2, 0.32, 0.02, fg);
+    kit[`ghost_sign_${k}`] = { M_Base: s.geometry() };
+  });
+  // Road works on the sidewalk / strip: a dug, back-filled trench.
+  {
+    const s = new Shape();
+    s.box(0, 0, 0, 1, 0.03, 1, 'foliage.mulch');
+    s.box(0, 0.03, 0, 0.8, 0.012, 0.6, 'concrete.foundation');
+    kit.trench = { flat: true, M_Base: s.geometry() };
+  }
+  // A tipped-over bin's spill.
+  {
+    const s = new Shape();
+    for (let i = 0; i < 5; i++) s.box((h(i + 700) - 0.5) * 0.9, 0, (h(i + 710) - 0.5) * 0.6, 0.18, 0.08, 0.14, i % 2 ? 'cloth.white' : 'concrete.foundation', { ry: h(i + 720) * 3 });
+    kit.litter = { M_Base: s.geometry() };
+  }
+  // Car on blocks: four cinder blocks.
+  {
+    const s = new Shape();
+    for (const [x, z] of [[-0.75, 1.3], [0.75, 1.3], [-0.75, -1.3], [0.75, -1.3]]) s.box(x, 0, z, 0.4, 0.2, 0.2, 'concrete.foundation');
+    kit.blocks = { M_Base: s.geometry() };
+  }
+  return kit;
+}
+
+const one = (shape) => shape.geometry();
 
 /**
  * The porch / stoop deck under anchor `a` (building-local): the box of the
