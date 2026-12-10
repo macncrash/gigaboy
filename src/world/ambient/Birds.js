@@ -107,7 +107,7 @@ export class Birds {
       }
       if (!f.up && dz < 0 && dz > -SCATTER_DZ) {
         f.up = true;
-        A.emit('birds', f, { n: f.birds.length, x: f.x, z: f.z });
+        A.emit('birds', f, { kind: 'scatter', n: f.birds.length, x: f.x, z: f.z });
       }
       if (f.up) f.t += dt;
       let alive = 0;

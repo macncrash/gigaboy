@@ -89,12 +89,13 @@ export const EV = {
   AMBIENT_KIDS: 'ambient:kids',
   /** { at, n } — neighbours chatting / people at a bench as you pass. */
   AMBIENT_CHATTER: 'ambient:chatter',
-  /** { at, n } — a flock of birds takes off. */
+  /** { at, kind: 'scatter', n } — a flock of birds takes off. */
   AMBIENT_BIRDS: 'ambient:birds',
-  /** { at, lotId, open } — a customer's front door opens (they step out) / closes (they go back in). */
+  /** { at, kind: 'open'|'close', lotId, open } — a customer's front door opens (they step out) / closes (they go back in). */
   AMBIENT_DOOR: 'ambient:door',
-  /** { at, lotId, side, mood: 'cheer'|'thanks'|'shrug'|'angry'|'missed' } — a customer reacts to their
-   *  order (bullseye / good / near miss / smashed window / never delivered). */
+  /** { at, lotId, side, kind: 'cheer'|'thanks'|'shrug'|'angry'|'missed', mood: 'happy'|'shrug'|'angry' }
+   *  — a customer reacts to their order (bullseye / good / near miss / smashed window / never
+   *  delivered); `mood` follows the audio convention (cheer/thanks happy; angry/missed angry). */
   AMBIENT_CUSTOMER: 'ambient:customer',
 };
 

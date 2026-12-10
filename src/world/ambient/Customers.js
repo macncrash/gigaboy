@@ -133,7 +133,7 @@ class Customer extends Actor {
       this.setClip('catch', 1, 0.15, false);
     } else if (after === 'in') {
       this.state = 'gone';
-      A.emit('door', this, { open: false, lotId: this.lot.id });
+      A.emit('door', this, { kind: 'close', open: false, lotId: this.lot.id });
       this.alive = false;
     } else {
       this.state = 'wait';
@@ -189,7 +189,9 @@ class Customer extends Actor {
       this.setClip(this.r.random() < 0.5 ? 'shake_fist' : 'yell', 1, 0.15);
       this.timer = 2.4;
     }
-    A.emit('customer', this, { mood, lotId: this.lot.id, side: this.side });
+    // audio convention: mood happy|angry|shrug; the reaction itself rides in `kind`
+    const tone = mood === 'cheer' || mood === 'thanks' ? 'happy' : mood === 'shrug' ? 'shrug' : 'angry';
+    A.emit('customer', this, { kind: mood, mood: tone, lotId: this.lot.id, side: this.side });
   }
 }
 
@@ -215,7 +217,7 @@ export class Customers {
     const c = new Customer(lot, lookFor(model, r), model, r);
     this.by.set(lot, c);
     this.list.push(c);
-    A.emit('door', c, { open: true, lotId: lot.id });
+    A.emit('door', c, { kind: 'open', open: true, lotId: lot.id });
     return c;
   }
 
