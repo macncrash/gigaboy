@@ -45,7 +45,9 @@ export const EV = {
   COMBO_BREAK: 'combo:break',
   /** { amount, stars } — Session: a combo milestone gave back part of a star. */
   STAR_GAIN: 'star:gain',
-  /** { kind, at?, side?, lead? } — R5: a hazard announces itself (`lead` = seconds until it matters). */
+  /** { kind, at?, side?, lead?, rank?, ref?, phase?, hold? } — R5: a hazard announces itself (`lead` = seconds
+   *  until it matters; `rank` 3 fatal · 2 knockdown · 1 damage · 0 harmless; `ref` its live Object3D, so a
+   *  warning can stay up until it has passed; the dog's chase: phase 'chase', hold() true while it chases). */
   HAZARD_TELEGRAPH: 'hazard:telegraph',
   /** { kind, at?, gap?, reward?, streak? } — Session.nearMiss(kind, at, gap), called by R5 when the
    *  rider slips past a hazard within a small margin; `reward` is the cash it paid. */
@@ -97,6 +99,8 @@ export const EV = {
    *  — a customer reacts to their order (bullseye / good / near miss / smashed window / never
    *  delivered); `mood` follows the audio convention (cheer/thanks happy; angry/missed angry). */
   AMBIENT_CUSTOMER: 'ambient:customer',
+  /** { lotId } — Session (features.fairMisses): an order slipped past while the bag was empty; no penalty, no combo break. */
+  ORDER_OUT_OF_STOCK: 'order:outOfStock',
 };
 
 // Richer optional payload fields wave-1 emitters may add to the events above

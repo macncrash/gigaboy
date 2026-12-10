@@ -81,7 +81,9 @@ export class Lots {
     const row = { index: i, z, cullZ: z, items: [], lods: [], small: [], lots: [], groups: [] };
     const planRow = this.plan.row(i);
     for (const d of this.scenery.realize(this.plan, i, row, this.session)) {
-      const { parcel, unit } = this._unitOf(planRow, d);
+      // Scenery's descriptor names its plan parcel and unit; older ones are
+      // matched by position.
+      const { parcel, unit } = d.parcel && d.unit ? d : this._unitOf(planRow, d);
       const group = new THREE.Group();
       group.matrixAutoUpdate = true;
       group.position.setFromMatrixPosition(d.frame);

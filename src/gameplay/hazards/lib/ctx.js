@@ -11,11 +11,15 @@ export function fxOf(ctx) {
   return { glow: h?.glow ?? null, decals: h?.decals ?? null, hazards: h, trains: ctx.world?.trains ?? null };
 }
 
-/** Emit hazard:telegraph { kind, at, side, lead }. */
-export function telegraph(ctx, kind, at, side = 0, lead = null) {
+/**
+ * Emit hazard:telegraph { kind, at, side, lead, rank, ref, ...extra }.
+ * extra (optional): { phase, hold } — e.g. the dog's chase: phase 'chase' and
+ * hold() true while the HUD should keep the warning up.
+ */
+export function telegraph(ctx, kind, at, side = 0, lead = null, extra = null) {
   const h = ctx.world?.hazards;
-  if (h?.telegraph) h.telegraph(kind, at, side, lead);
-  else ctx.bus?.emit(EV.HAZARD_TELEGRAPH, { kind, at: at?.clone?.() ?? at, side, lead });
+  if (h?.telegraph) h.telegraph(kind, at, side, lead, extra);
+  else ctx.bus?.emit(EV.HAZARD_TELEGRAPH, { kind, at: at?.clone?.() ?? at, side, lead, ...extra });
 }
 
 /** The rider's base ride speed (m/s), never 0. */

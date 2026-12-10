@@ -412,7 +412,7 @@
 .toast-msg.out {
   animation: toastOut 0.2s ease-in forwards;
 }
-.toast-msg:nth-child(2) {
+.toast-msg.second {
   opacity: 0.85;
   font-size: 0.8rem;
 }
@@ -563,6 +563,41 @@
 }
 
 /* ---------- knockdown: a red stamp ---------- */
+/* ---------- a chasing dog behind the camera: edge marker on its side ---------- */
+.hud-chaser {
+  position: absolute;
+  left: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 84px);
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-left: -60px;
+  padding: 4px 10px;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--gold);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  box-shadow: var(--tag-shadow);
+}
+.hud-chaser::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  width: 16px;
+  height: 10px;
+  margin-left: -8px;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.hud-chaser.show {
+  display: inline-flex;
+  animation: hudFlash 0.5s steps(2) infinite;
+}
+
 .hud-down {
   display: none;
   position: absolute;
@@ -823,7 +858,7 @@
     font-size: 0.8rem;
     padding: 3px 8px 3px 6px;
   }
-  .toast-msg:nth-child(2) {
+  .toast-msg.second {
     font-size: 0.75rem;
   }
   .hud-down b {
@@ -1166,5 +1201,51 @@
   }
   #app.gz-menu .pad-notice.show {
     transform: translate(-50%, 0);
+  }
+}
+
+/* ---------- Z1: notches, short phones, wording ---------- */
+/* landscape notch / rounded corners: keep the bar's clusters inside the safe area */
+.hud-bar {
+  padding-left: max(14px, env(safe-area-inset-left, 0px));
+  padding-right: max(14px, env(safe-area-inset-right, 0px));
+}
+@media (max-width: 600px) {
+  .hud-bar {
+    padding-left: max(8px, env(safe-area-inset-left, 0px));
+    padding-right: max(8px, env(safe-area-inset-right, 0px));
+  }
+  .hud-toasts {
+    left: max(8px, env(safe-area-inset-left, 0px));
+  }
+}
+/* the throw-side chip: the side and the hint are two statements */
+.hud-side small {
+  border-left: 1.5px solid var(--ink-soft);
+  padding-left: 10px;
+}
+/* short portrait phones (320x568 …): above the thumbs the chip sat on the
+   landing marker; put it in the sky under the bar instead */
+@media (orientation: portrait) and (max-height: 640px) {
+  .is-touch .hud-side {
+    bottom: auto;
+    top: calc(var(--hud-top) + 112px);
+    padding: 3px 9px;
+    gap: 7px;
+  }
+  .is-touch .hud-side b {
+    font-size: 1rem;
+  }
+  .is-touch .hud-side small {
+    font-size: 0.7rem;
+  }
+}
+/* "GRAB A CRATE" wraps instead of running under the pause button */
+@media (max-width: 420px), (orientation: landscape) and (max-height: 500px) {
+  .hb-ammo em {
+    max-width: 4.8em;
+    white-space: normal;
+    line-height: 1;
+    font-size: 0.62rem;
   }
 }

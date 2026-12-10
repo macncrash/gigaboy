@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { POWERUPS } from '../data/powerups.js';
 import { EV } from '../core/events.js';
+import { features } from '../game/features.js';
+import { MISSED_BEHIND } from '../world/layout.js';
 
 export const KNOCKDOWN_TIME = 1.6; // seconds stunned after a wipeout
 export const MISS_PENALTY = 5; // cash docked for letting an order slip past
@@ -44,6 +46,7 @@ export class Session {
     this.boostDrain = boostDrain;
     this.endReason = null;
     this.endLabel = null;
+    this._emptyTo = -1e9; // s.clock when an empty bag was last restocked
     this.s = {
       ammo: vehicle.ammo,
       maxAmmo: vehicle.ammo,
@@ -53,6 +56,7 @@ export class Session {
       delivered: 0,
       perfect: 0,
       missed: 0,
+      outOfStock: 0, // orders that slipped past with an empty bag (features.fairMisses)
       basePay: 0,
       tips: 0,
       penalties: 0,
@@ -195,6 +199,16 @@ export class Session {
 
   orderMissed(lot) {
     const s = this.s;
+    // Fair misses: nothing in the bag when it went by (now, or at any moment
+    // since the porch was level with the rider) is not the player's fault.
+    if (features.fairMisses !== false) {
+      const since = MISSED_BEHIND / Math.max(1, this.rider?.speed || this.rider?.baseSpeed || 1) + 0.35;
+      if (s.ammo <= 0 || s.clock - this._emptyTo < since) {
+        s.outOfStock++;
+        this.bus.emit(EV.ORDER_OUT_OF_STOCK, { lotId: lot?.id ?? null });
+        return;
+      }
+    }
     this._breakCombo(); // a slipped order breaks the streak
     s.missed++;
     s.penalties += MISS_PENALTY;
@@ -231,7 +245,7 @@ export class Session {
     s.stamina = Math.max(0, s.stamina - 0.3); // taking damage saps your energy
     if (d.fatal) {
       s.stars = 0;
-      this.bus.emit(EV.HAZARD_HIT, { ...base, outcome: 'fatal', cost: d.cost, text: `${d.label || def.label || 'HIT'} -$${d.cost}` });
+      this.bus.emit(EV.HAZARD_HIT, { ...base, outcome: 'fatal', cost: d.cost, text: hitText(d, def) });
       this.end(false, 'fatal', d.label);
       return 'fatal';
     }
@@ -239,7 +253,7 @@ export class Session {
       // Knocked off the bike: lose a star + cash, energy wiped, then a brief
       // stun before remounting. A fatal star loss ends the shift instead.
       s.stamina = 0;
-      this.bus.emit(EV.HAZARD_HIT, { ...base, outcome: 'knockdown', cost: d.cost, text: `${d.label || def.label || 'HIT'} -$${d.cost}` });
+      this.bus.emit(EV.HAZARD_HIT, { ...base, outcome: 'knockdown', cost: d.cost, text: hitText(d, def) });
       this.loseStar(d.stars);
       if (!this.active) return 'knockdown';
       this.rider?.knockdown(KNOCKDOWN_TIME);
@@ -250,7 +264,7 @@ export class Session {
       ...base,
       outcome: 'damage',
       cost: d.cost,
-      text: `${d.label || def.label || 'HIT'} -$${d.cost}`,
+      text: hitText(d, def),
     });
     this.loseStar(d.stars);
     return 'damage';
@@ -281,6 +295,7 @@ export class Session {
   }
 
   crate(at) {
+    if (this.s.ammo <= 0) this._emptyTo = this.s.clock;
     this.s.ammo = this.s.maxAmmo;
     this.bus.emit(EV.PICKUP, { kind: 'crate', at });
   }
@@ -394,4 +409,10 @@ export class Session {
 /** Tip multiplier for a streak of `combo` flawless deliveries (+15% each, capped at 2.5×). */
 export function comboMultiplier(combo) {
   return Math.min(1 + (Math.max(1, combo) - 1) * COMBO_STEP, COMBO_CAP);
+}
+
+// "WIPED OUT — MINIVAN -$25"; no "-$0" when a hit costs nothing (the train).
+function hitText(d, def) {
+  const label = d.label || def.label || 'HIT';
+  return d.cost ? `${label} -$${d.cost}` : label;
 }

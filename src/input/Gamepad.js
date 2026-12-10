@@ -26,7 +26,8 @@
 //   window 'gb:device' { used, kind }   the pad was picked up / put down
 import { B, DEFAULT_PAD, PAD_NAME, buttonMap, buttonText, cleanBindings, glyph, stickGlyph } from './buttons.js';
 
-const DEAD = 0.22; // default stick deadzone
+const DEAD = 0.28; // default stick deadzone (radial, rescaled so output starts at 0: a worn stick resting at 0.25 reads 0)
+const USED = 0.5; // a stick deflection past this (or any button) means the pad is in hand
 const TRIGGER = 0.25; // analog trigger threshold
 const STICK_BTN = 0.7; // stick up/down acting as boost/brake
 const REPEAT_FIRST = 360; // ms before a held direction repeats in menus
@@ -41,7 +42,7 @@ export function padKind(id = '') {
 
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 const MENU_ROOTS = '.pause-overlay, .screen, [data-pad-menu]';
-const BACK_TEXT = /^\s*(back|resume|close|cancel|done|not now|main menu)\b/i;
+const BACK_TEXT = /^\s*(back|resume|close|cancel|not now|main menu)\b/i; // (not 'done': that is a choose)
 
 const visible = (el) => {
   if (!el || !el.isConnected) return false;
@@ -57,6 +58,7 @@ export class GamepadInput {
     this.active = active;
     this.onThrow = onThrow;
     this.connected = false;
+    this.standard = true; // the browser maps it to the standard layout
     this.kind = 'generic';
     this.id = '';
     this.steer = 0;
@@ -146,8 +148,14 @@ export class GamepadInput {
     this.connected = true;
     this.id = gp.id || '';
     this.kind = padKind(this.id);
+    // A pad the browser does not map to the standard layout (e.g. a raw
+    // DualSense in Firefox: Cross dead, Square acting as Cross, the D-pad on
+    // a hat axis) would be misread: its buttons are ignored (the left stick
+    // still steers) and the player is told why.
+    this.standard = gp.mapping === 'standard' || gp.mapping == null; // (null: a simulated pad)
     this._prev.fill(true); // swallow whatever is held as it connects
-    this._notice(`${PAD_NAME[this.kind]} connected`, this._layoutLine());
+    if (!this.standard) this._notice('Controller not recognised by this browser', 'Its buttons are ignored — try Chrome or Edge, or use keyboard / touch');
+    else this._notice(`${PAD_NAME[this.kind]} connected`, this._layoutLine());
     window.dispatchEvent(new CustomEvent('gb:pad', { detail: { connected: true, kind: this.kind, id: this.id } }));
   }
 
@@ -184,23 +192,30 @@ export class GamepadInput {
   poll() {
     const gp = this._pad();
     if (!gp) return;
+    const raw = this.standard === false;
     const btn = (i) => {
+      if (raw) return false;
       const b = gp.buttons[i];
       return !!b && (b.pressed || b.value > 0.5);
     };
-    const val = (i) => gp.buttons[i]?.value ?? 0;
+    const val = (i) => (raw ? 0 : gp.buttons[i]?.value ?? 0);
     const dead = this.dead;
-    let x = gp.axes[0] ?? 0;
-    let y = gp.axes[1] ?? 0;
-    x = Math.abs(x) < dead ? 0 : (x - Math.sign(x) * dead) / (1 - dead);
-    y = Math.abs(y) < dead ? 0 : y;
+    const ax = gp.axes[0] ?? 0;
+    const ay = gp.axes[1] ?? 0;
+    // Radial deadzone, rescaled: |stick| in [dead, 1] maps to [0, 1].
+    const mag = Math.min(1, Math.hypot(ax, ay));
+    const k = mag < dead ? 0 : (mag - dead) / (1 - dead) / (mag || 1);
+    const x = ax * k;
+    const y = ay * k;
     const left = btn(B.left);
     const right = btn(B.right);
     const up = btn(B.up);
     const down = btn(B.down);
     const steer = left || right ? (right ? 1 : 0) - (left ? 1 : 0) : Math.max(-1, Math.min(1, x));
 
-    let any = Math.abs(steer) > 0 || Math.abs(y) > 0.5;
+    // Only a real deflection (or a button) counts as picking the pad up: a
+    // drifting stick must not flip hints to pad glyphs or take over steering.
+    let any = left || right || mag > USED;
     const edge = [];
     for (let i = 0; i < 18; i++) {
       const now = btn(i);

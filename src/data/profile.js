@@ -21,10 +21,13 @@
 // The online scoreboard keeps its own sign-up (token) under a separate key
 // (online/ScoreClient.js), never in the profile.
 import { cleanBindings, DEFAULT_PAD } from '../input/buttons.js';
+import { LEVELS } from './levels.js';
+import { UPGRADES } from './upgrades.js';
 
 const KEY = 'gigaboy.profile';
 export const NAME_MAX = 12;
-export const DEADZONE = 0.22;
+export const DEADZONE = 0.28; // (was 0.22: a worn stick resting at 0.25 steered)
+const OLD_DEADZONE = 0.22;
 
 const DEFAULT_PROFILE = {
   v: 2,
@@ -87,7 +90,7 @@ function cleanControls(c) {
   return {
     pad: cleanBindings(src.pad),
     rumble: src.rumble !== false,
-    deadzone: Number.isFinite(dz) ? Math.max(0.05, Math.min(0.5, dz)) : DEADZONE,
+    deadzone: Number.isFinite(dz) && src.deadzone != null && dz !== OLD_DEADZONE ? Math.max(0.05, Math.min(0.5, dz)) : DEADZONE,
   };
 }
 
@@ -109,21 +112,54 @@ export function migrateProfile(parsed) {
     out.id = newUuid();
     out.created = new Date().toISOString().slice(0, 19) + 'Z';
   }
-  if (out.run && (typeof out.run !== 'object' || typeof out.run.scores !== 'object')) out.run = null;
+  // Coerce everything the game does arithmetic on: an old, hand-edited or
+  // half-written save must never brick a shift (or concatenate "50abc").
+  out.tips = Math.max(0, Math.round(fin(p.tips, 0)));
+  out.starRating = Math.max(0, Math.min(5, fin(p.starRating, DEFAULT_PROFILE.starRating)));
+  out.levelIndex = Math.max(0, Math.min(LEVELS.length - 1, Math.trunc(fin(p.levelIndex, 0))));
+  const ups = {};
+  for (const u of UPGRADES) ups[u.id] = Math.max(0, Math.min(u.max ?? 10, Math.trunc(fin(out.upgrades[u.id], 0))));
+  out.upgrades = ups;
+  out.selectedVehicle = typeof p.selectedVehicle === 'string' && p.selectedVehicle ? p.selectedVehicle.slice(0, 24) : DEFAULT_PROFILE.selectedVehicle;
+  out.cameraPick = p.cameraPick === 'iso' || p.cameraPick === 'chase' ? p.cameraPick : null;
+  out.named = !!out.named;
+  if (out.gz != null && (typeof out.gz !== 'object' || Array.isArray(out.gz))) delete out.gz;
+  out.run = cleanRun(p.run);
   out.v = 2;
   return out;
 }
 
+const fin = (v, d) => (v != null && v !== '' && Number.isFinite(+v) ? +v : d);
+const isMap = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+
+// The campaign run: { id, scores: { [levelIndex]: score }, stars: { [levelIndex]: rating }, started } or null.
+function cleanRun(r) {
+  if (!isMap(r) || !isMap(r.scores)) return null;
+  const scores = {};
+  const stars = {};
+  for (const [k, v] of Object.entries(r.scores)) {
+    const i = +k;
+    if (!Number.isInteger(i) || i < 0 || i >= LEVELS.length || !(fin(v, 0) > 0)) continue;
+    scores[i] = Math.round(+v);
+    stars[i] = Math.max(0, Math.min(5, fin(isMap(r.stars) ? r.stars[k] : 0, 0)));
+  }
+  return { id: typeof r.id === 'string' && r.id ? r.id.slice(0, 36) : newUuid(), scores, stars, started: fin(r.started, Date.now()) };
+}
+
 let memo = null; // the last save, for a browser without storage (the ID must still not change)
+let unsaved = false; // the last write failed (storage full / blocked): memo is newer than storage
 
 export function loadProfile() {
   let parsed = null;
   try {
     let raw = null;
-    try {
-      raw = localStorage.getItem(KEY);
-    } catch {
-      raw = memo; // storage blocked: this visit's copy
+    if (unsaved && memo) raw = memo; // storage full: reading it back would lose this visit's progress (and the ID)
+    else {
+      try {
+        raw = localStorage.getItem(KEY);
+      } catch {
+        raw = memo; // storage blocked: this visit's copy
+      }
     }
     if (raw) parsed = JSON.parse(raw);
   } catch (e) {
@@ -139,7 +175,8 @@ export function saveProfile(profile) {
   memo = JSON.stringify(profile);
   try {
     localStorage.setItem(KEY, memo);
+    unsaved = false;
   } catch (e) {
-    // storage unavailable; keep going in-memory
+    unsaved = true; // storage unavailable or full; keep going in-memory
   }
 }

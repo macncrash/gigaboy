@@ -226,6 +226,7 @@ export class Targets {
         transparent: true,
         depthWrite: false,
         side: THREE.DoubleSide,
+        forceSinglePass: true, // (transparent + DoubleSide would draw twice and re-resolve its program every frame)
         polygonOffset: true,
         polygonOffsetFactor: -2,
         polygonOffsetUnits: -4,

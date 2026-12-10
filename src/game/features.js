@@ -15,4 +15,5 @@ export const features = {
   audioWorld: true, // B7: ambience beds + street spot sounds, hazard motion loops, menu sounds (off = event sounds and music only)
   neighbourhood: true, // B2: residents, passers-by, customers at the door, birds, sprinklers (world/ambient)
   neighbourhoodHazards: true, // B2: the chasing dog and the kid's ball join the rosters of the levels they suit
+  fairMisses: true, // Z1: an order that slips past while the bag is empty is OUT OF STOCK: no penalty, no combo break (off = always a missed order)
 };

@@ -66,7 +66,8 @@ export const SFX = {
     const notes = o.result === 'bonus' ? [0, 4, 7, 12, 16] : [0, 7, 12];
     notes.forEach((n, i) => a.s.tone(v, t + i * 0.055, { f: mtof(root + n), dur: 0.22, type: 'triangle', peak: 0.16 }));
     notes.forEach((n, i) => a.s.tone(v, t + i * 0.055, { f: mtof(root + n + 12), dur: 0.12, type: 'square', peak: 0.025 }));
-    if (o.result === 'bonus') a.s.ring(v, t + 0.28, { f: mtof(root + 24), dur: 0.8, peak: 0.07, partials: BELL });
+    // (the bell's root stops climbing: with the combo its partials reached 28-75 kHz)
+    if (o.result === 'bonus') a.s.ring(v, t + 0.28, { f: mtof(Math.min(root, 79) + 24), dur: 0.8, peak: 0.07, partials: BELL });
     if (o.bullseye) SFX.sparkle(a, { delay: (o.delay || 0) + 0.25, n: 5 });
     if (o.cashMult > 1) SFX.coin(a, { delay: (o.delay || 0) + 0.2 });
   },

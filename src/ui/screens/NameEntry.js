@@ -5,8 +5,8 @@
 // Three ways in, all on the same field:
 //   keyboard / touch   type into it (Enter = done)
 //   controller         a letter wheel: up / down pick a letter, right adds it,
-//                      left deletes, Cross = done, Circle = back (as the
-//                      reference console does). Gamepad.js sends 'gb:wheel'
+//                      left deletes, Cross = done, Circle = back / Later
+//                      (never saves what is half typed). Gamepad.js sends 'gb:wheel'
 //                      events to the focused [data-wheel] element.
 //
 //   NameEntry({ profile, first, onDone(name), onBack }) -> element
@@ -43,7 +43,7 @@ export function NameEntry({ profile, first = false, onDone, onBack }) {
     </div>
     <div class="gz-actions">
       <button type="button" class="gz-chip primary-chip" data-act="done">${icon('check')}<span>Done</span></button>
-      ${first ? chip({ act: 'skip', label: 'Later: ride as YOU', glyph: 'next', cls: 'quiet' }) : chip({ act: 'back', label: 'Back', glyph: 'back', attrs: 'data-pad-back' })}
+      ${first ? chip({ act: 'skip', label: 'Later: ride as YOU', glyph: 'next', cls: 'quiet', attrs: 'data-pad-back' }) : chip({ act: 'back', label: 'Back', glyph: 'back', attrs: 'data-pad-back' })}
     </div>`;
   const el = page({ id: 'name', head, body, wide: false });
   el.dataset.padLinear = '';
@@ -77,6 +77,22 @@ export function NameEntry({ profile, first = false, onDone, onBack }) {
     if (e.key === 'Enter') {
       e.preventDefault();
       done();
+    } else if (e.key === 'ArrowDown') {
+      // Out of the field to the buttons (left / right still move the caret).
+      e.preventDefault();
+      el.querySelector('[data-act="done"]')?.focus();
+    }
+  });
+  // Esc (anywhere on the page) = Later / Back, never a half-typed save; up
+  // from the buttons goes back into the field.
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      (first ? skip : back)();
+    } else if (e.key === 'ArrowUp' && e.target !== input && e.target.closest?.('.gz-actions')) {
+      e.preventDefault();
+      input.focus();
     }
   });
   input.addEventListener('gb:wheel', (e) => {
@@ -97,17 +113,15 @@ export function NameEntry({ profile, first = false, onDone, onBack }) {
     offDevice();
     onDone?.(v || 'YOU');
   }
-  wire(el, {
-    done,
-    skip: () => {
-      offDevice();
-      onDone?.(profile.name || 'YOU');
-    },
-    back: () => {
-      offDevice();
-      onBack?.();
-    },
-  });
+  function skip() {
+    offDevice();
+    onDone?.(profile.name || 'YOU');
+  }
+  function back() {
+    offDevice();
+    onBack?.();
+  }
+  wire(el, { done, skip, back });
   el.unmount = offDevice;
   // Where focus starts: the field (pad / keyboard); on touch, Done (no surprise keyboard).
   el.focusFirst = () => (device.isTouch ? el.querySelector('[data-act="done"]') : input);

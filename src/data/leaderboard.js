@@ -18,8 +18,10 @@ const OLD_KEY = 'gigaboy.leaderboard';
 export const MAX = 10;
 
 let memo = null; // in-memory copy when storage is unavailable
+let unsaved = false; // the last write failed (storage full): memo is newer than storage
 
 function read(key) {
+  if (key === KEY && unsaved && memo) return memo;
   try {
     return localStorage.getItem(key);
   } catch {
@@ -59,7 +61,8 @@ function levelIndexOf(name) {
   const i = LEVELS.findIndex((l) => l.name === s);
   if (i >= 0) return i;
   const m = /Level\s*(\d+)/i.exec(s);
-  return m ? Math.max(0, Math.min(LEVELS.length - 1, +m[1] - 1)) : -1;
+  const n = m ? +m[1] - 1 : -1;
+  return n >= 0 && n < LEVELS.length ? n : -1; // an unknown street is dropped, never filed on the last board
 }
 
 export function loadScores() {
@@ -98,8 +101,9 @@ function save(data) {
   memo = JSON.stringify(data);
   try {
     localStorage.setItem(KEY, memo);
+    unsaved = false;
   } catch {
-    // storage unavailable; the board stays in memory for this visit
+    unsaved = true; // storage unavailable or full; the board stays in memory for this visit
   }
 }
 
@@ -136,11 +140,14 @@ export function recordLevelScore(i, entry) {
  * past it (or there is none); only cleared streets count, each with the best
  * score the run got there. Returns { rank, record, total, cleared } or null.
  */
+const isMap = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+
 export function recordCampaign(profile, levelIndex, result, { vehicle = '', newRun } = {}) {
   let run = profile.run;
-  if (newRun || !run || typeof run.scores !== 'object') {
+  if (newRun || !isMap(run) || !isMap(run.scores)) {
     run = profile.run = { id: runId(), scores: {}, stars: {}, started: Date.now() };
   }
+  if (!isMap(run.stars)) run.stars = {};
   if (!result.success || !(result.score > 0)) return null;
   const prev = run.scores[levelIndex] || 0;
   if (result.score > prev) {
@@ -165,7 +172,7 @@ export function recordCampaign(profile, levelIndex, result, { vehicle = '', newR
 /** Should a shift on `levelIndex` start a new campaign run? */
 export function startsNewRun(profile, levelIndex) {
   const run = profile.run;
-  if (!run || typeof run.scores !== 'object') return true;
+  if (!isMap(run) || !isMap(run.scores)) return true;
   return levelIndex === 0 && Object.keys(run.scores).some((k) => +k > 0);
 }
 

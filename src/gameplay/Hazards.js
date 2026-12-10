@@ -26,6 +26,7 @@ const BAND_HALF = 0.7; // half-depth of full-width (band) hazards (matches the m
 const CULL_BEHIND = 12 * Z_SCALE; // hazards are dropped this far behind the rider
 const NEAR_MARGIN = 0.6; // a pass this close (m of clear air) without a hit is a near miss
 const RAIL_CLEAR = 9; // keep hazards (and their approach runs) this far from a railway
+const SAFE_START = 15; // s: no fatal hazard reaches the rider this early in a shift
 const RADIUS_SLACK = 0; // extra on box hazards' equivalent radius (see _equivalentRadii)
 // Vehicle contact: the two bodies always end up apart. The rider is shoved
 // sideways off the vehicle (and held back while its nose is against it); the
@@ -87,7 +88,21 @@ export class Hazards {
     // on how many hazards happen to be acting right now — so a level's
     // hazards are the same for every rider, whatever their pace.
     this._seq++;
-    const kind = kinds[(this._seq + Math.round(dist)) % kinds.length];
+    let kind = kinds[(this._seq + Math.round(dist)) % kinds.length];
+    // No one-hit kill in the opening seconds of a shift: a fatal kind planned
+    // to matter within SAFE_START s (at base speed) gives way to the next
+    // non-fatal kind in the roster.
+    const v = Math.max(1, this.ctx.rider?.baseSpeed || 1);
+    if (HAZARDS[kind].damage?.fatal && (-triggerZ + (HAZARDS[kind].activateDz ?? ACTIVATE_DZ)) / v < SAFE_START) {
+      for (let k = 1; k < kinds.length; k++) {
+        const alt = kinds[(this._seq + Math.round(dist) + k) % kinds.length];
+        if (!HAZARDS[alt].damage?.fatal) {
+          kind = alt;
+          break;
+        }
+      }
+      if (HAZARDS[kind].damage?.fatal) return;
+    }
     const def = HAZARDS[kind];
     const at = { z: triggerZ - (def.activateDz ?? ACTIVATE_DZ), side: dist % 2 < 1 ? -1 : 1, dist };
     // A definition may move its spot to where it belongs in the street (the
@@ -136,7 +151,12 @@ export class Hazards {
 
   _activate(item) {
     item.active = true;
-    item.inst.activate?.(this.ctx);
+    this._activating = item;
+    try {
+      item.inst.activate?.(this.ctx);
+    } finally {
+      this._activating = null;
+    }
   }
 
   // Add a hazard straight into the live stream, active (the drone drops
@@ -155,9 +175,33 @@ export class Hazards {
     return { z: r.position.z - ACTIVATE_DZ, side: dist % 2 < 1 ? -1 : 1, dist };
   }
 
-  /** Emit `hazard:telegraph` (helper for the definitions). */
-  telegraph(kind, at, side = 0, lead = null) {
-    this.ctx.bus.emit(EV.HAZARD_TELEGRAPH, { kind, at: at?.clone?.() ?? at, side, lead: lead == null ? null : +lead.toFixed(2) });
+  /**
+   * Emit `hazard:telegraph` (helper for the definitions). The payload also
+   * carries `rank` (3 fatal, 2 knockdown, 1 damage, 0 harmless: the HUD keeps
+   * the most dangerous warnings) and `ref`, the hazard's live Object3D (the
+   * HUD keeps the warning up until it has passed the rider).
+   */
+  telegraph(kind, at, side = 0, lead = null, extra = null) {
+    const item = this._itemAt(at);
+    const d = (item?.def ?? HAZARDS[kind])?.damage || {};
+    const rank = d.fatal ? 3 : d.knockdown ? 2 : d.harmless ? 0 : 1;
+    this.ctx.bus.emit(EV.HAZARD_TELEGRAPH, {
+      kind,
+      at: at?.clone?.() ?? at,
+      side,
+      lead: lead == null ? null : +lead.toFixed(2),
+      rank,
+      ref: item?.mesh ?? null,
+      ...extra,
+    });
+  }
+
+  // The live or dormant item a telegraph's position belongs to.
+  _itemAt(at) {
+    const owns = (it) => it && (it.mesh.position === at || it.extra?.some?.((o) => o.position === at));
+    for (const it of this.spawner?.items ?? []) if (owns(it)) return it;
+    for (const p of this.pending) if (owns(p.item)) return p.item;
+    return this._activating ?? null;
   }
 
   // Speed multiplier from slow-zone hazards (Karen) around `pos`. The zone is

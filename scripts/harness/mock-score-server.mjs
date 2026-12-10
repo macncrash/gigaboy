@@ -30,6 +30,7 @@ export async function startMockScoreServer({ port = 0, quiet = true } = {}) {
   };
   const log = [];
   let down = false;
+  let loseRuns = 0; // the next n filed runs get a 504 instead of their answer
   const sockets = new Set();
 
   const send = (res, code, obj) => {
@@ -137,6 +138,13 @@ export async function startMockScoreServer({ port = 0, quiet = true } = {}) {
         }
         if (!/^[a-z0-9]{1,24}$/.test(game || '') || !Number.isInteger(stage) || typeof j.score !== 'number') return send(res, 400, { error: 'bad run' });
         state.runs.push({ id: p.id, name: p.name, game, stage, score: j.score, status, build: j.build });
+        if (loseRuns > 0) {
+          loseRuns--;
+          // Filed, but the answer is lost on the way back (a proxy timing out).
+          // (Not a dropped socket: the browser silently re-sends a POST on a
+          // reset keep-alive connection, which is a different test.)
+          return send(res, 504, { error: 'gateway timeout' });
+        }
         const b = board(game, stage, p);
         return send(res, 200, { status, reason: status === 'review' ? 'no ticket: held for review' : '', rank: b.you?.rank || 0, of: b.total });
       }
@@ -176,6 +184,9 @@ export async function startMockScoreServer({ port = 0, quiet = true } = {}) {
     log,
     setDown(v) {
       down = !!v;
+    },
+    loseRunAnswers(n = 1) {
+      loseRuns = n | 0;
     },
     close() {
       for (const s of sockets) s.destroy();

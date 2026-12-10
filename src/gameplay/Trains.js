@@ -48,6 +48,7 @@ const LOCO_HALF = 7; // loco couplers at ±7, cars at ±6 (A5)
 const CAR_HALF = 6;
 const TRAIN_LEN = 2 * LOCO_HALF + CARS * 2 * CAR_HALF;
 const GONE_X = -(TRAIN_LEN + 120);
+const SAFE_START = 15; // s: no train at a crossing reached this early in a shift (Hazards: the same rule)
 
 const _v = new THREE.Vector3();
 const _m = new THREE.Matrix4();
@@ -86,16 +87,24 @@ export class Trains {
       const from = Math.min(this._railFrom, pz + CULL_BEHIND);
       for (const r of plan.rails(from, pz - PLAN_LOOK)) {
         if (r.z >= this._railFrom) continue;
-        this.crossings.push({ railZ: r.z, state: 'idle', t: 0, wasInBand: false, group: null });
+        this.crossings.push({ railZ: r.z, state: this._quiet(r.z) ? 'quiet' : 'idle', t: 0, wasInBand: false, group: null });
         this._railFrom = r.z;
       }
       return;
     }
     while (pz - PLAN_LOOK < this.nextZ) {
       const dist = -this.nextZ / Z_SCALE;
-      this.crossings.push({ railZ: this.nextZ - SPAWN_AHEAD, state: 'idle', t: 0, wasInBand: false, group: null });
+      const railZ = this.nextZ - SPAWN_AHEAD;
+      this.crossings.push({ railZ, state: this._quiet(railZ) ? 'quiet' : 'idle', t: 0, wasInBand: false, group: null });
       this.nextZ -= SEGMENT * (6 + Math.abs((dist * 0.001) % 3));
     }
+  }
+
+  // No one-hit kill in the opening seconds of a shift: a crossing the rider
+  // reaches (at base speed, from the start line) within SAFE_START s stays
+  // quiet — rails and signals, no train.
+  _quiet(railZ) {
+    return -railZ / Math.max(1, this.rider.baseSpeed || 1) < SAFE_START;
   }
 
   /** A planned railZ within [z0, z1], or null. */

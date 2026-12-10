@@ -113,7 +113,11 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
   };
 
   // ---- settings (kept on the profile, applied at boot) ---------------------
-  function applySettings() {
+  // boot: the first call. Only then may Quality "auto" put the detected tier
+  // back; later calls (any settings change) must not undo an automatic
+  // step-down the frame-time governor made meanwhile (changeSetting applies
+  // a change of Quality itself).
+  function applySettings({ boot = false } = {}) {
     const s = records(profile).settings;
     audio.volume = Math.max(0, Math.min(1, +s.volume || 0));
     safe(() => audio.setMuted(!!s.muted));
@@ -122,12 +126,12 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
       audio.tempo = audio.tracks[audio.trackIndex].tempo;
     }
     if (s.quality && s.quality !== 'auto') safe(() => game.quality.set(s.quality));
-    else if (s.quality === 'auto' && game.quality.detected && game.quality.tier !== game.quality.detected) safe(() => game.quality.set(game.quality.detected));
+    else if (boot && s.quality === 'auto' && game.quality.detected && game.quality.tier !== game.quality.detected) safe(() => game.quality.set(game.quality.detected));
     attract.reduceMotion = !!s.reduceMotion;
     game.reduceMotion = !!s.reduceMotion; // read by presentation code that honours it (see B5 contract requests)
     appEl.classList.toggle('reduce-motion', !!s.reduceMotion);
   }
-  applySettings();
+  applySettings({ boot: true });
 
   function settingsState() {
     const s = records(profile).settings;
@@ -211,6 +215,7 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     if (!game.running) return;
     if (p) {
       game.pause();
+      game.input?.release?.(); // nothing stays held across the pause card
       if (audio.suspend) audio.suspend();
       else audio.stopMusic();
       if (!pauseEl) {
@@ -679,7 +684,7 @@ export function mountFlow({ game, audio, uiRoot, appEl }) {
     safe(() => audio.startMusic());
     if (currentLevel().invertSteer) setTimeout(() => hud.toast('CONTROLS MIRRORED', 'power', { icon: icon('mirror'), key: 'mirror', life: 2600 }), 400);
     const playedIndex = levelIndex;
-    const newRun = startsNewRun(profile, playedIndex);
+    const newRun = safe(() => startsNewRun(profile, playedIndex)) ?? true; // a bad save starts a new run, never a blank screen
     safe(() => online.startRun(playedIndex + 1)); // a ticket for this street (nothing happens while the feature is off)
     game.start(vehicleId, currentLevel(), profile.upgrades, {
       onHud: (s) => hud.update(s),
