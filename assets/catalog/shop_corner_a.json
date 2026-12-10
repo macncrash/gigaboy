@@ -1,0 +1,41 @@
+{
+  "name": "shop_corner_a",
+  "kind": "static",
+  "lots": 1,
+  "size": [
+    13.2,
+    10.0,
+    13.2
+  ],
+  "tris": {
+    "lod0": 7000,
+    "lod1": 1400
+  },
+  "maxKb": 130,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane"
+  ],
+  "variants": [
+    "var_awning_b",
+    "var_sign_blade",
+    "var_ac",
+    "var_crates_b",
+    "var_satdish"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porchlight": null,
+    "karen": null
+  },
+  "paint": {
+    "A": "siding.cream",
+    "B": "trim.forest",
+    "C": "roof.charcoal"
+  },
+  "placeholder_color": "#A65A45"
+}

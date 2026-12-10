@@ -1,0 +1,46 @@
+{
+  "name": "apt_courtyard_a",
+  "kind": "static",
+  "lots": 2,
+  "size": [
+    28.0,
+    8.0,
+    15.7
+  ],
+  "tris": {
+    "lod0": 9000,
+    "lod1": 1800
+  },
+  "maxKb": 170,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane",
+    "window_pane_2"
+  ],
+  "variants": [
+    "var_awnings",
+    "var_ac",
+    "var_planters",
+    "var_laundry",
+    "var_satdish"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porch_2": null,
+    "door_2": null,
+    "window_2": null,
+    "mailbox_2": null,
+    "porchlight": null,
+    "karen": null
+  },
+  "paint": {
+    "A": "siding.cream",
+    "B": "trim.forest",
+    "C": "roof.charcoal"
+  },
+  "placeholder_color": "#F0E4C8"
+}

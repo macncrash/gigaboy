@@ -1,0 +1,46 @@
+{
+  "name": "house_rowhouse_b",
+  "kind": "static",
+  "lots": 2,
+  "size": [
+    28.4,
+    14.5,
+    15.0
+  ],
+  "tris": {
+    "lod0": 9000,
+    "lod1": 1800
+  },
+  "maxKb": 170,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane",
+    "window_pane_2"
+  ],
+  "variants": [
+    "var_scaffold",
+    "var_window_boxes",
+    "var_ac",
+    "var_satdish",
+    "var_roof_deck"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porch_2": null,
+    "door_2": null,
+    "window_2": null,
+    "mailbox_2": null,
+    "porchlight": null,
+    "karen": null
+  },
+  "paint": {
+    "A": "siding.sage",
+    "B": "trim.cream",
+    "C": "roof.slate"
+  },
+  "placeholder_color": "#6B4A35"
+}

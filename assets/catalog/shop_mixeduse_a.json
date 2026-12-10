@@ -1,0 +1,46 @@
+{
+  "name": "shop_mixeduse_a",
+  "kind": "static",
+  "lots": 2,
+  "size": [
+    28.2,
+    12.7,
+    15.0
+  ],
+  "tris": {
+    "lod0": 9000,
+    "lod1": 1800
+  },
+  "maxKb": 170,
+  "nodes": [
+    "lod0",
+    "lod1",
+    "window_pane",
+    "window_pane_2"
+  ],
+  "variants": [
+    "var_fire_escape",
+    "var_awning_b",
+    "var_sign_blade",
+    "var_ac",
+    "var_scaffold"
+  ],
+  "anchors": {
+    "porch": null,
+    "door": null,
+    "window": null,
+    "mailbox": null,
+    "porch_2": null,
+    "door_2": null,
+    "window_2": null,
+    "mailbox_2": null,
+    "porchlight": null,
+    "karen": null
+  },
+  "paint": {
+    "A": "siding.cream",
+    "B": "trim.cream",
+    "C": "roof.charcoal"
+  },
+  "placeholder_color": "#8E4E3C"
+}
