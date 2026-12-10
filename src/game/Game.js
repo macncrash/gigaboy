@@ -46,6 +46,7 @@ export class Game {
     this.session = new Session(bus);
     this.rider = new Rider(root, assets);
     this.street = new Street(root, assets);
+    this.street.scenery.setQuality?.(this.quality); // production builds have no window.__game for Scenery to read
     this.ctx = { root, assets, bus, time, rider: this.rider, street: this.street, level: null, world: this };
     const deps = { scene, root, assets, bus, session: this.session, rider: this.rider, street: this.street };
     this.throws = new Throws(deps);
