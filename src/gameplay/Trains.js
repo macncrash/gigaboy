@@ -21,7 +21,7 @@ import { LIGHT, meshesOf, setLit } from './hazards/lib/lamps.js';
 export const TRAIN_HIT = {
   id: 'train',
   label: 'TRAIN!',
-  damage: { fatal: true, cost: 0, label: 'FLATTENED BY A TRAIN 🚆' },
+  damage: { fatal: true, cost: 0, label: 'FLATTENED BY A TRAIN' },
 };
 
 const SPAWN_AHEAD = 34 * Z_SCALE; // a crossing's rails lie this far beyond its trigger line (unchanged)

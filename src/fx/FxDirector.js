@@ -90,6 +90,7 @@ const BACK = new THREE.Vector3(0, 0, 1);
 
 export class FxDirector {
   constructor(bus, { canvas, particles = null, time = null, cameras = null } = {}) {
+    this.reduceMotion = false; // set from Settings (Game.reduceMotion)
     this.bus = bus;
     this.canvas = canvas;
     this.particles = particles;
@@ -223,6 +224,7 @@ export class FxDirector {
 
   /** Add camera trauma (0..1); the shake is trauma², so small knocks stay small. */
   shake(amount = 0.4) {
+    if (this.reduceMotion) amount *= 0.25; // Settings > Reduce motion: knocks still register, barely
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
@@ -534,7 +536,7 @@ export class FxDirector {
     const q = this.particles?.quality ?? 1;
 
     // Boost: wind streaks streaming past + dust kicked off the rear wheel.
-    const target = boosting ? 1 : 0;
+    const target = boosting && !this.reduceMotion ? 1 : 0;
     this._speedLines += (target - this._speedLines) * (1 - Math.exp(-dt * (boosting ? 6 : 4)));
     if (boosting && this._on()) {
       acc.wind += dt * 46 * q;

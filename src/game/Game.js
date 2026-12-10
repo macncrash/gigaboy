@@ -63,6 +63,7 @@ export class Game {
     this.paused = false;
     this.hold = false; // an external driver (the harness) owns the clock
     this.attract = null; // B5: title-screen scene (game/Attract.js), set by ui/flow; stopped before every shift
+    this._reduceMotion = false;
     this.cb = {};
     this._raf = 0;
     this._onResize = this._resize.bind(this);
@@ -83,6 +84,16 @@ export class Game {
   }
 
   // callbacks: { onHud(state), onComplete(result) }
+  /** Settings > Reduce motion: less camera shake, no speed streaks. */
+  get reduceMotion() {
+    return this._reduceMotion;
+  }
+
+  set reduceMotion(on) {
+    this._reduceMotion = !!on;
+    if (this.fx) this.fx.reduceMotion = !!on;
+  }
+
   start(vehicleId, shift, upgrades, callbacks = {}) {
     const base = getVehicle(vehicleId);
     const bonus = upgradeBonuses(upgrades);
