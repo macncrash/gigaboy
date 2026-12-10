@@ -12,4 +12,5 @@ export const features = {
   nightLights: true, // B3: light pools under streetlights/porch lights, lit windows, dead/flickering lamps
   backdropVariety: true, // B3: a different skyline per mood, with parallax and passing landmarks
   onlineScores: false, // G: online scoreboard client (online/ScoreClient.js). OFF: the owner turns it on once his server has a GIGaBOY slug + CORS; off = zero network requests
+  audioWorld: true, // B7: ambience beds + street spot sounds, hazard motion loops, menu sounds (off = event sounds and music only)
 };
