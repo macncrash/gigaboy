@@ -41,6 +41,7 @@ export default {
     let lane = null;
     return {
       mesh,
+      rig, // Hazards drives the lights once it has crashed
       radius: this.radius,
       box: { hx: size[0] / 2, hz: size[2] / 2 },
       // Driving away ahead of you, so that it is at its activation pose when

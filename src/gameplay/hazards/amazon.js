@@ -39,6 +39,7 @@ export default {
     };
     return {
       mesh,
+      rig, // Hazards drives the lights once it has crashed
       radius: this.radius,
       dormant: tick,
       activate(c) {

@@ -29,7 +29,7 @@ export function blockerAhead(hazards, self, x, zFront, hw, dir, look) {
   const list = hazards?.live ?? [];
   for (let i = 0; i < list.length; i++) {
     const it = list[i];
-    if (it.mesh === self || it.def.solid === false || it.hit) continue;
+    if (it.mesh === self || it.def.solid === false || (it.hit && !it.contact)) continue; // a crashed car still blocks
     const p = it.mesh.position;
     if (p.y > 1.2) continue; // airborne (drone)
     const h = itemHalf(it);

@@ -42,6 +42,7 @@ export default {
     };
     return {
       mesh,
+      rig, // Hazards drives the lights once it has crashed
       radius: this.radius,
       // Approaching out of the distance so it is exactly at its activation
       // pose when the rider reaches the old spawn line.
