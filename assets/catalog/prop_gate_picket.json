@@ -1,0 +1,17 @@
+{
+  "name": "prop_gate_picket",
+  "kind": "static",
+  "size": [
+    1.27,
+    1.28,
+    0.15
+  ],
+  "tris": {
+    "lod0": 470
+  },
+  "maxKb": 15,
+  "placeholder_color": "#F2EDE3",
+  "nodes": [
+    "door_gate"
+  ]
+}

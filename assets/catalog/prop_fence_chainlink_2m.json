@@ -1,0 +1,14 @@
+{
+  "name": "prop_fence_chainlink_2m",
+  "kind": "static",
+  "size": [
+    2.04,
+    1.29,
+    0.08
+  ],
+  "tris": {
+    "lod0": 260
+  },
+  "maxKb": 10,
+  "placeholder_color": "#B9BEC6"
+}

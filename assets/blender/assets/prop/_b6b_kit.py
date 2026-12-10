@@ -148,11 +148,12 @@ class Kit:
         """Straight round bar p0 -> p1."""
         return self.tube(name, [p0, p1], r, mc, n=segs, caps=(caps, caps), node=node)
 
-    def ribbon(self, name, p0, p1, w, t, mc, node=None):
-        """Flat strap/wire: only the two broad faces (4 tris). The broad faces
-        face +-Y of the strap frame (strap runs p0->p1, width along the
-        horizontal perpendicular)."""
-        return self.beam(name, p0, p1, w, t, mc, open=('-z', '+z', '-x', '+x'), node=node)
+    def ribbon(self, name, p0, p1, w, t, mc, node=None, keep='xy'):
+        """Thin strap/wire/chain without end caps. keep='xy' -> 4 long faces
+        (8 tris); 'x' -> only the faces normal to the horizontal perpendicular
+        of p0->p1 (a wire mesh seen from the front, 4 tris); 'y' -> the other pair."""
+        drop = ['-z', '+z'] + (['-y', '+y'] if keep == 'x' else []) + (['-x', '+x'] if keep == 'y' else [])
+        return self.beam(name, p0, p1, w, t, mc, open=tuple(drop), node=node)
 
     def wheel(self, name, r, w, loc, tyre=B('rubber'), hub=B('trim.white'), segs=10, hub_r=0.55, axis='X',
               node=None):

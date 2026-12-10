@@ -1,0 +1,27 @@
+{
+  "name": "prop_mailbox_c",
+  "kind": "static",
+  "size": [
+    0.61,
+    1.7,
+    0.41
+  ],
+  "tris": {
+    "lod0": 460
+  },
+  "maxKb": 16,
+  "placeholder_color": "#3F5B4A",
+  "nodes": [
+    "flag"
+  ],
+  "anchors": {
+    "slot": [
+      0,
+      1.24,
+      0.17
+    ]
+  },
+  "paint": {
+    "B": "trim.forest"
+  }
+}
