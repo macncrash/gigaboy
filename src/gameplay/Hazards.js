@@ -26,6 +26,7 @@ const BAND_HALF = 0.7; // half-depth of full-width (band) hazards (matches the m
 const CULL_BEHIND = 12 * Z_SCALE; // hazards are dropped this far behind the rider
 const NEAR_MARGIN = 0.6; // a pass this close (m of clear air) without a hit is a near miss
 const RAIL_CLEAR = 9; // keep hazards (and their approach runs) this far from a railway
+const STOP_ZONE = 25; // m before a crossing kept free of parked vehicles (def.parked)
 const SAFE_START = 15; // s: no fatal hazard reaches the rider this early in a shift
 const RADIUS_SLACK = 0; // extra on box hazards' equivalent radius (see _equivalentRadii)
 // Vehicle contact: the two bodies always end up apart. The rider is shoved
@@ -117,6 +118,10 @@ export class Hazards {
     const [z0, z1] = def.span ? def.span(at, this.ctx) : [at.z - 6, at.z + 6];
     const trains = this.ctx.world?.trains;
     if (trains?.railBetween?.(Math.min(z0, z1) - RAIL_CLEAR, Math.max(z0, z1) + RAIL_CLEAR) != null) return;
+    // Nothing parks in the stop zone before a crossing (the rider waits at
+    // the gates there; a parked van filled the view): the rails may not lie
+    // within STOP_ZONE m beyond (−z of) a parked / lane-blocking vehicle.
+    if (def.parked && trains?.railBetween?.(Math.min(z0, z1) - STOP_ZONE, Math.max(z0, z1)) != null) return;
     this.pending.push({ def, at, triggerZ, item: null });
   }
 

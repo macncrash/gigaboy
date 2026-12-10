@@ -11,6 +11,7 @@ export default {
   model: 'veh_van_parcel',
   radius: 1.3, // legacy circle (the autopilot's estimate); collision is the box
   collide: 'box',
+  parked: true, // kept out of the stop zone before a rail crossing (Hazards)
   order: 70,
   visibleAhead: 130,
   damage: { knockdown: true, stars: 1.0, cost: 20, label: 'WIPED OUT — AMAZON VAN' },

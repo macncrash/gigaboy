@@ -1224,12 +1224,12 @@
   border-left: 1.5px solid var(--ink-soft);
   padding-left: 10px;
 }
-/* short portrait phones (320x568 …): above the thumbs the chip sat on the
-   landing marker; put it in the sky under the bar instead */
+/* short portrait phones (320x568 …): at 178px above the bottom the chip sat
+   on the landing marker (which is ahead of, so above, the rider); drop it
+   below the rider, just over the BOOST button, and make it smaller */
 @media (orientation: portrait) and (max-height: 640px) {
   .is-touch .hud-side {
-    bottom: auto;
-    top: calc(var(--hud-top) + 112px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 136px);
     padding: 3px 9px;
     gap: 7px;
   }
@@ -1242,6 +1242,9 @@
 }
 /* "GRAB A CRATE" wraps instead of running under the pause button */
 @media (max-width: 420px), (orientation: landscape) and (max-height: 500px) {
+  .hb-ammo.empty .hb-pips {
+    display: none; /* (all hollow: the note says it) */
+  }
   .hb-ammo em {
     max-width: 4.8em;
     white-space: normal;

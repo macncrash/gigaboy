@@ -45,6 +45,7 @@ export default {
   model: 'veh_cyber',
   radius: 1.2, // legacy circle (the autopilot's estimate); collision is the box
   collide: 'box',
+  parked: true, // kept out of the stop zone before a rail crossing (Hazards)
   order: 90,
   visibleAhead: 135,
   damage: { fatal: true, cost: 50, label: 'TOTALED BY CYBERTRUCK' },
