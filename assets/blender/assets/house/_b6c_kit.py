@@ -884,3 +884,49 @@ def fire_escape(name, x0, x1, levels, depth=1.05, mc=STEEL, ladder=True, lod=0):
         for r in range(4):
             p.append(box(f'{name}_rung{r}', (0.44, 0.03, 0.03), (lx, ly, lz0 + 0.2 + r * (hl - 0.4) / 3), mc=mc))
     return p
+
+
+def high_stoop(name, x, y_front, y_wall, z_top, w=1.6, n=8, tread=0.26, solid=0.85, mc=STONE, rail=STEEL,
+               rail_h=0.9, lod=0):
+    """Brownstone stoop whose upper flight and landing are carried on
+    sloped stone cheeks, leaving an opening underneath for a garden-level
+    door. Treads below `solid` m are solid blocks. Landing nose at
+    (x, y_front, z_top); the toe is (n-1) treads further toward -y."""
+    p = []
+    rh = z_top / n
+    bev = 0 if lod else 0.015
+    th = 0.32
+    p.append(box(f'{name}_land', (w, y_wall - y_front, th), (x, (y_front + y_wall) / 2, z_top - th / 2), mc=mc, bevel=bev))
+    for i in range(1, n):
+        zt = z_top - i * rh
+        y1 = y_front - (i - 1) * tread
+        if zt <= solid:
+            p.append(box(f'{name}_st{i}', (w - 0.02, tread + 0.02, zt), (x, y1 - tread / 2, zt / 2), mc=mc,
+                         open=('-z',)))
+        else:
+            p.append(box(f'{name}_st{i}', (w - 0.02, tread + 0.02, th), (x, y1 - tread / 2, zt - th / 2), mc=mc,
+                         open=()))
+    y_toe = y_front - (n - 1) * tread
+    k_ = z_top / (y_front - y_toe)
+    cw = 0.26
+    y_sol = y_toe + solid / k_
+    for s in (-1, 1):
+        cx = x + s * (w / 2 + cw / 2)
+        prof = [(y_wall, z_top + 0.35), (y_front, z_top + 0.35), (y_toe, 0.35), (y_toe, 0.0), (y_sol, 0.0),
+                (y_front, z_top - 0.55), (y_wall, z_top - 0.55)]
+        p.append(K.prism(f'{name}_ch{s}', prof, cw, (cx, 0, 0), mc=mc, axis='X', bevel=bev))
+        if not lod:
+            p.append(box(f'{name}_cap{s}', (cw + 0.08, 0.36, 0.42), (cx, y_toe + 0.18, 0.21), mc=mc, bevel=0.015))
+            rx = x + s * (w / 2 + 0.1)
+            a = (y_toe + 0.15, 0.42 + rail_h)
+            b = (y_front + 0.05, z_top + 0.35 + rail_h - 0.3)
+            L = math.hypot(b[0] - a[0], b[1] - a[1])
+            ang = math.degrees(math.atan2(b[1] - a[1], b[0] - a[0]))
+            p.append(box(f'{name}_hr{s}', (0.06, L + 0.08, 0.06), (rx, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), mc=rail,
+                         rot=(ang, 0, 0)))
+            p.append(box(f'{name}_lr{s}', (0.06, y_wall - y_front, 0.06), (rx, (y_front + y_wall) / 2, b[1]), mc=rail))
+            for j, t in enumerate((0.0, 0.5, 1.0)):
+                py, pz = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+                p.append(box(f'{name}_po{s}{j}', (0.05, 0.05, rail_h - 0.1), (rx, py, pz - rail_h / 2 + 0.05), mc=rail))
+            p.append(K.cyl(f'{name}_newel{s}', 0.07, 0.25, (rx, a[0], a[1] + 0.1), mc=rail, segs=6))
+    return p, y_toe
