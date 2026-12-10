@@ -2,28 +2,36 @@
 //
 //   node scripts/smoke.mjs [--levels 1-6] [--camera iso,chase] [--quick] [--perf]
 //                          [--seed 1] [--warn-levels 5,6] [--scratch dir] [--no-build]
+//                          [--features a,-b] [--human [--noise 1-5]] [--builtin]
 //
 // For each camera, one page plays the requested levels back to back with the
-// test autopilot at a fixed 1/60 step and asserts:
+// harness pilot (scripts/harness/pilot.js: the test autopilot plus dog sense;
+// --builtin uses Debug's own autopilot instead) at a fixed 1/60 step and asserts:
 //   - zero page errors / console errors, no NaN in game state
 //   - every network request is file:, data: or blob:
 //   - each level ends with success (levels listed in --warn-levels only warn)
 //   - leak gate: after the levels, three back-to-back level-1 shifts; renderer
 //     .info.memory geometries/textures at the start of shift 3 must be within
 //     ±8 of shift 1 (sampled after each shift's first rendered frame)
+// --human plays as a human-ish player (hazards known 0.5 s after they show,
+// throws ±0.1 s off, missed throws retried): once per --noise seed (default
+// 1-5), success is reported as a pass rate and does not fail the run.
+// --features a,-b turns flags on (a) or off (-b) for the run (game/features.js).
 // --perf additionally plays level 1 on real rAF for 8 s and records frame-time
 // p50/p95 + the GPU string (timing marked invalid under SwiftShader).
 // Writes <scratch>/smoke.json.
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { badRequests, build, launch, openGame, parseArgs, scratchDir, sleep } from './harness/lib.mjs';
+import { injectPilot } from './harness/pilot.mjs';
 
 const args = parseArgs();
 const scratch = scratchDir(args);
 const cameras = String(args.camera || 'chase').split(',');
 const seed = +(args.seed || 1);
-// --features a,b turns feature flags on for the run (game/features.js).
 const featureFlags = String(args.features || '').split(',').filter(Boolean);
+const human = !!args.human;
+const builtin = !!args.builtin;
 const warnLevels = new Set(String(args['warn-levels'] || '').split(',').filter(Boolean).map(Number));
 
 function parseLevels(spec) {
@@ -35,6 +43,7 @@ function parseLevels(spec) {
   return out;
 }
 const levels = args.quick ? [1, 3] : parseLevels(args.levels || '1-6');
+const noiseSeeds = human ? parseLevels(args.noise || '1-5') : [0];
 
 const index = args['no-build'] ? path.join(scratch, 'harness', 'index.html') : build({ scratch });
 const browser = await launch();
@@ -51,16 +60,21 @@ const warn = (m) => {
   console.log(`  WARN ${m}`);
 };
 
-async function playLevel(page, level, camera) {
+async function playLevel(page, level, camera, noise = 0) {
   const t0 = Date.now();
   const startStats = await page.evaluate(
-    (o) => {
+    (o, pilot) => {
       const d = window.__game.debug;
       d.start(o);
-      d.autopilot(true);
+      if (pilot.builtin) d.autopilot(true);
+      else {
+        window.__smokePilot?.dispose();
+        window.__smokePilot = window.__pilot.create(window.__game, { human: pilot.human, seed: pilot.noise });
+      }
       return d.stats();
     },
-    { level, seed, camera }
+    { level, seed, camera },
+    { builtin, human, noise }
   );
   let calls = 0;
   let tris = 0;
@@ -71,7 +85,13 @@ async function playLevel(page, level, camera) {
   for (let chunk = 0; chunk < 40; chunk++) {
     const r = await page.evaluate((lastSeq) => {
       const d = window.__game.debug;
-      const st = d.step(600);
+      const P = window.__smokePilot;
+      let st;
+      if (!P) st = d.step(600);
+      else {
+        for (let i = 0; i < 600 && window.__game.running; i++) st = d.step(1, 1 / 60, P(d.view(), 1 / 60));
+        st = d.state();
+      }
       const stats = d.render();
       const evs = d.events().filter((e) => e.seq > lastSeq);
       return { st, stats, evs };
@@ -88,10 +108,19 @@ async function playLevel(page, level, camera) {
     }
     if (st.ended) break;
   }
-  await page.evaluate(() => window.__game.debug.autopilot(false));
+  const extra = await page.evaluate(() => {
+    window.__game.debug.autopilot(false);
+    const P = window.__smokePilot;
+    window.__smokePilot = null;
+    P?.dispose();
+    return { pilot: P ? { ...P.stats } : null, outOfStock: window.__game.session.s?.outOfStock ?? 0 };
+  });
   return {
     level,
     camera,
+    noise,
+    pilot: extra.pilot,
+    outOfStock: extra.outOfStock,
     success: st.success,
     reason: st.reason,
     ended: st.ended,
@@ -118,22 +147,37 @@ try {
   for (const camera of cameras) {
     console.log(`[smoke] camera=${camera} levels=${levels.join(',')}`);
     const page = await openGame(browser, index, { width: 1280, height: 720 });
-    if (featureFlags.length) await page.evaluate((f) => f.forEach((k) => (window.__game.features[k] = true)), featureFlags);
+    if (featureFlags.length) {
+      await page.evaluate((f) => f.forEach((k) => (window.__game.features[k.replace(/^-/, '')] = !k.startsWith('-'))), featureFlags);
+    }
+    if (!builtin) await injectPilot(page);
     const runs = [];
     for (const level of levels) {
-      const r = await playLevel(page, level, camera);
-      runs.push(r);
-      report.runs.push(r);
-      console.log(
-        `  L${level} ${r.success ? 'PASS' : 'FAIL'} reason=${r.reason} ${r.delivered}/${r.target} ` +
-          `t=${r.duration}s hits=${r.hits}${JSON.stringify(r.hitKinds)} stars=${r.stars} missed=${r.missed} windows=${r.windows} penalties=${r.penalties} calls=${r.maxDrawCalls} tris=${r.maxTriangles}`
-      );
-      if (r.nan) fail(`L${level}/${camera}: NaN in game state`);
-      if (r.doubleCounted) fail(`L${level}/${camera}: ${r.doubleCounted} order(s) both charged as missed and paid as delivered`);
-      if (!r.success) {
-        const m = `L${level}/${camera}: did not complete (reason=${r.reason}, ${r.delivered}/${r.target}, stars=${r.stars})`;
-        if (warnLevels.has(level)) warn(m);
-        else fail(m);
+      const rates = [];
+      for (const noise of noiseSeeds) {
+        const r = await playLevel(page, level, camera, noise);
+        runs.push(r);
+        report.runs.push(r);
+        rates.push(r);
+        console.log(
+          `  L${level}${human ? ` h${noise}` : ''} ${r.success ? 'PASS' : 'FAIL'} reason=${r.reason} ${r.delivered}/${r.target} ` +
+            `t=${r.duration}s hits=${r.hits}${JSON.stringify(r.hitKinds)} stars=${r.stars} missed=${r.missed} oos=${r.outOfStock} windows=${r.windows} penalties=${r.penalties} calls=${r.maxDrawCalls} tris=${r.maxTriangles}` +
+            (human && r.pilot ? ` throws=${r.pilot.throws} retries=${r.pilot.retries}` : '')
+        );
+        if (r.nan) fail(`L${level}/${camera}: NaN in game state`);
+        if (r.doubleCounted) fail(`L${level}/${camera}: ${r.doubleCounted} order(s) both charged as missed and paid as delivered`);
+        if (!r.success && !human) {
+          const m = `L${level}/${camera}: did not complete (reason=${r.reason}, ${r.delivered}/${r.target}, stars=${r.stars})`;
+          if (warnLevels.has(level)) warn(m);
+          else fail(m);
+        }
+      }
+      if (human) {
+        const pass = rates.filter((r) => r.success);
+        const times = pass.map((r) => r.duration).sort((a, b) => a - b);
+        const line = `L${level}/${camera} human-ish: ${pass.length}/${rates.length} pass, finish ${times.length ? `${times[0]}–${times.at(-1)} s` : '—'}, delivered ${rates.map((r) => r.delivered).join('/')} of ${rates[0].target}`;
+        (report.human ||= []).push({ level, camera, pass: pass.length, of: rates.length, times, delivered: rates.map((r) => r.delivered) });
+        console.log(`  ${line}`);
       }
     }
     // Leak gate: three back-to-back level-1 shifts with the same seed. Each

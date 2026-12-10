@@ -5,10 +5,13 @@
 // costs it ground) and it gives up and trots home.
 //
 // Timing follows the other point hazards: it acts (barks, telegraphs and
-// bolts) at the usual activation line ACT ahead, and it can only reach you
-// after it has crossed the yard and the kerb, so the seconds you have to
-// react are at least what a roomba gives you. It is visible (sitting in its
-// yard, then standing up) well before that.
+// bolts) at the usual activation line ACT ahead, runs to the kerb and waits
+// there barking; only as you draw level does it go for the back wheel, so it
+// always chases from behind. It keeps to its own half of the road (a dog
+// does not cross the centre line after a bike), so the fair answers are:
+// ride the far half as you pass, steer away when it bolts, or boost. Hugging
+// its kerb gets you nipped. While it chases it barks (positional, so you hear
+// it behind you) and the HUD keeps its warning up with what to do.
 import * as THREE from 'three';
 import { EV } from '../../core/events.js';
 import { KERB_H, LOT_LINE, SIDEWALK_X } from '../../world/layout.js';
@@ -25,7 +28,9 @@ const CHASE_T = 3.2; // s it keeps after you once it is close
 const CLOSE = 7; // m: the chase clock starts this close
 const LOSE = 16; // m behind you: gave up
 const KERB_WAIT = 3.95; // |x| where it waits at the road's edge, barking
-const ENGAGE = 8; // m: it goes for the bike once you are this close (it ends up chasing from behind)
+const ENGAGE = 0.8; // m: it goes for the bike only once you are this close to level with it (then it chases from behind)
+const OWN_HALF = 1.0; // |x| it never comes inside of: it stays on its own half of the road (reach 1.1 → x ≈ −0.1)
+const BARK_EVERY = 0.8; // s between barks while it chases (the cue for a dog behind the camera)
 
 const yawTo = (dx, dz) => Math.atan2(dx, dz);
 
@@ -71,6 +76,7 @@ export default {
     let state = 'home';
     let t = 0;
     let chaseT = 0;
+    let barkT = 0;
     let clip = null;
     const play = (name, ts = 1, fade = 0.2) => {
       if (!body) return;
@@ -130,6 +136,10 @@ export default {
       harmless() {
         return state !== 'chase';
       },
+      /** True while it is running at the bike (the HUD and the harness pilot read it). */
+      chasing() {
+        return state === 'chase';
+      },
       onHit(c) {
         give(c, 'nip');
       },
@@ -148,7 +158,15 @@ export default {
             g.rotation.y = yawTo(r.x - g.position.x, r.z - g.position.z);
             play('bark', 1, 0.2);
           } else play('run', Math.max(0.5, Math.min(vmax, 6) / gr()), 0.15);
-          if (g.position.z - r.z < ENGAGE) state = 'chase';
+          // Go for the bike only as it draws level (the rider rides toward −z).
+          if (r.z - g.position.z < ENGAGE) {
+            state = 'chase';
+            chaseT = 0;
+            barkT = BARK_EVERY;
+            vel.set(0, 0, 0);
+            // The warning stays up while it chases, and says what to do.
+            telegraph(c, 'dog', g.position, side, CHASE_T, { phase: 'chase', hold: () => state === 'chase' });
+          }
         } else if (state === 'chase') {
           // Run at the back wheel, easing the velocity toward that: it lunges
           // in behind the bike and gains slowly; a weaving rider makes it lose
@@ -165,10 +183,15 @@ export default {
           if (sp > vmax) vel.multiplyScalar(vmax / sp);
           g.position.x += vel.x * dt;
           g.position.z += vel.z * dt;
-          if (g.position.x * side < -3.6) g.position.x = -3.6 * side; // never past the far lane
+          if (g.position.x * side < OWN_HALF) g.position.x = OWN_HALF * side; // never past its own half
           g.rotation.y = yawTo(vel.x, vel.z);
           const dist = Math.hypot(r.x - g.position.x, r.z - g.position.z);
           if (dist < CLOSE) chaseT += dt;
+          barkT += dt;
+          if (barkT >= BARK_EVERY) {
+            barkT = 0;
+            bark(c, 'chase');
+          }
           if (chaseT > CHASE_T || g.position.z - r.z > LOSE) give(c, 'give_up');
           play('run', Math.max(0.5, Math.hypot(vel.x, vel.z) / gr()), 0.15);
         } else if (state === 'back') {

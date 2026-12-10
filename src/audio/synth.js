@@ -7,6 +7,8 @@
 //
 // All frequencies are multiplied by the voice's pitch (slow motion drops it).
 
+const MAX_PARTIAL_HZ = 14000; // ring(): partials above this are dropped
+
 export const rand = (a, b) => a + Math.random() * (b - a); // audio variety only (never gameplay)
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 export const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -259,6 +261,7 @@ export class Synth {
     if (!v) return;
     for (const [r, a, k = 1] of partials) {
       const ff = f * r * (jitter ? 1 + (Math.random() - 0.5) * jitter : 1);
+      if (ff > MAX_PARTIAL_HZ) continue; // inaudible / thin, and past Nyquist on some devices
       this.tone(v, t, { f: ff, dur: Math.max(0.03, (dur * k) / Math.pow(r, 0.35)), peak: peak * a, attack });
     }
   }

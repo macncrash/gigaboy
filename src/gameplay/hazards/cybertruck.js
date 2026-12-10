@@ -25,7 +25,10 @@ import { makeDriver } from './lib/traffic.js';
 import { rigVehicle } from './lib/vehicle.js';
 
 const TRIGGER = 18 * Z_SCALE; // pulls out when the rider is this close (unchanged)
-const LANE = 1.8;
+// Where it drives: its centre this far out. Half-width 0.95 + the rider's
+// 0.35 leaves a 0.6 m rideable band along that kerb (lane edge 3.2) and the
+// whole other half of the road (it was 1.8: 0.1 m, no room on the kerb side).
+const LANE = 1.3;
 const OLD_PARK = 5.2;
 const TELE = 1.7; // s of lights + flashers + ground cue before it moves (>= 1.5 s)
 const ACCEL = 7 * Z_SCALE; // unchanged
@@ -42,6 +45,7 @@ export default {
   model: 'veh_cyber',
   radius: 1.2, // legacy circle (the autopilot's estimate); collision is the box
   collide: 'box',
+  parked: true, // kept out of the stop zone before a rail crossing (Hazards)
   order: 90,
   visibleAhead: 135,
   damage: { fatal: true, cost: 50, label: 'TOTALED BY CYBERTRUCK' },
@@ -137,11 +141,16 @@ export default {
       telegraph(c, 'cybertruck', mesh.position, side, lead + TELE);
     };
     // Lamps, cue and rig for this frame.
-    const present = (dt) => {
+    const present = (dt, c) => {
       t += dt;
       const on = warned && state !== 'driving';
+      // The amber lamps keep flashing until it has passed the rider, so on
+      // arrival (at night, in rain) it never reads as just another pair of
+      // headlights.
+      const passed = c && mesh.position.z - c.rider.position.z > hl + 1;
+      const lamps = warned && !passed;
       const blink = (t % 0.5) < 0.3 ? 1 : 0.12;
-      for (const b of beacons) b.k = on ? 2 * blink : 0;
+      for (const b of beacons) b.k = lamps ? 2 * blink : 0;
       for (let i = 0; i < cues.length; i++) {
         // Where it will come out: across the lane, just upstream of its nose.
         const cue = cues[i];
@@ -151,7 +160,7 @@ export default {
       }
       rig.update(dt, {
         lights: warned ? 1 : 0,
-        indicate: on ? indicate : null,
+        indicate: on ? indicate : lamps ? 'both' : null,
         brake: state === 'driving' && driver.k < 0.9 ? 1 : 0,
       });
     };
@@ -160,7 +169,7 @@ export default {
       rig, // Hazards drives the lights once it has crashed
       dormant(dt, c) {
         if (mesh.position.z - c.rider.position.z > -warnAt(c)) warn(c);
-        present(dt);
+        present(dt, c);
       },
       update(dt, c) {
         const dz = mesh.position.z - c.rider.position.z; // <0 = ahead
@@ -189,7 +198,7 @@ export default {
           mesh.rotation.y = 0;
         }
         ground();
-        present(dt);
+        present(dt, c);
       },
     };
   },

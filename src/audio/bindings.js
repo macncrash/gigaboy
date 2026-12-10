@@ -31,7 +31,7 @@ export function bindAudio(bus, audio) {
     on(EV.MISS, (e) => audio.miss(e.reason ?? e.kind ?? e.type, e)),
     on(EV.ORDER_MISSED, () => audio.orderMissed()),
     on(EV.HAZARD_HIT, (e) => audio.hazard(e)),
-    on(EV.HAZARD_TELEGRAPH, (e) => audio.telegraph(e.kind, e.side, e)),
+    on(EV.HAZARD_TELEGRAPH, (e) => e.phase !== 'chase' && audio.telegraph(e.kind, e.side, e)), // a chasing dog is heard by its barks
     on(EV.HAZARD_NEAR_MISS, (e) => audio.nearMiss(e.streak, e)),
     on(EV.PICKUP, (e) => (e.kind === 'crate' ? audio.crate() : audio.powerupStart(e.id))),
     on(EV.POWERUP_END, (e) => audio.powerupEnd(e.id)),

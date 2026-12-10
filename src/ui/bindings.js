@@ -39,7 +39,11 @@ export function bindUi(bus, { hud, project, aim }) {
   const name = (kind, def) => HAZARD_NAME[kind] || (def?.label || 'HAZARD').replace(/!+$/, '');
 
   const offs = [
-    on(EV.SESSION_BEGIN, (e) => (rider = e.rider || null)),
+    on(EV.SESSION_BEGIN, (e) => {
+      rider = e.rider || null;
+      hud.rider = rider;
+      hud.chaser?.(null);
+    }),
     on(EV.SHIFT_START, (e) => hud.intro(e.level)),
     on(EV.THROW, () => hud.hideIntro(true)), // first throw: the player has it
     on(EV.THROW_AIM, (e) => hud.aim?.(e)),
@@ -53,12 +57,16 @@ export function bindUi(bus, { hud, project, aim }) {
       const p = pos(e.at);
       const tag = e.result === 'bonus' ? 'mailbox' : e.bullseye ? 'target' : '';
       const mult = e.cashMult > 1 ? ` ×${e.cashMult}` : '';
-      hud.pop(`+${money(e.total)}${mult}`, 'good', p.x, p.y + 26, e.result === 'bonus' || !!e.bullseye, tag ? icon(tag) : '');
+      hud.pop(`+${money(e.total)}${mult}`, 'good', p.x, p.y + 26, e.result === 'bonus' || !!e.bullseye, tag ? icon(tag) : '', e.lotId != null ? `lot-${e.lotId}` : null);
     }),
     on(EV.MISS, (e) => {
       const why = MISS_TEXT[e.reason ?? e.kind ?? e.type];
       const p = e.at ? project(e.at) : null;
       if (p) hud.pop(why ? `${why}!` : 'MISS', 'bad', p.x, p.y - 20);
+    }),
+    // Quieter than a missed order: no penalty, just a nudge toward a crate.
+    on(EV.ORDER_OUT_OF_STOCK, () => {
+      hud.toast((n) => (n > 1 ? `${n} ORDERS · OUT OF STOCK` : 'OUT OF STOCK · GRAB A CRATE'), 'info', { icon: icon('bag'), key: 'oos', rank: 1.2 });
     }),
     on(EV.ORDER_MISSED, (e) => {
       const cost = +e.cost || 0;
@@ -74,9 +82,19 @@ export function bindUi(bus, { hud, project, aim }) {
       if (e.outcome === 'fatal') return hud.toast(clean(e.text || `${nm}`), 'bad', { icon: icon('skull'), key });
       hud.toast(`${nm}${e.cost ? `  −$${e.cost}` : ''}`, 'bad', { icon: icon('burst'), key });
     }),
+    // A warning stays up until its hazard has passed the rider (ref), the
+    // most dangerous first (rank: 3 fatal .. 0 harmless). The dog's chase
+    // keeps its chip while it chases and says what to do about it.
     on(EV.HAZARD_TELEGRAPH, (e) => {
+      const rank = 1 + (Number.isFinite(e.rank) ? e.rank : 1);
+      const opt = { icon: icon('warn'), key: `hz-${e.kind}`, life: 1300, rank, ref: e.ref ?? null, hold: e.hold ?? null };
+      if (e.phase === 'chase') {
+        hud.chaser?.(e.ref, e.hold, e.side);
+        const away = e.side > 0 ? 'LEFT' : 'RIGHT';
+        return hud.toast(`DOG CHASING · BOOST or GO ${away}`, 'warn', opt);
+      }
       const side = e.side < 0 ? ' · LEFT' : e.side > 0 ? ' · RIGHT' : '';
-      hud.toast(`${name(e.kind)} AHEAD${side}`, 'warn', { icon: icon('warn'), key: `hz-${e.kind}`, life: 1300 });
+      hud.toast(`${name(e.kind)} AHEAD${side}`, 'warn', opt);
     }),
     on(EV.HAZARD_NEAR_MISS, (e) => {
       const r = e.reward ? `  +${money(e.reward)}` : '';
@@ -103,8 +121,8 @@ export function bindUi(bus, { hud, project, aim }) {
     on(EV.TIMER_WARN, (e) => {
       if (e.left === 30 || e.left === 10) hud.toast(`${e.left} SECONDS LEFT`, 'warn', { icon: icon('clock'), key: 'timer' });
     }),
-    on(EV.TRAIN_WARN, () => hud.toast('TRAIN COMING — BRAKE!', 'warn', { icon: icon('train'), key: 'train', life: 2600 })),
-    on(EV.TRAIN_GATES, (e) => e.down && hud.toast('GATES DOWN — STOP!', 'warn', { icon: icon('gate'), key: 'train', life: 2200 })),
+    on(EV.TRAIN_WARN, () => hud.toast('TRAIN COMING — BRAKE!', 'warn', { icon: icon('train'), key: 'train', life: 2600, rank: 4 })),
+    on(EV.TRAIN_GATES, (e) => e.down && hud.toast('GATES DOWN — STOP!', 'warn', { icon: icon('gate'), key: 'train', life: 3800, rank: 4 })),
   ];
   return () => {
     offs.forEach((off) => off());

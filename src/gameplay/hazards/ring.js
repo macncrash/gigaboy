@@ -53,7 +53,7 @@ export default {
     const fanGeo = new THREE.BufferGeometry();
     const fanPos = new THREE.BufferAttribute(new Float32Array(9), 3).setUsage(THREE.DynamicDrawUsage);
     fanGeo.setAttribute('position', fanPos);
-    const fanMat = new THREE.MeshBasicMaterial({ color: red, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const fanMat = new THREE.MeshBasicMaterial({ color: red, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); // one pass: no back/front double draw
     const fan = new THREE.Mesh(fanGeo, fanMat);
     fan.frustumCulled = false;
     ctx.root.add(fan);

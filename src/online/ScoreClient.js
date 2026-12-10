@@ -262,6 +262,15 @@ export class ScoreClient {
       (withTicket ? `{"ticket":${json(item.ticket)}` : `{"game":${json(this.config.game)},"stage":${item.stage | 0}`) +
       `,"score":${(+item.score).toFixed(4)},"build":${json(item.build || this.config.build)}}`;
     let r = await this._send('POST', '/v1/runs', body(!!item.ticket), true);
+    // An earlier try may have reached the server with only the answer lost
+    // (offline / 5xx): then a 409 on our own ticket means it was already
+    // filed — it is delivered, and must not go in a second time ticketless.
+    if (r.code === 409 && item.ticket && item.uncertain) {
+      this.status.lastStatus = 'accepted';
+      this.status.lastReason = 'filed on an earlier try';
+      this._changed();
+      return { status: 'accepted', duplicate: true };
+    }
     // A ticket the server no longer takes (it expired while the run waited in
     // the queue): hand it in without one; the server sends it for review.
     if (r.code === 409 && item.ticket) {
@@ -278,6 +287,7 @@ export class ScoreClient {
       return { status: st.lastStatus, rank: st.lastRank, of: st.lastOf };
     }
     if (r.code === 0 || r.code === 429 || r.code >= 500 || r.code === 401 || r.code === -1) {
+      if (r.code === 0 || r.code >= 500) item.uncertain = true; // it may have been filed
       if (live || item.tries < 8) this._enqueue(item, !live);
       st.lastStatus = r.code === 0 ? 'offline' : r.code === 401 ? 'signed out' : 'busy';
       this._changed();

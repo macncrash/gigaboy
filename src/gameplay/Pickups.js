@@ -30,6 +30,8 @@ const VISIBLE = 100; // ... and are in the world from this far ahead
 const PLAN_LOOK = 80; // trigger lines are planned this far ahead
 const CULL_BEHIND = 12 * Z_SCALE; // pickups are dropped this far behind
 const BURST_TIME = 0.45;
+const CRATE_REACH = 4.1; // ~ Throws.reach: how far out to the side a throw lands
+const CRATE_LEAD = 6; // m: the order a crate serves is thrown to from about this far before it
 
 const COLOR = {
   crate: paletteColor('paint.gig_orange'),
@@ -46,7 +48,8 @@ const MAGNET = paletteColor('cloth.purple');
 const toyDistance = (rider) => rider.distance / Z_SCALE;
 
 export class Pickups {
-  constructor({ root, assets, rider }, session) {
+  constructor({ root, assets, rider, street = null }, session) {
+    this.street = street;
     this.root = root;
     this.assets = assets;
     this.rider = rider;
@@ -204,10 +207,27 @@ export class Pickups {
   }
 
   // A restock crate: bobs, spins, and is drawn in by the magnet.
+  // Lane (x) from which the deliverable porch nearest `z` (within a slot) is
+  // thrown to, or null.
+  _orderLane(z) {
+    let best = null;
+    for (const lot of this.street?.lots ?? []) {
+      if (!lot.deliverable || !lot.porch) continue;
+      const dz = Math.abs(lot.porch.z - (z - CRATE_LEAD));
+      if (dz < SEGMENT && (!best || dz < best.dz)) best = { dz, lot };
+    }
+    if (!best) return null;
+    const { porch, side } = best.lot;
+    const x = porch.x - Math.sign(porch.x || side) * CRATE_REACH;
+    return Math.max(-LANE_HALF * 0.85, Math.min(LANE_HALF * 0.85, x));
+  }
+
   _makeCrate(p) {
     const g = this.assets.instance('pickup_crate');
-    // Place in a reachable lane, alternating sides so it isn't always centered.
-    const lane = (((p.dist * 7) % (LANE_HALF * 2)) - LANE_HALF) * 0.85;
+    // In the lane a rider delivering to the nearest order there would be in,
+    // so restocking never forces a choice between the crate and that order
+    // (else the old pseudo-random lane, alternating sides).
+    const lane = this._orderLane(p.z) ?? (((p.dist * 7) % (LANE_HALF * 2)) - LANE_HALF) * 0.85;
     g.position.set(lane, CRATE_Y, p.z);
     this.root.add(g);
     const phase = hashRand(p.z) * Math.PI * 2;

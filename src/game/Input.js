@@ -25,12 +25,19 @@ export class Input {
     this._kd = (e) => this._onKeyDown(e);
     this._ku = (e) => this._onKeyUp(e);
     this._down = (e) => this._pointerDown(e);
+    // A key held while the window loses focus never sends its keyup: drop
+    // everything held on blur / the page hiding (and on pause, ui/flow.js).
+    this._blur = () => this.release();
+    this._vis = () => document.hidden && this.release();
   }
 
   enable() {
     this.enabled = true;
+    this.release();
     window.addEventListener('keydown', this._kd);
     window.addEventListener('keyup', this._ku);
+    window.addEventListener('blur', this._blur);
+    document.addEventListener('visibilitychange', this._vis);
     this.canvas.addEventListener('pointerdown', this._down);
   }
 
@@ -38,11 +45,23 @@ export class Input {
     this.enabled = false;
     window.removeEventListener('keydown', this._kd);
     window.removeEventListener('keyup', this._ku);
+    window.removeEventListener('blur', this._blur);
+    document.removeEventListener('visibilitychange', this._vis);
     this.canvas.removeEventListener('pointerdown', this._down);
+    this.release();
+  }
+
+  /** Forget every held key / button (focus lost, page hidden, paused). */
+  release() {
     this._keys.clear();
     this._spaceDown = false;
     this.boost = false;
     this.brake = false;
+    if (this.touch) {
+      this.touch.steer = 0;
+      if ('boost' in this.touch) this.touch.boost = false;
+      if ('brake' in this.touch) this.touch.brake = false;
+    }
   }
 
   dispose() {
@@ -89,7 +108,11 @@ export class Input {
     pad.poll(); // fresh state for this simulation step
     this.boost = this._keys.has('arrowup') || this._keys.has('w') || !!this.touch?.boost || pad.boost;
     this.brake = this._keys.has('arrowdown') || this._keys.has('s') || !!this.touch?.brake || pad.brake;
-    return k || pad.steer || (this.touch ? this.touch.steer : 0);
+    if (k) return k;
+    // Pad vs touch: the stronger one (a resting or drifting stick reads 0
+    // after Gamepad's deadzone, and never overrides a held touch button).
+    const t = this.touch ? this.touch.steer || 0 : 0;
+    return Math.abs(t) >= Math.abs(pad.steer) ? t : pad.steer;
   }
 
   // Desktop mouse click also throws, so the game is playable without the

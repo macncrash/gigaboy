@@ -107,6 +107,7 @@ export class Ambient {
     bus.on(EV.DELIVERY, (e) => this.active && this.customers.onDelivery(e));
     bus.on(EV.MISS, (e) => this.active && this.customers.onMiss(e));
     bus.on(EV.ORDER_MISSED, (e) => this.active && this.customers.onMissed(e));
+    bus.on(EV.ORDER_OUT_OF_STOCK, (e) => this.active && this.customers.onMissed(e)); // still no order for them
   }
 
   // ------------------------------------------------------------- lifecycle
